@@ -89,11 +89,12 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.panelStrong,
+    backgroundColor: 'rgba(225, 6, 0, 0.2)',
   },
   badgeText: {
-    color: colors.cyan,
+    color: colors.text,
     fontSize: 16,
+    fontWeight: '700',
   },
   body: {
     flex: 1,
@@ -115,18 +116,18 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
   },
   track: {
-    height: 6,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    height: 4,
+    borderRadius: 0,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
     overflow: 'hidden',
   },
   fill: {
     height: '100%',
-    borderRadius: radius.pill,
-    backgroundColor: colors.green,
+    borderRadius: 0,
+    backgroundColor: colors.yellow,
   },
   fillIdle: {
-    backgroundColor: 'rgba(255, 255, 255, 0.25)',
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
   },
   metaRow: {
     flexDirection: 'row',
@@ -139,10 +140,13 @@ const styles = StyleSheet.create({
     color: colors.muted,
     fontSize: 12,
     lineHeight: 17,
+    fontVariant: ['tabular-nums'],
   },
   cancel: {
-    color: colors.cyan,
-    fontSize: 12.5,
-    fontWeight: '600',
+    color: colors.yellow,
+    fontSize: 12,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
   },
 });

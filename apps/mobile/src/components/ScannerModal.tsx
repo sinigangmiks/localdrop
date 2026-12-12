@@ -88,12 +88,12 @@ const styles = StyleSheet.create({
     height: 240,
     borderRadius: radius.lg,
     borderWidth: 2,
-    borderColor: colors.green,
+    borderColor: colors.crimson,
   },
   footer: {
     padding: space.xl,
     gap: space.md,
-    backgroundColor: 'rgba(7, 11, 20, 0.85)',
+    backgroundColor: 'rgba(11, 12, 16, 0.9)',
   },
   hint: {
     color: colors.muted,

@@ -39,11 +39,14 @@ export function DropRoot() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.header}>
-        <Text style={styles.brand}>LocalDrop</Text>
+        <View style={styles.brandRow}>
+          <View style={styles.brandStripe} />
+          <Text style={styles.brand}>LOCALDROP</Text>
+        </View>
         {drop.phase === 'room' ? (
           <View style={styles.pill}>
             <StatusDot tone={tone} />
-            <Text style={styles.pillText}>{connected ? 'Connected' : 'Waiting'}</Text>
+            <Text style={styles.pillText}>{connected ? 'CONNECTED' : 'WAITING'}</Text>
           </View>
         ) : null}
       </View>
@@ -107,12 +110,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     paddingTop: space.sm,
     paddingBottom: space.md,
+    marginBottom: space.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  brandStripe: {
+    width: 4,
+    height: 18,
+    backgroundColor: colors.crimson,
   },
   brand: {
     color: colors.text,
-    fontSize: 18,
-    fontWeight: '700',
-    letterSpacing: -0.3,
+    fontSize: 17,
+    fontWeight: '800',
+    fontStyle: 'italic',
+    letterSpacing: -0.2,
   },
   pill: {
     flexDirection: 'row',
@@ -120,14 +137,16 @@ const styles = StyleSheet.create({
     gap: space.sm,
     paddingHorizontal: space.md,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: 2,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     backgroundColor: colors.panel,
   },
   pillText: {
-    color: colors.muted,
-    fontSize: 12,
+    color: colors.text,
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1,
   },
   body: {
     flex: 1,

@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "scheme": "localdrop",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#070b14",
+    "backgroundColor": "#0b0c10",
     "newArchEnabled": true,
     "icon": "./assets/icon.png",
     "android": {
@@ -14,7 +14,7 @@
       "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#070b14"
+        "backgroundColor": "#0b0c10"
       },
       "edgeToEdgeEnabled": true,
       "permissions": [

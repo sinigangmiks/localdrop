@@ -56,7 +56,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderStrong,
-    backgroundColor: '#0d1424',
+    borderTopWidth: 3,
+    borderTopColor: colors.crimson,
+    backgroundColor: '#121318',
     gap: space.sm,
   },
   title: {

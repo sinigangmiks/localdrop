@@ -122,12 +122,13 @@ const styles = StyleSheet.create({
     paddingBottom: space.xxl,
   },
   code: {
-    color: colors.text,
-    fontSize: 42,
+    color: colors.yellow,
+    fontSize: 44,
     fontWeight: '700',
     letterSpacing: 6,
     textAlign: 'center',
     marginTop: space.sm,
+    fontVariant: ['tabular-nums'],
   },
   statusRow: {
     flexDirection: 'row',

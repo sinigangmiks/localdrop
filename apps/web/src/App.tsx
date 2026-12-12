@@ -35,15 +35,9 @@ export default function App() {
       <header className="site-header">
         <div className="brand">
           <svg className="brand-mark" viewBox="0 0 64 64" width="34" height="34" aria-hidden>
-            <defs>
-              <linearGradient id="brand-gradient" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stopColor="#4ade80" />
-                <stop offset="1" stopColor="#22d3ee" />
-              </linearGradient>
-            </defs>
-            <rect width="64" height="64" rx="16" fill="#0b1020" />
-            <path d="M18 24h20l-5-5 4-4 12 13-12 13-4-4 5-5H18z" fill="url(#brand-gradient)" />
-            <path d="M46 40H26l5 5-4 4-12-13 12-13 4 4-5 5h20z" fill="#ffffff" opacity="0.5" />
+            <rect width="64" height="64" rx="4" fill="#E10600" />
+            <path d="M12 25h24l-5-6 6-4 15 16-15 16-6-4 5-6H12l4-6z" fill="#FFFFFF" />
+            <path d="M10 47h44v5H10z" fill="#F7C600" />
           </svg>
           <div className="brand-text">
             <span className="brand-name">LocalDrop</span>

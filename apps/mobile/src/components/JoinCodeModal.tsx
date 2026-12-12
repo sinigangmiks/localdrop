@@ -34,7 +34,7 @@ export function JoinCodeModal({ visible, error, onClose, onJoin }: JoinCodeModal
             autoCorrect={false}
             maxLength={6}
             placeholder="K7M-2QA"
-            placeholderTextColor="#43536a"
+            placeholderTextColor="#3a3f4b"
             style={styles.input}
           />
 
@@ -68,7 +68,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderStrong,
-    backgroundColor: '#0d1424',
+    borderTopWidth: 3,
+    borderTopColor: colors.crimson,
+    backgroundColor: '#121318',
     gap: space.sm,
   },
   title: {
@@ -83,9 +85,10 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderStrong,
-    backgroundColor: 'rgba(0, 0, 0, 0.35)',
-    color: colors.text,
+    backgroundColor: '#08090c',
+    color: colors.yellow,
     fontSize: 26,
+    fontWeight: '700',
     letterSpacing: 8,
     textAlign: 'center',
     fontVariant: ['tabular-nums'],
