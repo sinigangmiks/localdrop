@@ -1,0 +1,30 @@
+{
+  "name": "localdrop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Hassle-free local file sharing: direct peer-to-peer transfers between phones and browsers.",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*",
+    "apps/web",
+    "apps/mobile"
+  ],
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "postinstall": "npm run build:core",
+    "build:core": "npm run build -w @localdrop/core",
+    "build:web": "npm run build:core && npm run build -w @localdrop/web",
+    "build": "npm run build:web",
+    "dev:web": "npm run dev -w @localdrop/web",
+    "preview:web": "npm run preview -w @localdrop/web",
+    "dev:mobile": "npm run start -w @localdrop/mobile",
+    "android": "npm run android -w @localdrop/mobile",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}

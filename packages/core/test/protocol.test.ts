@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_CHUNK_SIZE,
+  PROTOCOL_VERSION,
+  decodeFrame,
+  encodeControl,
+  encodeFrame,
+  parseControl,
+  type ControlMessage,
+  type FileMeta,
+} from '../src/index';
+
+const files: FileMeta[] = [
+  { id: 0, name: 'photo.jpg', size: 1024, mime: 'image/jpeg' },
+  { id: 1, name: 'notes.txt', size: 0, mime: 'text/plain' },
+];
+
+const messages: ControlMessage[] = [
+  { t: 'hello', v: PROTOCOL_VERSION, name: 'Pixel', platform: 'android' },
+  {
+    t: 'offer',
+    v: PROTOCOL_VERSION,
+    transferId: 'aaaa1111',
+    files,
+    totalBytes: 1024,
+    chunkSize: DEFAULT_CHUNK_SIZE,
+  },
+  { t: 'accept', transferId: 'aaaa1111' },
+  { t: 'reject', transferId: 'aaaa1111', reason: 'not now' },
+  { t: 'progress', transferId: 'aaaa1111', fileId: 0, received: 512 },
+  { t: 'complete', transferId: 'aaaa1111' },
+  { t: 'cancel', transferId: 'aaaa1111', reason: 'changed my mind' },
+  { t: 'ping', ts: 1_700_000_000_000 },
+];
+
+describe('control messages', () => {
+  it('round-trips every message type', () => {
+    for (const message of messages) {
+      const decoded = parseControl(encodeControl(message));
+      expect(decoded).toEqual(message);
+    }
+  });
+
+  it('rejects garbage instead of throwing', () => {
+    expect(parseControl('not json')).toBeNull();
+    expect(parseControl('[]')).toBeNull();
+    expect(parseControl('null')).toBeNull();
+    expect(parseControl('{}')).toBeNull();
+    expect(parseControl('{"t":"nope"}')).toBeNull();
+    expect(parseControl('{"t":"ping"}')).toBeNull();
+  });
+
+  it('rejects offers with invalid file entries', () => {
+    const base = {
+      t: 'offer',
+      transferId: 'x',
+      files: [{ id: 0, name: 'a', size: 1, mime: 'text/plain' }],
+      totalBytes: 1,
+      chunkSize: 1024,
+    };
+    expect(parseControl(JSON.stringify({ ...base, files: [] }))).toBeNull();
+    expect(parseControl(JSON.stringify({ ...base, chunkSize: 10 }))).toBeNull();
+    expect(
+      parseControl(JSON.stringify({ ...base, files: [{ id: 0, name: '', size: 1, mime: 'x' }] })),
+    ).toBeNull();
+    expect(
+      parseControl(JSON.stringify({ ...base, files: [{ id: 0, name: 'a', size: -1, mime: 'x' }] })),
+    ).toBeNull();
+  });
+
+  it('coerces unknown platforms to unknown', () => {
+    const decoded = parseControl('{"t":"hello","v":1,"name":"x","platform":"toaster"}');
+    expect(decoded).toEqual({ t: 'hello', v: 1, name: 'x', platform: 'unknown' });
+  });
+
+  it('drops unknown optional fields', () => {
+    const decoded = parseControl('{"t":"cancel","transferId":"abc","reason":"x","evil":true}');
+    expect(decoded).toEqual({ t: 'cancel', transferId: 'abc', reason: 'x' });
+  });
+});
+
+describe('binary frames', () => {
+  it('round-trips file id, chunk index and payload', () => {
+    const payload = new Uint8Array([1, 2, 3, 4, 5]);
+    const frame = encodeFrame(7, 1234, payload);
+    expect(frame.byteLength).toBe(6 + payload.byteLength);
+
+    const decoded = decodeFrame(frame);
+    expect(decoded).not.toBeNull();
+    expect(decoded?.fileId).toBe(7);
+    expect(decoded?.chunkIndex).toBe(1234);
+    expect([...(decoded?.payload ?? [])]).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('handles the maximum header values and empty payloads', () => {
+    const frame = encodeFrame(65_535, 4_294_967_295, new ArrayBuffer(0));
+    const decoded = decodeFrame(frame);
+    expect(decoded?.fileId).toBe(65_535);
+    expect(decoded?.chunkIndex).toBe(4_294_967_295);
+    expect(decoded?.payload.byteLength).toBe(0);
+  });
+
+  it('rejects truncated frames', () => {
+    expect(decodeFrame(new ArrayBuffer(0))).toBeNull();
+    expect(decodeFrame(new ArrayBuffer(5))).toBeNull();
+  });
+});

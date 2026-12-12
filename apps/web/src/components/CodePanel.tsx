@@ -1,0 +1,76 @@
+import { formatRoomCode, roomJoinUrl } from '@localdrop/core';
+import { QRCodeSVG } from 'qrcode.react';
+import { useEffect, useState } from 'react';
+import { copyText } from '../lib/clipboard';
+
+interface CodePanelProps {
+  code: string;
+  connected: boolean;
+  peerName: string | null;
+  role: 'host' | 'guest';
+}
+
+type Copied = 'code' | 'link' | null;
+
+export function CodePanel({ code, connected, peerName, role }: CodePanelProps) {
+  const [copied, setCopied] = useState<Copied>(null);
+  const joinUrl = roomJoinUrl(window.location.origin, code);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(null), 1600);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  const handleCopy = async (value: string, kind: Exclude<Copied, null>) => {
+    if (await copyText(value)) setCopied(kind);
+  };
+
+  return (
+    <section className="pair">
+      <div className="pair-head">
+        <span className="eyebrow">{role === 'host' ? 'Your code' : 'You joined'}</span>
+        <h2>{connected ? 'Paired' : 'Pair with this code'}</h2>
+      </div>
+
+      <div className={`code-display ${connected ? 'is-connected' : ''}`} aria-live="polite">
+        {formatRoomCode(code)}
+      </div>
+
+      <div className="qr-frame">
+        <QRCodeSVG value={joinUrl} size={168} bgColor="#ffffff" fgColor="#0b1020" level="M" />
+      </div>
+
+      <div className="pair-actions">
+        <button
+          type="button"
+          className="btn"
+          onClick={() => void handleCopy(code, 'code')}
+        >
+          {copied === 'code' ? 'Code copied' : 'Copy code'}
+        </button>
+        <button
+          type="button"
+          className="btn ghost"
+          onClick={() => void handleCopy(joinUrl, 'link')}
+        >
+          {copied === 'link' ? 'Link copied' : 'Copy link'}
+        </button>
+      </div>
+
+      <p className="pair-status">
+        {connected ? (
+          <>
+            <span className="dot dot-live" aria-hidden />
+            Connected to {peerName ?? 'the other device'}
+          </>
+        ) : (
+          <>
+            <span className="dot dot-wait" aria-hidden />
+            Open localdrop on the other device and enter this code, or scan the QR.
+          </>
+        )}
+      </p>
+    </section>
+  );
+}

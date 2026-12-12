@@ -1,0 +1,223 @@
+import { FRAME_HEADER_BYTES, MIN_CHUNK_SIZE, PROTOCOL_VERSION } from './constants';
+
+export type Platform = 'web' | 'android' | 'ios' | 'unknown';
+
+const PLATFORMS: readonly Platform[] = ['web', 'android', 'ios', 'unknown'];
+
+export interface FileMeta {
+  /** Stable per-transfer id, also used as the 2-byte frame header field. */
+  id: number;
+  name: string;
+  size: number;
+  mime: string;
+}
+
+export interface HelloMessage {
+  t: 'hello';
+  v: number;
+  name: string;
+  platform: Platform;
+}
+
+export interface OfferMessage {
+  t: 'offer';
+  v: number;
+  transferId: string;
+  files: FileMeta[];
+  totalBytes: number;
+  chunkSize: number;
+}
+
+export interface AcceptMessage {
+  t: 'accept';
+  transferId: string;
+}
+
+export interface RejectMessage {
+  t: 'reject';
+  transferId: string;
+  reason?: string;
+}
+
+export interface ProgressMessage {
+  t: 'progress';
+  transferId: string;
+  fileId: number;
+  received: number;
+}
+
+export interface CompleteMessage {
+  t: 'complete';
+  transferId: string;
+}
+
+export interface CancelMessage {
+  t: 'cancel';
+  transferId: string;
+  reason?: string;
+}
+
+export interface PingMessage {
+  t: 'ping';
+  ts: number;
+}
+
+export type ControlMessage =
+  | HelloMessage
+  | OfferMessage
+  | AcceptMessage
+  | RejectMessage
+  | ProgressMessage
+  | CompleteMessage
+  | CancelMessage
+  | PingMessage;
+
+export function encodeControl(message: ControlMessage): string {
+  return JSON.stringify(message);
+}
+
+export function createHello(name: string, platform: Platform): HelloMessage {
+  return { t: 'hello', v: PROTOCOL_VERSION, name, platform };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === 'string';
+}
+
+function isNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isFileMeta(value: unknown): value is FileMeta {
+  if (!isRecord(value)) return false;
+  return (
+    isNumber(value.id) &&
+    Number.isInteger(value.id) &&
+    value.id >= 0 &&
+    value.id <= 65_535 &&
+    isString(value.name) &&
+    value.name.length > 0 &&
+    value.name.length <= 1024 &&
+    isNumber(value.size) &&
+    value.size >= 0 &&
+    isString(value.mime)
+  );
+}
+
+function optionalString(value: unknown): boolean {
+  return value === undefined || isString(value);
+}
+
+/**
+ * Parses an untrusted control payload. Returns null for anything malformed so
+ * a hostile or buggy peer can never crash the receiving app.
+ */
+export function parseControl(raw: string): ControlMessage | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isRecord(parsed) || !isString(parsed.t)) return null;
+
+  switch (parsed.t) {
+    case 'hello': {
+      if (!isNumber(parsed.v) || !isString(parsed.name)) return null;
+      const platform = PLATFORMS.includes(parsed.platform as Platform)
+        ? (parsed.platform as Platform)
+        : 'unknown';
+      return { t: 'hello', v: parsed.v, name: parsed.name.slice(0, 64), platform };
+    }
+    case 'offer': {
+      if (!isString(parsed.transferId) || !Array.isArray(parsed.files)) return null;
+      if (!isNumber(parsed.totalBytes) || !isNumber(parsed.chunkSize)) return null;
+      if (!Number.isInteger(parsed.chunkSize) || parsed.chunkSize < MIN_CHUNK_SIZE) return null;
+      const files: FileMeta[] = [];
+      for (const candidate of parsed.files) {
+        if (!isFileMeta(candidate)) return null;
+        files.push({ id: candidate.id, name: candidate.name, size: candidate.size, mime: candidate.mime });
+      }
+      if (files.length === 0 || files.length > 65_535) return null;
+      return {
+        t: 'offer',
+        v: isNumber(parsed.v) ? parsed.v : PROTOCOL_VERSION,
+        transferId: parsed.transferId.slice(0, 64),
+        files,
+        totalBytes: parsed.totalBytes,
+        chunkSize: parsed.chunkSize,
+      };
+    }
+    case 'accept': {
+      if (!isString(parsed.transferId)) return null;
+      return { t: 'accept', transferId: parsed.transferId };
+    }
+    case 'reject': {
+      if (!isString(parsed.transferId) || !optionalString(parsed.reason)) return null;
+      const message: RejectMessage = { t: 'reject', transferId: parsed.transferId };
+      if (isString(parsed.reason)) message.reason = parsed.reason.slice(0, 200);
+      return message;
+    }
+    case 'progress': {
+      if (!isString(parsed.transferId) || !isNumber(parsed.fileId) || !isNumber(parsed.received)) {
+        return null;
+      }
+      return {
+        t: 'progress',
+        transferId: parsed.transferId,
+        fileId: parsed.fileId,
+        received: parsed.received,
+      };
+    }
+    case 'complete': {
+      if (!isString(parsed.transferId)) return null;
+      return { t: 'complete', transferId: parsed.transferId };
+    }
+    case 'cancel': {
+      if (!isString(parsed.transferId) || !optionalString(parsed.reason)) return null;
+      const message: CancelMessage = { t: 'cancel', transferId: parsed.transferId };
+      if (isString(parsed.reason)) message.reason = parsed.reason.slice(0, 200);
+      return message;
+    }
+    case 'ping': {
+      if (!isNumber(parsed.ts)) return null;
+      return { t: 'ping', ts: parsed.ts };
+    }
+    default:
+      return null;
+  }
+}
+
+export interface DecodedFrame {
+  fileId: number;
+  chunkIndex: number;
+  payload: Uint8Array;
+}
+
+export function encodeFrame(
+  fileId: number,
+  chunkIndex: number,
+  payload: ArrayBuffer | Uint8Array,
+): ArrayBuffer {
+  const source = payload instanceof Uint8Array ? payload : new Uint8Array(payload);
+  const frame = new Uint8Array(FRAME_HEADER_BYTES + source.byteLength);
+  const view = new DataView(frame.buffer);
+  view.setUint16(0, fileId, false);
+  view.setUint32(2, chunkIndex, false);
+  frame.set(source, FRAME_HEADER_BYTES);
+  return frame.buffer;
+}
+
+export function decodeFrame(buffer: ArrayBuffer): DecodedFrame | null {
+  if (buffer.byteLength < FRAME_HEADER_BYTES) return null;
+  const view = new DataView(buffer);
+  return {
+    fileId: view.getUint16(0, false),
+    chunkIndex: view.getUint32(2, false),
+    payload: new Uint8Array(buffer, FRAME_HEADER_BYTES),
+  };
+}

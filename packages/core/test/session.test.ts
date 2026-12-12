@@ -1,0 +1,241 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  LocalDropSession,
+  createHello,
+  encodeFrame,
+  type ControlMessage,
+  type PeerConstructor,
+  type PeerLike,
+  type SessionStatus,
+} from '../src/index';
+
+type Listener = (argument?: unknown) => void;
+
+class FakeDataConnection {
+  open = false;
+  dataChannel: { bufferedAmount: number; binaryType?: string } = {
+    bufferedAmount: 0,
+    binaryType: 'blob',
+  };
+  remote: FakeDataConnection | null = null;
+  private readonly listeners = new Map<string, Listener[]>();
+
+  on(event: string, listener: Listener): void {
+    const existing = this.listeners.get(event) ?? [];
+    existing.push(listener);
+    this.listeners.set(event, existing);
+  }
+
+  emit(event: string, argument?: unknown): void {
+    for (const listener of this.listeners.get(event) ?? []) listener(argument);
+  }
+
+  send(data: string | ArrayBuffer): void {
+    const remote = this.remote;
+    queueMicrotask(() => remote?.emit('data', data));
+  }
+
+  close(): void {
+    this.open = false;
+    this.emit('close');
+    const remote = this.remote;
+    this.remote = null;
+    if (remote) {
+      remote.open = false;
+      remote.emit('close');
+    }
+  }
+
+  link(other: FakeDataConnection): void {
+    this.remote = other;
+    other.remote = this;
+  }
+
+  openNow(): void {
+    this.open = true;
+    this.emit('open');
+  }
+}
+
+class FakePeer {
+  static registry = new Map<string, FakePeer>();
+
+  readonly id: string;
+  readonly open = false;
+  destroyed = false;
+  private readonly listeners = new Map<string, Listener[]>();
+  private readonly connections: FakeDataConnection[] = [];
+
+  constructor(id?: string, readonly options?: Record<string, unknown>) {
+    this.id = id ?? `fake-${Math.random().toString(36).slice(2, 10)}`;
+    if (FakePeer.registry.has(this.id)) {
+      queueMicrotask(() => this.emit('error', { type: 'unavailable-id' }));
+      return;
+    }
+    FakePeer.registry.set(this.id, this);
+    queueMicrotask(() => this.emit('open'));
+  }
+
+  on(event: string, listener: Listener): void {
+    const existing = this.listeners.get(event) ?? [];
+    existing.push(listener);
+    this.listeners.set(event, existing);
+  }
+
+  emit(event: string, argument?: unknown): void {
+    for (const listener of this.listeners.get(event) ?? []) listener(argument);
+  }
+
+  connect(id: string): FakeDataConnection {
+    const host = FakePeer.registry.get(id);
+    const local = new FakeDataConnection();
+    if (!host) {
+      queueMicrotask(() => this.emit('error', { type: 'peer-unavailable' }));
+      return local;
+    }
+    const remote = new FakeDataConnection();
+    local.link(remote);
+    this.connections.push(local);
+    queueMicrotask(() => {
+      host.emit('connection', remote);
+      local.openNow();
+      remote.openNow();
+    });
+    return local;
+  }
+
+  destroy(): void {
+    this.destroyed = true;
+    FakePeer.registry.delete(this.id);
+  }
+
+  reconnect(): void {
+    queueMicrotask(() => this.emit('open'));
+  }
+}
+
+const Peer = FakePeer as unknown as PeerConstructor & (new () => PeerLike);
+
+const settle = (ms = 15): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+describe('LocalDropSession', () => {
+  beforeEach(() => {
+    FakePeer.registry.clear();
+  });
+
+  it('connects a guest to a host and carries control + binary data', async () => {
+    const hostStatuses: SessionStatus[] = [];
+    const guestStatuses: SessionStatus[] = [];
+    const hostControls: ControlMessage[] = [];
+    const hostBinary: ArrayBuffer[] = [];
+
+    const host = new LocalDropSession({
+      Peer,
+      role: 'host',
+      code: 'k7m2qa',
+      onStatus: (status) => hostStatuses.push(status),
+      onControl: (message) => hostControls.push(message),
+      onBinary: (payload) => hostBinary.push(payload),
+    });
+    const guest = new LocalDropSession({
+      Peer,
+      role: 'guest',
+      code: 'K7M-2QA',
+      onStatus: (status) => guestStatuses.push(status),
+    });
+
+    host.start();
+    guest.start();
+    await settle();
+
+    expect(hostStatuses).toContain('waiting');
+    expect(hostStatuses.at(-1)).toBe('connected');
+    expect(guestStatuses.at(-1)).toBe('connected');
+    expect(host.connected).toBe(true);
+    expect(guest.connected).toBe(true);
+
+    guest.sendControl(createHello('Pixel', 'android'));
+    await settle();
+    expect(hostControls).toEqual([
+      { t: 'hello', v: 1, name: 'Pixel', platform: 'android' },
+    ]);
+
+    guest.sendFrame(encodeFrame(3, 9, new Uint8Array([4, 5, 6])));
+    await settle();
+    expect(hostBinary).toHaveLength(1);
+    expect(new Uint8Array(hostBinary[0] ?? new ArrayBuffer(0))).toEqual(
+      new Uint8Array(encodeFrame(3, 9, new Uint8Array([4, 5, 6]))),
+    );
+  });
+
+  it('reports a taken room code', async () => {
+    const errors: string[] = [];
+    const first = new LocalDropSession({ Peer, role: 'host', code: 'abc123' });
+    first.start();
+    await settle();
+
+    const second = new LocalDropSession({
+      Peer,
+      role: 'host',
+      code: 'ABC-123',
+      onError: (error) => errors.push(error.code),
+    });
+    second.start();
+    await settle();
+
+    expect(errors).toContain('room-taken');
+    expect(second.status).toBe('error');
+  });
+
+  it('reports a missing room', async () => {
+    const errors: string[] = [];
+    const guest = new LocalDropSession({
+      Peer,
+      role: 'guest',
+      code: 'zzz999',
+      onError: (error) => errors.push(error.code),
+    });
+    guest.start();
+    await settle();
+
+    expect(errors).toContain('room-not-found');
+    expect(guest.status).toBe('error');
+  });
+
+  it('marks the host as waiting again when the guest leaves', async () => {
+    const statuses: SessionStatus[] = [];
+    const host = new LocalDropSession({
+      Peer,
+      role: 'host',
+      code: 'drop01',
+      onStatus: (status) => statuses.push(status),
+    });
+    const guest = new LocalDropSession({ Peer, role: 'guest', code: 'drop01' });
+    host.start();
+    guest.start();
+    await settle();
+    expect(host.status).toBe('connected');
+
+    guest.close();
+    await settle();
+
+    expect(statuses.at(-1)).toBe('waiting');
+  });
+
+  it('refuses to send before a peer is attached', () => {
+    const errors: string[] = [];
+    const session = new LocalDropSession({
+      Peer,
+      role: 'host',
+      code: 'solo01',
+      onError: (error) => errors.push(error.code),
+    });
+    session.start();
+    session.sendControl(createHello('x', 'web'));
+    expect(errors).toEqual(['not-connected']);
+    session.close();
+  });
+});

@@ -1,0 +1,321 @@
+import { DEFAULT_ICE_SERVERS } from './constants';
+import { encodeControl, parseControl, type ControlMessage } from './protocol';
+import { peerIdForRoom } from './room';
+
+export type SessionRole = 'host' | 'guest';
+
+export type SessionStatus =
+  | 'idle'
+  | 'signaling'
+  | 'waiting'
+  | 'connecting'
+  | 'connected'
+  | 'reconnecting'
+  | 'closed'
+  | 'error';
+
+export type SessionErrorCode =
+  | 'room-taken'
+  | 'room-not-found'
+  | 'peer-error'
+  | 'connection-lost'
+  | 'not-connected';
+
+export interface SessionError {
+  code: SessionErrorCode;
+  message: string;
+  cause?: unknown;
+}
+
+/**
+ * Structural view of the slice of PeerJS we use. Keeping it structural lets
+ * React Native inject the class after WebRTC globals have been installed.
+ */
+export interface PeerDataConnectionLike {
+  on(event: string, listener: (argument?: unknown) => void): void;
+  send(data: string | ArrayBuffer): void;
+  close(): void;
+  readonly dataChannel?: { bufferedAmount?: number; binaryType?: string } | null;
+  readonly open?: boolean;
+}
+
+export interface PeerLike {
+  on(event: string, listener: (argument?: unknown) => void): void;
+  connect(id: string, options?: Record<string, unknown>): PeerDataConnectionLike;
+  destroy(): void;
+  reconnect?(): void;
+  readonly open?: boolean;
+}
+
+export type PeerConstructor = new (
+  id?: string,
+  options?: Record<string, unknown>,
+) => PeerLike;
+
+export interface SessionOptions {
+  /** The PeerJS constructor, injected so each platform controls module load order. */
+  Peer: PeerConstructor;
+  role: SessionRole;
+  code: string;
+  peerOptions?: Record<string, unknown>;
+  iceServers?: readonly string[];
+  onStatus?: (status: SessionStatus, detail?: string) => void;
+  onControl?: (message: ControlMessage) => void;
+  onBinary?: (payload: ArrayBuffer) => void;
+  onError?: (error: SessionError) => void;
+}
+
+export function defaultPeerOptions(
+  iceServers: readonly string[] = DEFAULT_ICE_SERVERS,
+): Record<string, unknown> {
+  return {
+    debug: 0,
+    config: {
+      iceServers: iceServers.map((urls) => ({ urls })),
+    },
+  };
+}
+
+async function toArrayBuffer(data: unknown): Promise<ArrayBuffer | null> {
+  if (data instanceof ArrayBuffer) return data;
+  if (data instanceof Uint8Array) {
+    const copy = new Uint8Array(data.byteLength);
+    copy.set(data);
+    return copy.buffer;
+  }
+  if (typeof Blob !== 'undefined' && data instanceof Blob) {
+    return await data.arrayBuffer();
+  }
+  return null;
+}
+
+function errorTypeOf(error: unknown): string | undefined {
+  if (typeof error === 'object' && error !== null && 'type' in error) {
+    const type = (error as { type?: unknown }).type;
+    return typeof type === 'string' ? type : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Signaling + data-channel lifecycle for one 1:1 session.
+ *
+ * The host claims a deterministic peer id derived from the room code, so a
+ * guest only needs the code to find it. Everything after the handshake is a
+ * direct, DTLS-encrypted WebRTC data channel: file bytes never touch a server.
+ */
+export class LocalDropSession {
+  readonly roomId: string;
+  private readonly options: SessionOptions;
+  private peer: PeerLike | null = null;
+  private connection: PeerDataConnectionLike | null = null;
+  private statusValue: SessionStatus = 'idle';
+  private closed = false;
+
+  constructor(options: SessionOptions) {
+    this.options = options;
+    this.roomId = peerIdForRoom(options.code);
+  }
+
+  get status(): SessionStatus {
+    return this.statusValue;
+  }
+
+  get connected(): boolean {
+    return this.statusValue === 'connected' && this.connection !== null;
+  }
+
+  start(): void {
+    if (this.peer || this.closed) return;
+
+    const { Peer, role } = this.options;
+    this.setStatus('signaling');
+
+    const peerOptions = {
+      ...defaultPeerOptions(this.options.iceServers),
+      ...this.options.peerOptions,
+    };
+    const peer = new Peer(role === 'host' ? this.roomId : undefined, peerOptions);
+    this.peer = peer;
+
+    peer.on('open', () => {
+      if (this.closed) return;
+      if (role === 'host') {
+        this.setStatus('waiting');
+        return;
+      }
+      this.connectAsGuest();
+    });
+
+    peer.on('connection', (connection) => {
+      if (this.closed) return;
+      this.attach(connection as PeerDataConnectionLike);
+    });
+
+    peer.on('error', (error) => {
+      this.handlePeerError(error);
+    });
+
+    peer.on('disconnected', () => {
+      this.handleDisconnect();
+    });
+  }
+
+  sendControl(message: ControlMessage): void {
+    this.sendRaw(encodeControl(message));
+  }
+
+  sendFrame(frame: ArrayBuffer): void {
+    this.sendRaw(frame);
+  }
+
+  bufferedAmount(): number {
+    return this.connection?.dataChannel?.bufferedAmount ?? 0;
+  }
+
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    try {
+      this.connection?.close();
+    } catch {
+      // Ignore teardown races.
+    }
+    this.connection = null;
+    try {
+      this.peer?.destroy();
+    } catch {
+      // Ignore teardown races.
+    }
+    this.peer = null;
+    this.setStatus('closed');
+  }
+
+  private connectAsGuest(): void {
+    const peer = this.peer;
+    if (!peer) return;
+    this.setStatus('connecting');
+    try {
+      const connection = peer.connect(this.roomId, {
+        reliable: true,
+        // 'raw' keeps strings as text frames and ArrayBuffers as binary frames
+        // on every runtime (browsers, react-native-webrtc), with no packing.
+        serialization: 'raw',
+      });
+      this.attach(connection);
+    } catch (error) {
+      this.emitError('peer-error', 'Could not reach the signaling server.', error);
+    }
+  }
+
+  private attach(connection: PeerDataConnectionLike): void {
+    if (this.connection) {
+      // One peer per session; politely drop extra connections.
+      try {
+        connection.close();
+      } catch {
+        // Ignore.
+      }
+      return;
+    }
+
+    this.connection = connection;
+    try {
+      if (connection.dataChannel) {
+        connection.dataChannel.binaryType = 'arraybuffer';
+      }
+    } catch {
+      // Some transports expose a read-only DataChannel shim.
+    }
+
+    connection.on('open', () => {
+      if (this.closed || this.connection !== connection) return;
+      this.setStatus('connected');
+    });
+
+    connection.on('data', (data) => {
+      void this.handleData(data);
+    });
+
+    connection.on('close', () => {
+      if (this.connection !== connection) return;
+      this.connection = null;
+      if (this.closed) return;
+      this.setStatus(this.options.role === 'host' ? 'waiting' : 'closed');
+    });
+
+    connection.on('error', (error) => {
+      this.emitError('peer-error', 'The data channel reported an error.', error);
+    });
+  }
+
+  private async handleData(data: unknown): Promise<void> {
+    if (typeof data === 'string') {
+      const message = parseControl(data);
+      if (message) this.options.onControl?.(message);
+      return;
+    }
+    const buffer = await toArrayBuffer(data);
+    if (buffer) this.options.onBinary?.(buffer);
+  }
+
+  private sendRaw(data: string | ArrayBuffer): void {
+    const connection = this.connection;
+    if (!connection) {
+      this.emitError('not-connected', 'No device is connected yet.');
+      return;
+    }
+    try {
+      connection.send(data);
+    } catch (error) {
+      this.emitError('connection-lost', 'The connection dropped while sending.', error);
+    }
+  }
+
+  private handlePeerError(error: unknown): void {
+    const type = errorTypeOf(error);
+    if (type === 'unavailable-id') {
+      this.setStatus('error');
+      this.emitError('room-taken', 'That code is already in use. Generate a new one.', error);
+      return;
+    }
+    if (type === 'peer-unavailable') {
+      this.setStatus('error');
+      this.emitError(
+        'room-not-found',
+        'No device is hosting that code. Check the code and try again.',
+        error,
+      );
+      return;
+    }
+    this.emitError('peer-error', 'The signaling server reported an error.', error);
+  }
+
+  private handleDisconnect(): void {
+    if (this.closed) return;
+    this.setStatus('reconnecting');
+    const peer = this.peer;
+    if (!peer?.reconnect) {
+      this.setStatus('error');
+      return;
+    }
+    setTimeout(() => {
+      if (this.closed) return;
+      try {
+        peer.reconnect?.();
+      } catch {
+        // The normal error path reports the failure.
+      }
+    }, 1200);
+  }
+
+  private setStatus(status: SessionStatus, detail?: string): void {
+    if (this.statusValue === status) return;
+    this.statusValue = status;
+    this.options.onStatus?.(status, detail);
+  }
+
+  private emitError(code: SessionErrorCode, message: string, cause?: unknown): void {
+    this.options.onError?.({ code, message, cause });
+  }
+}

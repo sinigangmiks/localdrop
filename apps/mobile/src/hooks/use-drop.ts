@@ -1,0 +1,440 @@
+import {
+  DEFAULT_CHUNK_SIZE,
+  LocalDropSession,
+  PROTOCOL_VERSION,
+  TransferReceiver,
+  TransferSender,
+  createHello,
+  createTransferId,
+  formatRoomCode,
+  generateRoomCode,
+  isValidRoomCode,
+  normalizeRoomCode,
+  roomJoinUrl,
+  type ControlMessage,
+  type FileMeta,
+  type OfferMessage,
+  type OutgoingFile,
+  type SessionStatus,
+} from '@localdrop/core';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Share } from 'react-native';
+import { iceServers, peerOptions, platform, webAppUrl } from '../lib/env';
+import { createReceiveSink, pickFiles, shareFiles } from '../lib/files';
+import { PeerImpl } from '../lib/peer';
+import type { TransferView } from '../lib/types';
+
+interface OutgoingOffer {
+  transferId: string;
+  files: OutgoingFile[];
+  totalBytes: number;
+}
+
+interface ActiveReceiver {
+  transferId: string;
+  receiver: TransferReceiver;
+}
+
+interface UseDropResult {
+  phase: 'home' | 'room';
+  role: 'host' | 'guest';
+  code: string;
+  status: SessionStatus;
+  error: string | null;
+  peerName: string | null;
+  incomingOffer: OfferMessage | null;
+  transfers: TransferView[];
+  receivedFiles: Record<string, number>;
+  startHosting: () => void;
+  join: (code: string) => void;
+  leave: () => void;
+  chooseAndSend: () => void;
+  acceptOffer: () => void;
+  declineOffer: () => void;
+  cancelTransfer: (id: string) => void;
+  saveReceived: (id: string) => void;
+  shareCode: () => void;
+  reportError: (message: string) => void;
+  dismissError: () => void;
+}
+
+export function useDrop(): UseDropResult {
+  const [phase, setPhase] = useState<'home' | 'room'>('home');
+  const [role, setRole] = useState<'host' | 'guest'>('host');
+  const [code, setCode] = useState('');
+  const [status, setStatus] = useState<SessionStatus>('idle');
+  const [error, setError] = useState<string | null>(null);
+  const [peerName, setPeerName] = useState<string | null>(null);
+  const [incomingOffer, setIncomingOffer] = useState<OfferMessage | null>(null);
+  const [transfers, setTransfers] = useState<TransferView[]>([]);
+  const [receivedFiles, setReceivedFiles] = useState<Record<string, number>>({});
+
+  const sessionRef = useRef<LocalDropSession | null>(null);
+  const senderRef = useRef<TransferSender | null>(null);
+  const outgoingRef = useRef<OutgoingOffer | null>(null);
+  const receiverRef = useRef<ActiveReceiver | null>(null);
+  const incomingRef = useRef<OfferMessage | null>(null);
+  const receivedUrisRef = useRef<Record<string, string[]>>({});
+
+  const patchTransfer = useCallback((id: string, patch: Partial<TransferView>) => {
+    setTransfers((current) =>
+      current.map((transfer) => (transfer.id === id ? { ...transfer, ...patch } : transfer)),
+    );
+  }, []);
+
+  const addTransfer = useCallback((transfer: TransferView) => {
+    setTransfers((current) => [transfer, ...current]);
+  }, []);
+
+  const handleBinary = useCallback((payload: ArrayBuffer) => {
+    receiverRef.current?.receiver.handleFrame(payload);
+  }, []);
+
+  const startSender = useCallback(
+    async (transferId: string) => {
+      const outgoing = outgoingRef.current;
+      const session = sessionRef.current;
+      if (!outgoing || !session || outgoing.transferId !== transferId) return;
+
+      const sender = new TransferSender({
+        channel: {
+          send: (frame) => session.sendFrame(frame),
+          bufferedAmount: () => session.bufferedAmount(),
+        },
+        files: outgoing.files,
+        chunkSize: DEFAULT_CHUNK_SIZE,
+        onProgress: (progress) => {
+          patchTransfer(transferId, { bytes: progress.totalBytesSent, status: 'active' });
+        },
+        onDone: () => {
+          session.sendControl({ t: 'complete', transferId });
+          senderRef.current = null;
+          outgoingRef.current = null;
+          patchTransfer(transferId, { bytes: outgoing.totalBytes, status: 'done' });
+        },
+        onError: (cause) => {
+          session.sendControl({ t: 'cancel', transferId, reason: 'sender failed' });
+          senderRef.current = null;
+          patchTransfer(transferId, {
+            status: 'failed',
+            error: cause instanceof Error ? cause.message : 'Sending failed.',
+          });
+        },
+      });
+
+      senderRef.current = sender;
+      patchTransfer(transferId, { status: 'active' });
+      await sender.start();
+    },
+    [patchTransfer],
+  );
+
+  const handleControl = useCallback(
+    (message: ControlMessage) => {
+      switch (message.t) {
+        case 'hello':
+          setPeerName(message.name);
+          break;
+
+        case 'offer':
+          incomingRef.current = message;
+          setIncomingOffer(message);
+          break;
+
+        case 'accept':
+          void startSender(message.transferId);
+          break;
+
+        case 'reject':
+          if (outgoingRef.current?.transferId === message.transferId) {
+            outgoingRef.current = null;
+          }
+          patchTransfer(message.transferId, { status: 'declined' });
+          break;
+
+        case 'complete': {
+          const active = receiverRef.current;
+          if (active && active.transferId === message.transferId) {
+            void active.receiver.completeTransfer();
+          } else {
+            patchTransfer(message.transferId, { status: 'done' });
+          }
+          break;
+        }
+
+        case 'cancel':
+          if (outgoingRef.current?.transferId === message.transferId) {
+            senderRef.current?.cancel();
+            senderRef.current = null;
+            outgoingRef.current = null;
+          }
+          if (receiverRef.current?.transferId === message.transferId) {
+            receiverRef.current.receiver.dispose(new Error('cancelled by peer'));
+            receiverRef.current = null;
+          }
+          patchTransfer(message.transferId, { status: 'cancelled' });
+          break;
+
+        case 'progress':
+        case 'ping':
+          break;
+      }
+    },
+    [patchTransfer, startSender],
+  );
+
+  const connect = useCallback(
+    (nextRole: 'host' | 'guest', nextCode: string) => {
+      sessionRef.current?.close();
+      senderRef.current?.cancel();
+      receiverRef.current?.receiver.dispose();
+
+      sessionRef.current = null;
+      senderRef.current = null;
+      receiverRef.current = null;
+      outgoingRef.current = null;
+      incomingRef.current = null;
+      receivedUrisRef.current = {};
+
+      setIncomingOffer(null);
+      setTransfers([]);
+      setReceivedFiles({});
+      setError(null);
+      setPeerName(null);
+      setRole(nextRole);
+      setCode(nextCode);
+      setPhase('room');
+      setStatus('signaling');
+
+      const session = new LocalDropSession({
+        Peer: PeerImpl,
+        role: nextRole,
+        code: nextCode,
+        peerOptions,
+        iceServers,
+        onStatus: (next) => {
+          setStatus(next);
+          if (next === 'connected') {
+            const label =
+              platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android phone' : 'Mobile device';
+            session.sendControl(createHello(label, platform));
+          }
+        },
+        onControl: handleControl,
+        onBinary: handleBinary,
+        onError: (sessionError) => {
+          setError(sessionError.message);
+        },
+      });
+
+      sessionRef.current = session;
+      session.start();
+    },
+    [handleBinary, handleControl],
+  );
+
+  const leave = useCallback(() => {
+    sessionRef.current?.close();
+    senderRef.current?.cancel();
+    receiverRef.current?.receiver.dispose();
+
+    sessionRef.current = null;
+    senderRef.current = null;
+    receiverRef.current = null;
+    outgoingRef.current = null;
+    incomingRef.current = null;
+    receivedUrisRef.current = {};
+
+    setIncomingOffer(null);
+    setTransfers([]);
+    setReceivedFiles({});
+    setStatus('idle');
+    setPeerName(null);
+    setError(null);
+    setCode('');
+    setPhase('home');
+  }, []);
+
+  const startHosting = useCallback(() => {
+    connect('host', generateRoomCode());
+  }, [connect]);
+
+  const join = useCallback(
+    (raw: string) => {
+      const normalized = normalizeRoomCode(raw);
+      if (!isValidRoomCode(normalized)) {
+        setError('That code should be six letters or numbers.');
+        return;
+      }
+      connect('guest', normalized);
+    },
+    [connect],
+  );
+
+  const chooseAndSend = useCallback(() => {
+    void (async () => {
+      try {
+        const session = sessionRef.current;
+        if (!session) return;
+
+        const picked = await pickFiles(0);
+        if (picked.length === 0) return;
+
+        const transferId = createTransferId();
+        const files = picked.map((entry) => entry.outgoing);
+        const metas: FileMeta[] = picked.map((entry) => entry.meta);
+        const totalBytes = metas.reduce((total, meta) => total + meta.size, 0);
+
+        outgoingRef.current = { transferId, files, totalBytes };
+        addTransfer({
+          id: transferId,
+          direction: 'send',
+          files: metas.map((meta) => ({ name: meta.name, size: meta.size })),
+          totalBytes,
+          bytes: 0,
+          status: 'offered',
+        });
+
+        session.sendControl({
+          t: 'offer',
+          v: PROTOCOL_VERSION,
+          transferId,
+          files: metas,
+          totalBytes,
+          chunkSize: DEFAULT_CHUNK_SIZE,
+        });
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : 'Could not open the file picker.');
+      }
+    })();
+  }, [addTransfer]);
+
+  const acceptOffer = useCallback(() => {
+    const offer = incomingRef.current;
+    const session = sessionRef.current;
+    if (!offer || !session) return;
+
+    receiverRef.current?.receiver.dispose(new Error('superseded'));
+    receiverRef.current = null;
+    receivedUrisRef.current[offer.transferId] = [];
+
+    const receiver = new TransferReceiver({
+      createSink: (meta) =>
+        createReceiveSink(meta, (uri) => {
+          const list = receivedUrisRef.current[offer.transferId] ?? [];
+          list.push(uri);
+          receivedUrisRef.current[offer.transferId] = list;
+        }),
+      onProgress: (progress) => {
+        patchTransfer(offer.transferId, { bytes: progress.totalBytesReceived, status: 'active' });
+      },
+      onDone: () => {
+        receiverRef.current = null;
+        const count = receivedUrisRef.current[offer.transferId]?.length ?? 0;
+        setReceivedFiles((current) => ({ ...current, [offer.transferId]: count }));
+        patchTransfer(offer.transferId, { status: 'done' });
+      },
+      onIncomplete: (file, received) => {
+        setError(`"${file.name}" arrived incomplete (${received} of ${file.size} bytes).`);
+      },
+      onError: (cause) => {
+        setError(cause instanceof Error ? cause.message : 'Receiving failed.');
+      },
+    });
+
+    receiver.setFiles(offer.files, offer.chunkSize);
+    receiverRef.current = { transferId: offer.transferId, receiver };
+    incomingRef.current = null;
+    setIncomingOffer(null);
+
+    addTransfer({
+      id: offer.transferId,
+      direction: 'receive',
+      files: offer.files.map((file) => ({ name: file.name, size: file.size })),
+      totalBytes: offer.totalBytes,
+      bytes: 0,
+      status: 'active',
+    });
+
+    session.sendControl({ t: 'accept', transferId: offer.transferId });
+  }, [addTransfer, patchTransfer]);
+
+  const declineOffer = useCallback(() => {
+    const offer = incomingRef.current;
+    const session = sessionRef.current;
+    if (!offer || !session) return;
+    session.sendControl({ t: 'reject', transferId: offer.transferId, reason: 'declined' });
+    incomingRef.current = null;
+    setIncomingOffer(null);
+    patchTransfer(offer.transferId, { status: 'declined' });
+  }, [patchTransfer]);
+
+  const cancelTransfer = useCallback(
+    (id: string) => {
+      if (outgoingRef.current?.transferId === id) {
+        senderRef.current?.cancel();
+        senderRef.current = null;
+        outgoingRef.current = null;
+      }
+      if (receiverRef.current?.transferId === id) {
+        receiverRef.current.receiver.dispose(new Error('cancelled'));
+        receiverRef.current = null;
+      }
+      sessionRef.current?.sendControl({ t: 'cancel', transferId: id, reason: 'cancelled by user' });
+      patchTransfer(id, { status: 'cancelled' });
+    },
+    [patchTransfer],
+  );
+
+  const saveReceived = useCallback((id: string) => {
+    const uris = receivedUrisRef.current[id] ?? [];
+    void shareFiles(uris).catch(() => {
+      setError('Could not open the share sheet for the received files.');
+    });
+  }, []);
+
+  const shareCode = useCallback(() => {
+    if (!code) return;
+    const message = webAppUrl
+      ? `Join my LocalDrop: ${roomJoinUrl(webAppUrl, code)}`
+      : `Join my LocalDrop drop — code ${formatRoomCode(code)}`;
+    void Share.share({ message }).catch(() => undefined);
+  }, [code]);
+
+  const reportError = useCallback((message: string) => {
+    setError(message);
+  }, []);
+
+  const dismissError = useCallback(() => {
+    setError(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      sessionRef.current?.close();
+    };
+  }, []);
+
+  return {
+    phase,
+    role,
+    code,
+    status,
+    error,
+    peerName,
+    incomingOffer,
+    transfers,
+    receivedFiles,
+    startHosting,
+    join,
+    leave,
+    chooseAndSend,
+    acceptOffer,
+    declineOffer,
+    cancelTransfer,
+    saveReceived,
+    shareCode,
+    reportError,
+    dismissError,
+  };
+}

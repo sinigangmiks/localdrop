@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "LocalDrop",
+    "slug": "localdrop",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "localdrop",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#070b14",
+    "newArchEnabled": true,
+    "icon": "./assets/icon.png",
+    "android": {
+      "package": "com.localdrop.app",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#070b14"
+      },
+      "edgeToEdgeEnabled": true
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.localdrop.app"
+    },
+    "plugins": [
+      "expo-document-picker",
+      "expo-sharing",
+      "@config-plugins/react-native-webrtc",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "LocalDrop uses the camera only to scan the pairing QR code.",
+          "recordAudioAndroid": false
+        }
+      ]
+    ]
+  }
+}
