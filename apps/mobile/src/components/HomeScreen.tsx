@@ -1,10 +1,17 @@
+import type { RadarPeer, RadarStatus } from '@localdrop/core';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { radius, space } from '../theme';
+import { RadarCard } from './RadarCard';
 import { Button, Card, Eyebrow, useTheme } from './ui';
 
 interface HomeScreenProps {
   error: string | null;
+  radarVisible: boolean;
+  radarStatus: RadarStatus;
+  radarPeers: RadarPeer[];
+  onToggleRadar: () => void;
+  onRequestDrop: (peer: RadarPeer) => void;
   onHost: () => void;
   onScan: () => void;
   onJoinCode: () => void;
@@ -16,7 +23,17 @@ const STEPS = [
   { num: '3', text: 'Send photos, videos, or any file directly over P2P.' },
 ];
 
-export function HomeScreen({ error, onHost, onScan, onJoinCode }: HomeScreenProps) {
+export function HomeScreen({
+  error,
+  radarVisible,
+  radarStatus,
+  radarPeers,
+  onToggleRadar,
+  onRequestDrop,
+  onHost,
+  onScan,
+  onJoinCode,
+}: HomeScreenProps) {
   const { colors } = useTheme();
   const [showGuide, setShowGuide] = useState(true);
 
@@ -46,6 +63,14 @@ export function HomeScreen({ error, onHost, onScan, onJoinCode }: HomeScreenProp
           <Text style={[styles.bannerText, { color: colors.text }]}>{error}</Text>
         </View>
       ) : null}
+
+      <RadarCard
+        visible={radarVisible}
+        status={radarStatus}
+        peers={radarPeers}
+        onToggleVisible={onToggleRadar}
+        onRequestDrop={onRequestDrop}
+      />
 
       <Card style={styles.actionsCard}>
         <Button label="Create a drop" variant="primary" onPress={onHost} />

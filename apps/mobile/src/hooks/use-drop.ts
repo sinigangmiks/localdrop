@@ -18,7 +18,7 @@ import {
   type SessionStatus,
 } from '@localdrop/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Share } from 'react-native';
+import { Share, Vibration } from 'react-native';
 import { iceServers, peerOptions, platform, webAppUrl } from '../lib/env';
 import {
   cleanupCachedFiles,
@@ -54,6 +54,7 @@ interface UseDropResult {
   transfers: TransferView[];
   receivedFiles: Record<string, number>;
   startHosting: () => void;
+  startHostingWithCode: (code: string) => void;
   join: (code: string) => void;
   leave: () => void;
   chooseAndSend: () => void;
@@ -175,6 +176,7 @@ export function useDrop(displayName?: string): UseDropResult {
               reason: 'superseded',
             });
           }
+          Vibration.vibrate([0, 100, 60, 100]);
           incomingRef.current = message;
           setIncomingOffer(message);
           break;
@@ -221,6 +223,7 @@ export function useDrop(displayName?: string): UseDropResult {
           break;
 
         case 'request-drop':
+          Vibration.vibrate([0, 100, 60, 100]);
           setNotice(`${message.fromName} requested you to send a file.`);
           break;
       }
@@ -288,6 +291,15 @@ export function useDrop(displayName?: string): UseDropResult {
   const startHosting = useCallback(() => {
     connect('host', generateRoomCode());
   }, [connect]);
+
+  const startHostingWithCode = useCallback(
+    (raw: string) => {
+      const normalized = normalizeRoomCode(raw);
+      if (isValidRoomCode(normalized)) connect('host', normalized);
+      else connect('host', generateRoomCode());
+    },
+    [connect],
+  );
 
   const join = useCallback(
     (raw: string) => {
@@ -489,6 +501,7 @@ export function useDrop(displayName?: string): UseDropResult {
     transfers,
     receivedFiles,
     startHosting,
+    startHostingWithCode,
     join,
     leave,
     chooseAndSend,

@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+import { RadarClient, type PeerConstructor, type PeerDataConnectionLike, type PeerLike, type RadarDropRequest, type RadarPeer } from '../src/index';
+
+class FakeConn implements PeerDataConnectionLike {
+  private listeners = new Map<string, Array<(arg?: unknown) => void>>();
+  remote?: FakeConn;
+  closed = false;
+  on(event: string, listener: (arg?: unknown) => void): void {
+    const list = this.listeners.get(event) ?? [];
+    list.push(listener);
+    this.listeners.set(event, list);
+  }
+  emit(event: string, arg?: unknown): void {
+    for (const fn of this.listeners.get(event) ?? []) fn(arg);
+  }
+  send(data: string | ArrayBuffer): void {
+    if (this.closed || !this.remote) return;
+    queueMicrotask(() => this.remote?.emit('data', data));
+  }
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    queueMicrotask(() => {
+      this.emit('close');
+      this.remote?.emit('close');
+    });
+  }
+}
+
+class FakeRadarPeer implements PeerLike {
+  static hosts = new Map<string, FakeRadarPeer>();
+  private listeners = new Map<string, Array<(arg?: unknown) => void>>();
+  constructor(private readonly id?: string) {
+    queueMicrotask(() => {
+      if (this.id && FakeRadarPeer.hosts.has(this.id)) {
+        this.emit('error', { type: 'unavailable-id' });
+        return;
+      }
+      if (this.id) FakeRadarPeer.hosts.set(this.id, this);
+      this.emit('open', this.id ?? 'anon');
+    });
+  }
+  on(event: string, listener: (arg?: unknown) => void): void {
+    const list = this.listeners.get(event) ?? [];
+    list.push(listener);
+    this.listeners.set(event, list);
+  }
+  emit(event: string, arg?: unknown): void {
+    for (const fn of this.listeners.get(event) ?? []) fn(arg);
+  }
+  connect(targetId: string): PeerDataConnectionLike {
+    const local = new FakeConn();
+    const host = FakeRadarPeer.hosts.get(targetId);
+    if (!host) {
+      queueMicrotask(() => this.emit('error', { type: 'peer-unavailable' }));
+      return local;
+    }
+    const remote = new FakeConn();
+    local.remote = remote;
+    remote.remote = local;
+    queueMicrotask(() => {
+      host.emit('connection', remote);
+      local.emit('open');
+      remote.emit('open');
+    });
+    return local;
+  }
+  destroy(): void {
+    if (this.id) FakeRadarPeer.hosts.delete(this.id);
+  }
+}
+
+const Peer = FakeRadarPeer as unknown as PeerConstructor;
+const settle = (ms = 25) => new Promise((r) => setTimeout(r, ms));
+
+describe('RadarClient', () => {
+  it('elects a lobby host, discovers peers across devices, and delivers drop requests', async () => {
+    FakeRadarPeer.hosts.clear();
+    let peersA: RadarPeer[] = [];
+    let peersB: RadarPeer[] = [];
+    const reqsA: RadarDropRequest[] = [];
+
+    const a = new RadarClient({
+      Peer,
+      selfId: 'dev-a',
+      name: 'Phone A',
+      platform: 'android',
+      onPeers: (p) => {
+        peersA = p;
+      },
+      onRequest: (r) => {
+        reqsA.push(r);
+      },
+    });
+    const b = new RadarClient({
+      Peer,
+      selfId: 'dev-b',
+      name: 'Laptop B',
+      platform: 'web',
+      onPeers: (p) => {
+        peersB = p;
+      },
+    });
+
+    a.start();
+    await settle();
+    b.start();
+    await settle();
+
+    expect(peersA.map((p) => p.name)).toEqual(['Laptop B']);
+    expect(peersB.map((p) => p.name)).toEqual(['Phone A']);
+
+    b.requestDrop('dev-a', 'abc123');
+    await settle();
+
+    expect(reqsA).toHaveLength(1);
+    expect(reqsA[0]?.fromName).toBe('Laptop B');
+    expect(reqsA[0]?.code).toBe('abc123');
+
+    a.stop();
+    b.stop();
+  });
+});

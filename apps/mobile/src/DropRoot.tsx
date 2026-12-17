@@ -1,6 +1,6 @@
-import { parseRoomFromUrl } from '@localdrop/core';
+import { formatRoomCode, parseRoomFromUrl, type RadarPeer } from '@localdrop/core';
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { HomeScreen } from './components/HomeScreen';
 import { JoinCodeModal } from './components/JoinCodeModal';
@@ -8,8 +8,9 @@ import { OfferModal } from './components/OfferModal';
 import { RoomScreen } from './components/RoomScreen';
 import { ScannerModal } from './components/ScannerModal';
 import { SettingsModal } from './components/SettingsModal';
-import { StatusDot, ThemeProvider } from './components/ui';
+import { Button, Eyebrow, StatusDot, ThemeProvider } from './components/ui';
 import { useDrop } from './hooks/use-drop';
+import { useMobileRadar } from './hooks/use-radar';
 import { useAppUpdates } from './hooks/use-updates';
 import { platform } from './lib/env';
 import {
@@ -35,9 +36,25 @@ export function DropRoot() {
   const toggleTheme = useCallback(() => setMode((m) => (m === 'dark' ? 'light' : 'dark')), []);
 
   const drop = useDrop(deviceName);
+  const radar = useMobileRadar(deviceName);
   const updates = useAppUpdates();
   const [scanning, setScanning] = useState(false);
   const [joining, setJoining] = useState(false);
+
+  const handleRequestDrop = useCallback(
+    (peer: RadarPeer) => {
+      const code = radar.requestDrop(peer);
+      drop.startHostingWithCode(code);
+    },
+    [drop, radar],
+  );
+
+  const handleAcceptRequest = useCallback(() => {
+    if (!radar.incomingRequest) return;
+    const code = radar.incomingRequest.code;
+    radar.dismissRequest();
+    drop.join(code);
+  }, [drop, radar]);
 
   const handleScan = useCallback(
     (payload: string) => {
@@ -123,7 +140,7 @@ export function DropRoot() {
           </View>
         </View>
 
-        {updates.state === 'ready' ? (
+        {updates.state === 'ready' || updates.state === 'downloading' || (updates.message && updates.state !== 'idle') ? (
           <View
             style={[
               styles.updateBanner,
@@ -131,11 +148,17 @@ export function DropRoot() {
             ]}
           >
             <Text style={[styles.updateBannerText, { color: activeColors.text }]}>
-              Update downloaded and ready
+              {updates.state === 'ready'
+                ? 'Update downloaded and ready'
+                : updates.state === 'downloading'
+                  ? 'Downloading app update…'
+                  : updates.message}
             </Text>
-            <Pressable onPress={updates.applyUpdate} hitSlop={8}>
-              <Text style={[styles.updateBannerCta, { color: activeColors.orange }]}>Restart</Text>
-            </Pressable>
+            {updates.state === 'ready' ? (
+              <Pressable onPress={updates.applyUpdate} hitSlop={8}>
+                <Text style={[styles.updateBannerCta, { color: activeColors.orange }]}>Restart</Text>
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
 
@@ -143,6 +166,11 @@ export function DropRoot() {
           {drop.phase === 'home' ? (
             <HomeScreen
               error={drop.error}
+              radarVisible={radar.visible}
+              radarStatus={radar.status}
+              radarPeers={radar.peers}
+              onToggleRadar={() => radar.setVisible((v) => !v)}
+              onRequestDrop={handleRequestDrop}
               onHost={drop.startHosting}
               onScan={() => setScanning(true)}
               onJoinCode={() => setJoining(true)}
@@ -186,6 +214,35 @@ export function DropRoot() {
           onAccept={drop.acceptOffer}
           onDecline={drop.declineOffer}
         />
+
+        <Modal
+          visible={radar.incomingRequest !== null}
+          transparent
+          animationType="fade"
+          onRequestClose={radar.dismissRequest}
+        >
+          <View style={[styles.reqBackdrop, { backgroundColor: activeColors.overlay }]}>
+            <View
+              style={[
+                styles.reqSheet,
+                { borderColor: activeColors.borderStrong, backgroundColor: activeColors.sheetBg },
+              ]}
+            >
+              <Eyebrow>Drop request</Eyebrow>
+              <Text style={[styles.reqTitle, { color: activeColors.text }]}>
+                {radar.incomingRequest?.fromName} wants to connect
+              </Text>
+              <Text style={[styles.reqNote, { color: activeColors.muted }]}>
+                Accept to join room {radar.incomingRequest ? formatRoomCode(radar.incomingRequest.code) : ''} and
+                share files directly.
+              </Text>
+              <View style={styles.reqActions}>
+                <Button label="Accept & join" variant="primary" onPress={handleAcceptRequest} style={styles.reqBtn} />
+                <Button label="Dismiss" variant="ghost" onPress={radar.dismissRequest} style={styles.reqBtn} />
+              </View>
+            </View>
+          </View>
+        </Modal>
 
         <SettingsModal
           visible={settingsOpen}
@@ -297,5 +354,32 @@ const styles = StyleSheet.create({
   body: {
     flex: 1,
     paddingHorizontal: space.lg,
+  },
+  reqBackdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: space.xl,
+  },
+  reqSheet: {
+    padding: space.xl,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    gap: space.sm,
+  },
+  reqTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  reqNote: {
+    fontSize: 13.5,
+    lineHeight: 20,
+    marginBottom: space.sm,
+  },
+  reqActions: {
+    flexDirection: 'row',
+    gap: space.md,
+  },
+  reqBtn: {
+    flex: 1,
   },
 });

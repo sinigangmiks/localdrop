@@ -1,9 +1,15 @@
 import type { SessionStatus } from '@localdrop/core';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BrandIcon, CustomizeModal } from './components/CustomizeModal';
 import { Home } from './components/Home';
 import { IncomingOffer } from './components/IncomingOffer';
 import { Room } from './components/Room';
+import {
+  canNotify,
+  notificationPermission,
+  requestNotificationPermission,
+  sendBrowserNotification,
+} from './lib/notify';
 import { useLocalDrop } from './lib/use-local-drop';
 import { useNearby, type NearbyPeer } from './lib/use-nearby';
 import { usePreferences } from './lib/use-preferences';
@@ -33,9 +39,39 @@ function StatusPill({ status, visible }: { status: SessionStatus; visible: boole
 export default function App() {
   const { prefs, update, toggleTheme } = usePreferences();
   const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [notifPerm, setNotifPerm] = useState(notificationPermission);
   const nearby = useNearby();
   const drop = useLocalDrop(nearby.deviceName);
   const connected = drop.status === 'connected';
+
+  useEffect(() => {
+    if (nearby.incomingRequest) {
+      sendBrowserNotification(
+        'LocalDrop · Drop request',
+        `${nearby.incomingRequest.fromName} wants to connect and share files.`,
+      );
+    }
+  }, [nearby.incomingRequest]);
+
+  useEffect(() => {
+    if (drop.incomingOffer) {
+      sendBrowserNotification(
+        'LocalDrop · Incoming files',
+        `${drop.incomingOffer.files.length} file(s) ready to accept.`,
+      );
+    }
+  }, [drop.incomingOffer]);
+
+  useEffect(() => {
+    if (drop.notice) {
+      sendBrowserNotification('LocalDrop', drop.notice);
+    }
+  }, [drop.notice]);
+
+  const enableAlerts = async () => {
+    const next = await requestNotificationPermission();
+    setNotifPerm(next);
+  };
 
   const handleRequestDrop = (peer: NearbyPeer) => {
     const code = nearby.requestDrop(peer);
@@ -64,6 +100,17 @@ export default function App() {
 
         <div className="header-actions">
           <StatusPill status={drop.status} visible={drop.phase === 'room'} />
+          {canNotify() && notifPerm !== 'granted' && (
+            <button
+              type="button"
+              className="theme-toggle"
+              onClick={() => void enableAlerts()}
+              title="Enable desktop/mobile browser notifications for incoming drops"
+            >
+              <span aria-hidden>🔔</span>
+              <span>Alerts</span>
+            </button>
+          )}
           <button
             type="button"
             className="theme-toggle"
