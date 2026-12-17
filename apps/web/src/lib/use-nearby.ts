@@ -235,7 +235,23 @@ export function useNearby(customServer?: string) {
       const cutoff = Date.now() - STALE_MS;
       setLocalPeers((current) => current.filter((p) => p.lastSeen > cutoff));
     }, HEARTBEAT_MS);
-    return () => window.clearInterval(heartbeat);
+
+    const wake = () => {
+      if (document.visibilityState === 'visible' && visible) {
+        announceLocal();
+        radarRef.current?.ensureAlive();
+      }
+    };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('focus', wake);
+    window.addEventListener('online', wake);
+
+    return () => {
+      window.clearInterval(heartbeat);
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('focus', wake);
+      window.removeEventListener('online', wake);
+    };
   }, [announceLocal, bcSupported, visible]);
 
   // Cross-device discovery via PeerJS RadarClient

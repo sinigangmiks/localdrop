@@ -8,7 +8,7 @@ import {
   type RadarStatus,
 } from '@localdrop/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Vibration } from 'react-native';
+import { AppState, Vibration } from 'react-native';
 import { getPeerOptions, iceServers, platform } from '../lib/env';
 import { PeerImpl } from '../lib/peer';
 
@@ -51,7 +51,14 @@ export function useMobileRadar(deviceName: string, customServer?: string) {
     radarRef.current = client;
     client.start();
 
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        client.ensureAlive();
+      }
+    });
+
     return () => {
+      sub.remove();
       client.stop();
       if (radarRef.current === client) radarRef.current = null;
     };
