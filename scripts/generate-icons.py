@@ -16,9 +16,9 @@ WEB = ROOT / "apps" / "web" / "public"
 MOBILE = ROOT / "apps" / "mobile" / "assets"
 
 SIZE = 1024
-GREEN = (74, 222, 128)
-CYAN = (34, 211, 238)
-DARK = (7, 11, 20)
+ORANGE = (255, 107, 26)
+RED = (220, 38, 38)
+DARK = (15, 10, 9)
 
 # Glyph geometry is authored on a 1024 canvas and scaled from there.
 ARROW_RIGHT = [
@@ -32,16 +32,16 @@ ARROW_LEFT = [
 
 
 def gradient(size: int) -> Image.Image:
-    """Diagonal green -> cyan gradient, drawn without numpy."""
+    """Diagonal deep orange -> fiery red gradient, drawn without numpy."""
     base = Image.new("RGB", (size, size))
     pixels = base.load()
     for y in range(size):
         for x in range(0, size, 2):
             t = (x + y) / (2 * (size - 1))
             color = (
-                round(GREEN[0] + (CYAN[0] - GREEN[0]) * t),
-                round(GREEN[1] + (CYAN[1] - GREEN[1]) * t),
-                round(GREEN[2] + (CYAN[2] - GREEN[2]) * t),
+                round(ORANGE[0] + (RED[0] - ORANGE[0]) * t),
+                round(ORANGE[1] + (RED[1] - ORANGE[1]) * t),
+                round(ORANGE[2] + (RED[2] - ORANGE[2]) * t),
             )
             pixels[x, y] = color
             if x + 1 < size:
@@ -96,13 +96,13 @@ def main() -> None:
     draw_glyph(maskable, 0.62)
     save(maskable, WEB / "icon-maskable-512.png", 512)
 
-    # Android adaptive foreground: transparent, glyph within the safe zone.
-    foreground = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    # Android adaptive foreground: fiery orange-red gradient with glyph in safe zone.
+    foreground = gradient(SIZE).convert("RGBA")
     draw_glyph(foreground, 0.56)
     save(foreground, MOBILE / "adaptive-icon.png", 1024)
 
     # Splash mark on the app background colour.
-    splash = Image.new("RGBA", (SIZE, SIZE), DARK + (255,))
+    splash = rounded(gradient(SIZE).convert("RGBA"))
     draw_glyph(splash, 0.72)
     save(splash, MOBILE / "splash-icon.png", 512)
 
