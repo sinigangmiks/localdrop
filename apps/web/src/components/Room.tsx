@@ -26,7 +26,7 @@ interface RoomProps {
   onSave: (id: string) => void;
   onShare: (id: string) => void;
   canSave: (id: string) => boolean;
-  onLeave: (destroyRoom?: boolean) => void;
+  onLeave: () => void;
 }
 
 export function Room({
@@ -195,19 +195,9 @@ export function Room({
       />
 
       <div className="room-footer">
-        <button type="button" className="btn ghost" onClick={() => onLeave(false)}>
-          {role === 'host' && peerCount > 1 ? 'Leave (reassign host)' : 'Leave this drop'}
+        <button type="button" className="btn ghost" onClick={onLeave}>
+          Leave this drop
         </button>
-        {role === 'host' && peerCount > 0 && (
-          <button
-            type="button"
-            className="btn ghost"
-            style={{ color: 'var(--red)' }}
-            onClick={() => onLeave(true)}
-          >
-            End room
-          </button>
-        )}
       </div>
 
       {windowDragging && (

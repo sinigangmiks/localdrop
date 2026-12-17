@@ -65,7 +65,7 @@ export interface LocalDropController {
   startHosting: () => void;
   startHostingWithCode: (code: string) => void;
   join: (code: string) => void;
-  leave: (destroyRoom?: boolean) => void;
+  leave: () => void;
   sendFiles: (files: File[], targetPeerId?: string) => void;
   sendChat: (text: string) => void;
   requestFiles: () => void;
@@ -345,7 +345,10 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
           setPeerCount(count);
         },
         onRosterChange: (nextMembers) => {
-          setMembers(nextMembers.filter((m) => m.id !== session.selfId));
+          const others = nextMembers.filter((m) => m.id !== session.selfId);
+          setMembers(others);
+          if (others.length === 1) setPeerName(others[0]!.name);
+          else if (others.length === 0) setPeerName(null);
         },
         onRoleChange: (nextRole) => {
           setRole(nextRole);
@@ -353,43 +356,17 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
             setNotice('Host left — you are now the room host.');
           }
         },
-        onRoomClosed: () => {
-          clearIdleTimer();
-          senderRef.current?.cancel();
-          receiverRef.current?.receiver.dispose();
-          sessionRef.current = null;
-          senderRef.current = null;
-          activeSendTargetRef.current = null;
-          sendQueueRef.current = [];
-          queuedSendKeysRef.current.clear();
-          receiverRef.current = null;
-          outgoingOffersRef.current.clear();
-          incomingRef.current = null;
-          savedBlobsRef.current = {};
-          setIncomingOffer(null);
-          setTransfers([]);
-          setMessages([]);
-          setStatus('idle');
-          setPeerName(null);
-          setPeerCount(0);
-          setMembers([]);
-          setPendingGroupCount(0);
-          setError(null);
-          setCode('');
-          setPhase('home');
-          setNotice('The host ended the room.');
-        },
       });
 
       sessionRef.current = session;
       session.start();
     },
-    [clearIdleTimer, customServer, handleBinary, handleControl],
+    [customServer, handleBinary, handleControl],
   );
 
-  const leave = useCallback((destroyRoom = false) => {
+  const leave = useCallback(() => {
     clearIdleTimer();
-    sessionRef.current?.close(destroyRoom);
+    sessionRef.current?.close();
     senderRef.current?.cancel();
     receiverRef.current?.receiver.dispose();
 

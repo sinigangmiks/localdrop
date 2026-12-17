@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { copyText } from '../lib/clipboard';
 import type { SessionChatMessage } from '../lib/use-local-drop';
 
@@ -9,7 +9,7 @@ interface TempChatProps {
   onSend: (text: string) => void;
 }
 
-export const TempChat = memo(function TempChat({ messages, peerName, connected, onSend }: TempChatProps) {
+export function TempChat({ messages, peerName, connected, onSend }: TempChatProps) {
   const [draft, setDraft] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -94,4 +94,4 @@ export const TempChat = memo(function TempChat({ messages, peerName, connected, 
       </form>
     </section>
   );
-});
+}

@@ -1,5 +1,5 @@
 import type { RadarStatus } from '@localdrop/core';
-import { memo, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { NearbyPeer } from '../lib/use-nearby';
 import { DiceIcon, RadarIcon, UsersIcon } from './Icons';
 
@@ -31,7 +31,7 @@ function peerPosition(id: string, index: number, total: number): { x: number; y:
   };
 }
 
-export const NearbyPanel = memo(function NearbyPanel({
+export function NearbyPanel({
   deviceName,
   onDeviceNameChange,
   onRandomizeName,
@@ -248,4 +248,4 @@ export const NearbyPanel = memo(function NearbyPanel({
       </div>
     </section>
   );
-});
+}

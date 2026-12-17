@@ -1,5 +1,5 @@
 import { formatBytes, formatPercent } from '@localdrop/core';
-import { memo, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { TransferStatus, TransferView } from '../lib/types';
 
 const STATUS_TEXT: Record<TransferStatus, string> = {
@@ -19,7 +19,7 @@ interface TransferListProps {
   canSave?: (id: string) => boolean;
 }
 
-export const TransferList = memo(function TransferList({ transfers, onCancel, onSave, onShare, canSave }: TransferListProps) {
+export function TransferList({ transfers, onCancel, onSave, onShare, canSave }: TransferListProps) {
   const startedAtRef = useRef<Record<string, number>>({});
   const [, setTick] = useState(0);
 
@@ -134,4 +134,4 @@ export const TransferList = memo(function TransferList({ transfers, onCancel, on
       })}
     </ul>
   );
-});
+}

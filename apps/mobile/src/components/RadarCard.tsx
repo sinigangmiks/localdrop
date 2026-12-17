@@ -1,6 +1,6 @@
 import type { RadarPeer, RadarStatus } from '@localdrop/core';
 import { LinearGradient } from 'expo-linear-gradient';
-import { memo, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { radius, space } from '../theme';
 import { UsersIcon } from './Icons';
@@ -15,7 +15,7 @@ interface RadarCardProps {
   onRequestDrop: (peer: RadarPeer) => void;
 }
 
-export const RadarCard = memo(function RadarCard({
+export function RadarCard({
   visible,
   status,
   peers,
@@ -288,7 +288,7 @@ export const RadarCard = memo(function RadarCard({
       )}
     </Card>
   );
-});
+}
 
 const styles = StyleSheet.create({
   card: {

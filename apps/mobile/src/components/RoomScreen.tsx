@@ -40,7 +40,7 @@ interface RoomScreenProps {
   onSaveTransfer: (id: string) => void;
   onShareTransfer: (id: string) => void;
   onShareCode: () => Promise<void> | void;
-  onLeave: (destroyRoom?: boolean) => void;
+  onLeave: () => void;
 }
 
 function statusLabel(status: SessionStatus): string {
@@ -219,20 +219,7 @@ export function RoomScreen({
 
         <View style={styles.actions}>
           <Button label="Share code" onPress={() => void onShareCode()} style={styles.action} />
-          <Button
-            label={role === 'host' && peerCount > 1 ? 'Leave' : 'Leave'}
-            variant="ghost"
-            onPress={() => onLeave(false)}
-            style={styles.action}
-          />
-          {role === 'host' && peerCount > 0 ? (
-            <Button
-              label="End room"
-              variant="ghost"
-              onPress={() => onLeave(true)}
-              style={styles.action}
-            />
-          ) : null}
+          <Button label="Leave" variant="ghost" onPress={onLeave} style={styles.action} />
         </View>
 
         {error ? <Text style={[styles.error, { color: colors.red }]}>{error}</Text> : null}

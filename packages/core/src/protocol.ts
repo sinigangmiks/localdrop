@@ -78,10 +78,6 @@ export interface HostHandoffMessage {
   newHostId: string;
 }
 
-export interface RoomClosedMessage {
-  t: 'room-closed';
-}
-
 export interface PingMessage {
   t: 'ping';
   ts: number;
@@ -126,8 +122,7 @@ export type ControlMessage =
   | ChatMessage
   | RosterMessage
   | RouteMessage
-  | HostHandoffMessage
-  | RoomClosedMessage;
+  | HostHandoffMessage;
 
 export function encodeControl(message: ControlMessage): string {
   return JSON.stringify(message);
@@ -264,8 +259,6 @@ export function parseControl(raw: string): ControlMessage | null {
       if (!isString(parsed.newHostId)) return null;
       return { t: 'host-handoff', newHostId: parsed.newHostId.slice(0, 64) };
     }
-    case 'room-closed':
-      return { t: 'room-closed' };
     case 'ping': {
       if (!isNumber(parsed.ts)) return null;
       return { t: 'ping', ts: parsed.ts };

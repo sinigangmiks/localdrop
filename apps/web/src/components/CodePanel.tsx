@@ -1,6 +1,6 @@
 import { formatRoomCode, roomJoinUrl } from '@localdrop/core';
 import { QRCodeSVG } from 'qrcode.react';
-import { memo, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { copyText } from '../lib/clipboard';
 
 interface CodePanelProps {
@@ -14,7 +14,7 @@ interface CodePanelProps {
 
 type Copied = 'code' | 'link' | null;
 
-export const CodePanel = memo(function CodePanel({
+export function CodePanel({
   code,
   connected,
   peerName,
@@ -104,4 +104,4 @@ export const CodePanel = memo(function CodePanel({
       </p>
     </section>
   );
-});
+}

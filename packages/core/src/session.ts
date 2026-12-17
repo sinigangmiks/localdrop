@@ -71,8 +71,6 @@ export interface SessionOptions {
   onRosterChange?: (members: GroupMember[]) => void;
   /** Fires if host reassignment promotes a guest to host. */
   onRoleChange?: (role: SessionRole) => void;
-  /** Fires on guests when the host explicitly ends/destroys the room. */
-  onRoomClosed?: () => void;
 }
 
 export function defaultPeerOptions(
@@ -323,28 +321,17 @@ export class LocalDropSession {
     }
   }
 
-  close(destroyRoom = false): void {
+  close(): void {
     if (this.closed) return;
-    if (this.roleValue === 'host' && this.connections.size > 0) {
-      if (destroyRoom) {
-        const packet = encodeControl({ t: 'room-closed' });
+    if (this.roleValue === 'host' && this.connections.size > 0 && (this.groupAllowed || this.peerMeta.size > 1)) {
+      const nextHost = [...this.peerMeta.values()][0];
+      if (nextHost) {
+        const packet = encodeControl({ t: 'host-handoff', newHostId: nextHost.id });
         for (const conn of this.connections) {
           try {
             conn.send(packet);
           } catch {
             // Ignore closing peer.
-          }
-        }
-      } else if (this.groupAllowed || this.peerMeta.size > 1) {
-        const nextHost = [...this.peerMeta.values()][0];
-        if (nextHost) {
-          const packet = encodeControl({ t: 'host-handoff', newHostId: nextHost.id });
-          for (const conn of this.connections) {
-            try {
-              conn.send(packet);
-            } catch {
-              // Ignore closing peer.
-            }
           }
         }
       }
@@ -426,6 +413,9 @@ export class LocalDropSession {
 
     const markOpen = () => {
       if (this.closed || !this.connections.has(connection)) return;
+      this.pendingHandoffHostId = null;
+      this.handoffRetryCount = 0;
+      this.reconnectAttempts = 0;
       this.setStatus('connected');
       this.options.onPeersChange?.(this.connections.size);
       this.startKeepAlive();
@@ -566,14 +556,6 @@ export class LocalDropSession {
         ) {
           this.relayRaw(data, sourceConn);
         }
-      }
-
-      if (message.t === 'room-closed') {
-        this.pendingHandoffHostId = null;
-        this.latestRoster = [];
-        this.options.onRoomClosed?.();
-        this.close();
-        return;
       }
 
       if (message.t === 'host-handoff') {
