@@ -1,6 +1,6 @@
 import { RadarClient, createTransferId, generateRoomCode, type RadarPeer } from '@localdrop/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PeerImpl, iceServers, peerOptions } from './env';
+import { PeerImpl, getPeerOptions, iceServers } from './env';
 
 export interface NearbyPeer {
   id: string;
@@ -73,7 +73,7 @@ function readStoredVisible(): boolean {
   return true;
 }
 
-export function useNearby() {
+export function useNearby(customServer?: string) {
   const selfIdRef = useRef<string>(createTransferId());
   const channelRef = useRef<BroadcastChannel | null>(null);
   const radarRef = useRef<RadarClient | null>(null);
@@ -184,7 +184,7 @@ export function useNearby() {
       selfId: selfIdRef.current,
       name: deviceName.trim() || detectDefaultName(),
       platform: 'Web',
-      peerOptions,
+      peerOptions: getPeerOptions(customServer),
       iceServers,
       onPeers: (next) => setRemotePeers(next),
       onRequest: (req) => setIncomingRequest(req),
@@ -196,7 +196,7 @@ export function useNearby() {
       client.stop();
       if (radarRef.current === client) radarRef.current = null;
     };
-  }, [visible]);
+  }, [customServer, visible]);
 
   const peers = useMemo(() => {
     const merged = new Map<string, NearbyPeer>();

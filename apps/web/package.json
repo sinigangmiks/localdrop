@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@localdrop/core": "*",
+    "jsqr": "^1.4.0",
     "peerjs": "^1.5.5",
     "qrcode.react": "^4.2.0",
     "react": "19.3.0",

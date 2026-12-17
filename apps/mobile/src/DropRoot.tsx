@@ -35,6 +35,7 @@ export function DropRoot() {
   const [icon, setIcon] = useState<IconStyle>('arrows');
   const [launcherIcon, setLauncherIcon] = useState<LauncherIconKey>('match');
   const [autoAccept, setAutoAccept] = useState(false);
+  const [customServer, setCustomServer] = useState('');
   const [cacheStatus, setCacheStatus] = useState<string | null>(null);
   const [deviceName, setDeviceName] = useState(
     platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android phone' : 'Mobile device',
@@ -44,8 +45,8 @@ export function DropRoot() {
   const activeColors = useMemo(() => buildColors(mode, accent), [mode, accent]);
   const toggleTheme = useCallback(() => setMode((m) => (m === 'dark' ? 'light' : 'dark')), []);
 
-  const drop = useDrop(deviceName);
-  const radar = useMobileRadar(deviceName);
+  const drop = useDrop(deviceName, customServer);
+  const radar = useMobileRadar(deviceName, customServer);
   const updates = useAppUpdates();
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntent();
 
@@ -402,6 +403,8 @@ export function DropRoot() {
           onRadarVisibleChange={radar.setVisible}
           autoAccept={autoAccept}
           onAutoAcceptChange={setAutoAccept}
+          customServer={customServer}
+          onCustomServerChange={setCustomServer}
           launcherIcon={launcherIcon}
           onLauncherIconChange={handleLauncherIconChange}
           onClearCache={handleClearCache}

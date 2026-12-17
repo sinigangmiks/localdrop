@@ -1,5 +1,17 @@
 import { supportsAlternateIcons } from 'expo-alternate-app-icons';
-import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import type { UpdateState } from '../hooks/use-updates';
 import {
   ACCENT_HEX,
@@ -20,6 +32,8 @@ interface SettingsModalProps {
   onRadarVisibleChange: (value: boolean) => void;
   autoAccept: boolean;
   onAutoAcceptChange: (value: boolean) => void;
+  customServer: string;
+  onCustomServerChange: (value: string) => void;
   launcherIcon: LauncherIconKey;
   onLauncherIconChange: (key: LauncherIconKey) => void;
   onClearCache: () => void;
@@ -36,13 +50,19 @@ interface SettingsModalProps {
 
 const ACCENTS: AccentPreset[] = ['ember', 'solar', 'crimson', 'glass', 'monochrome'];
 const ICONS: IconStyle[] = ['arrows', 'bolt', 'orb', 'pulse'];
-const LAUNCHER_OPTIONS: { key: LauncherIconKey; label: string; color: string }[] = [
-  { key: 'match', label: 'Match Theme', color: '#ff6b1a' },
-  { key: 'default', label: 'Ember', color: '#ea580c' },
-  { key: 'crimson', label: 'Crimson', color: '#dc2626' },
-  { key: 'solar', label: 'Solar', color: '#fb923c' },
-  { key: 'glass', label: 'Glass', color: '#38bdf8' },
-  { key: 'monochrome', label: 'Mono', color: '#52525b' },
+
+const ICON_PREVIEWS: {
+  key: LauncherIconKey;
+  label: string;
+  gradient: readonly [string, string];
+  ink: string;
+}[] = [
+  { key: 'match', label: 'Match theme', gradient: ['#ff6b1a', '#dc2626'], ink: '#ffffff' },
+  { key: 'default', label: 'Default', gradient: ['#ff6b1a', '#dc2626'], ink: '#ffffff' },
+  { key: 'Monochrome', label: 'Monochrome', gradient: ['#fafafa', '#e4e4e7'], ink: '#111111' },
+  { key: 'Glass', label: 'Liquid Glass', gradient: ['#38bdf8', '#4f46e5'], ink: '#ffffff' },
+  { key: 'Crimson', label: 'Crimson', gradient: ['#ef4444', '#7f1009'], ink: '#ffffff' },
+  { key: 'Solar', label: 'Solar', gradient: ['#fb923c', '#c2410c'], ink: '#ffffff' },
 ];
 
 export function SettingsModal({
@@ -53,6 +73,8 @@ export function SettingsModal({
   onRadarVisibleChange,
   autoAccept,
   onAutoAcceptChange,
+  customServer,
+  onCustomServerChange,
   launcherIcon,
   onLauncherIconChange,
   onClearCache,
@@ -70,7 +92,10 @@ export function SettingsModal({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={[styles.backdrop, { backgroundColor: colors.overlay }]}>
+      <KeyboardAvoidingView
+        style={[styles.backdrop, { backgroundColor: colors.overlay }]}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
         <View
           style={[
             styles.sheet,
@@ -80,14 +105,77 @@ export function SettingsModal({
           <View style={styles.headerRow}>
             <View>
               <Eyebrow>Settings</Eyebrow>
-              <Text style={[styles.title, { color: colors.text }]}>Preferences &amp; Updates</Text>
+              <Text style={[styles.title, { color: colors.text }]}>Preferences &amp; updates</Text>
             </View>
             <Pressable onPress={onClose} hitSlop={8}>
               <Text style={[styles.doneText, { color: colors.orange }]}>Done</Text>
             </Pressable>
           </View>
 
-          <ScrollView contentContainerStyle={styles.stack} showsVerticalScrollIndicator={false}>
+          <ScrollView
+            contentContainerStyle={styles.stack}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            {/* Visual App Icon Strip inspired by Apple / iOS icon picker */}
+            <View style={styles.group}>
+              <Text style={[styles.label, { color: colors.muted }]}>
+                App icon {supportsAlternateIcons ? '' : '(APK build)'}
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.iconStrip}
+              >
+                {ICON_PREVIEWS.map((item) => {
+                  const selected = launcherIcon === item.key;
+                  const grad: readonly [string, string] =
+                    item.key === 'match'
+                      ? [ACCENT_HEX[accent].primary, ACCENT_HEX[accent].secondary]
+                      : item.gradient;
+                  const ink = item.key === 'match' ? ACCENT_HEX[accent].onAccent : item.ink;
+                  return (
+                    <Pressable
+                      key={item.key}
+                      onPress={() => onLauncherIconChange(item.key)}
+                      style={styles.iconPreviewItem}
+                    >
+                      <View
+                        style={[
+                          styles.iconPreviewRing,
+                          {
+                            borderColor: selected ? colors.orange : 'transparent',
+                          },
+                        ]}
+                      >
+                        <LinearGradient
+                          colors={[grad[0], grad[1]]}
+                          start={{ x: 0, y: 0 }}
+                          end={{ x: 1, y: 1 }}
+                          style={styles.iconPreviewTile}
+                        >
+                          <Text style={[styles.iconPreviewGlyph, { color: ink }]}>
+                            {ICON_GLYPHS[icon].glyph}
+                          </Text>
+                        </LinearGradient>
+                      </View>
+                      <Text
+                        style={[
+                          styles.iconPreviewLabel,
+                          {
+                            color: selected ? colors.text : colors.muted,
+                            fontWeight: selected ? '700' : '500',
+                          },
+                        ]}
+                      >
+                        {item.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </View>
+
             <View style={styles.group}>
               <Text style={[styles.label, { color: colors.muted }]}>Appearance mode</Text>
               <View style={styles.segRow}>
@@ -145,33 +233,6 @@ export function SettingsModal({
             </View>
 
             <View style={styles.group}>
-              <Text style={[styles.label, { color: colors.muted }]}>
-                APK launcher icon {supportsAlternateIcons ? '' : '(APK build)'}
-              </Text>
-              <View style={styles.segRow}>
-                {LAUNCHER_OPTIONS.map((item) => {
-                  const selected = launcherIcon === item.key;
-                  return (
-                    <Pressable
-                      key={item.key}
-                      onPress={() => onLauncherIconChange(item.key)}
-                      style={[
-                        styles.segBtn,
-                        {
-                          borderColor: selected ? colors.orange : colors.borderStrong,
-                          backgroundColor: selected ? colors.panelStrong : colors.inputBg,
-                        },
-                      ]}
-                    >
-                      <View style={[styles.swatch, { backgroundColor: item.color }]} />
-                      <Text style={[styles.segText, { color: colors.text }]}>{item.label}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            <View style={styles.group}>
               <Text style={[styles.label, { color: colors.muted }]}>In-app badge glyph</Text>
               <View style={styles.segRow}>
                 {ICONS.map((key) => {
@@ -216,10 +277,32 @@ export function SettingsModal({
               />
             </View>
 
+            <View style={styles.group}>
+              <Text style={[styles.label, { color: colors.muted }]}>
+                Offline / LAN signaling server (optional)
+              </Text>
+              <TextInput
+                value={customServer}
+                onChangeText={onCustomServerChange}
+                placeholder="Leave blank for default, or enter 192.168.1.20:9000"
+                placeholderTextColor={colors.dim}
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={[
+                  styles.input,
+                  {
+                    borderColor: colors.borderStrong,
+                    backgroundColor: colors.inputBg,
+                    color: colors.text,
+                  },
+                ]}
+              />
+            </View>
+
             <View style={[styles.toggleCard, { borderColor: colors.border, backgroundColor: colors.panel }]}>
               <View style={styles.toggleRow}>
                 <View style={styles.toggleTextWrap}>
-                  <Text style={[styles.toggleTitle, { color: colors.text }]}>Visible on Nearby Radar</Text>
+                  <Text style={[styles.toggleTitle, { color: colors.text }]}>Visible on nearby radar</Text>
                   <Text style={[styles.toggleSub, { color: colors.muted }]}>
                     Allow other LocalDrop users to find you and request drops.
                   </Text>
@@ -286,7 +369,7 @@ export function SettingsModal({
             </View>
           </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -325,8 +408,37 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   label: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '600',
+  },
+  iconStrip: {
+    gap: space.md,
+    paddingVertical: 4,
+  },
+  iconPreviewItem: {
+    alignItems: 'center',
+    gap: 6,
+    width: 72,
+  },
+  iconPreviewRing: {
+    padding: 3,
+    borderRadius: 20,
+    borderWidth: 2,
+  },
+  iconPreviewTile: {
+    width: 60,
+    height: 60,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconPreviewGlyph: {
+    fontSize: 26,
+    fontWeight: '700',
+  },
+  iconPreviewLabel: {
+    fontSize: 11.5,
+    textAlign: 'center',
   },
   segRow: {
     flexDirection: 'row',

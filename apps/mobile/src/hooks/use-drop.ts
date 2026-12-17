@@ -19,7 +19,7 @@ import {
 } from '@localdrop/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Share, Vibration } from 'react-native';
-import { iceServers, peerOptions, platform, webAppUrl } from '../lib/env';
+import { getPeerOptions, iceServers, platform, webAppUrl } from '../lib/env';
 import {
   buildOutgoingFromUris,
   cleanupCachedFiles,
@@ -84,7 +84,7 @@ interface UseDropResult {
   dismissNotice: () => void;
 }
 
-export function useDrop(displayName?: string): UseDropResult {
+export function useDrop(displayName?: string, customServer?: string): UseDropResult {
   const [phase, setPhase] = useState<'home' | 'room'>('home');
   const [role, setRole] = useState<'host' | 'guest'>('host');
   const [code, setCode] = useState('');
@@ -274,7 +274,7 @@ export function useDrop(displayName?: string): UseDropResult {
         Peer: PeerImpl,
         role: nextRole,
         code: nextCode,
-        peerOptions,
+        peerOptions: getPeerOptions(customServer),
         iceServers,
         onStatus: (next) => {
           setStatus(next);
@@ -295,7 +295,7 @@ export function useDrop(displayName?: string): UseDropResult {
       sessionRef.current = session;
       session.start();
     },
-    [cleanupSessionResources, handleBinary, handleControl],
+    [cleanupSessionResources, customServer, handleBinary, handleControl],
   );
 
   const leave = useCallback(() => {

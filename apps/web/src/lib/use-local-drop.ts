@@ -16,7 +16,7 @@ import {
   type SessionStatus,
 } from '@localdrop/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PeerImpl, iceServers, peerOptions } from './env';
+import { PeerImpl, getPeerOptions, iceServers } from './env';
 import type { Phase, TransferView } from './types';
 import {
   createBrowserOutgoingFile,
@@ -72,7 +72,7 @@ export interface LocalDropController {
   dismissNotice: () => void;
 }
 
-export function useLocalDrop(displayName?: string): LocalDropController {
+export function useLocalDrop(displayName?: string, customServer?: string): LocalDropController {
   const [phase, setPhase] = useState<Phase>('home');
   const [role, setRole] = useState<'host' | 'guest'>('host');
   const [code, setCode] = useState('');
@@ -245,7 +245,7 @@ export function useLocalDrop(displayName?: string): LocalDropController {
         Peer: PeerImpl,
         role: nextRole,
         code: nextCode,
-        peerOptions,
+        peerOptions: getPeerOptions(customServer),
         iceServers,
         onStatus: (next) => {
           setStatus(next);
@@ -264,7 +264,7 @@ export function useLocalDrop(displayName?: string): LocalDropController {
       sessionRef.current = session;
       session.start();
     },
-    [handleBinary, handleControl],
+    [customServer, handleBinary, handleControl],
   );
 
   const leave = useCallback(() => {

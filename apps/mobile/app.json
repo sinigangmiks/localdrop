@@ -7,7 +7,6 @@
     "scheme": "localdrop",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#0f0a09",
-    "newArchEnabled": true,
     "icon": "./assets/icon.png",
     "android": {
       "package": "com.localdrop.app",
@@ -16,7 +15,6 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0f0a09"
       },
-      "edgeToEdgeEnabled": true,
       "permissions": [
         "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.CAMERA",
@@ -55,7 +53,7 @@
         "expo-alternate-app-icons",
         [
           {
-            "name": "crimson",
+            "name": "Crimson",
             "ios": "./assets/icon-crimson.png",
             "android": {
               "foregroundImage": "./assets/icon-crimson.png",
@@ -63,7 +61,7 @@
             }
           },
           {
-            "name": "solar",
+            "name": "Solar",
             "ios": "./assets/icon-solar.png",
             "android": {
               "foregroundImage": "./assets/icon-solar.png",
@@ -71,7 +69,7 @@
             }
           },
           {
-            "name": "glass",
+            "name": "Glass",
             "ios": "./assets/icon-glass.png",
             "android": {
               "foregroundImage": "./assets/icon-glass.png",
@@ -79,7 +77,7 @@
             }
           },
           {
-            "name": "monochrome",
+            "name": "Monochrome",
             "ios": "./assets/icon-monochrome.png",
             "android": {
               "foregroundImage": "./assets/icon-monochrome.png",

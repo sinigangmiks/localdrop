@@ -1,7 +1,7 @@
 export type ThemeMode = 'dark' | 'light';
 export type AccentPreset = 'ember' | 'solar' | 'crimson' | 'glass' | 'monochrome';
 export type IconStyle = 'arrows' | 'bolt' | 'orb' | 'pulse';
-export type LauncherIconKey = 'match' | 'default' | 'crimson' | 'solar' | 'glass' | 'monochrome';
+export type LauncherIconKey = 'match' | 'default' | 'Crimson' | 'Solar' | 'Glass' | 'Monochrome';
 
 export interface ThemePalette {
   primary: string;
@@ -58,7 +58,10 @@ export const ICON_GLYPHS: Record<IconStyle, { glyph: string; label: string }> = 
 
 export function launcherIconForAccent(accent: AccentPreset): string | null {
   if (accent === 'ember') return null;
-  return accent;
+  if (accent === 'crimson') return 'Crimson';
+  if (accent === 'solar') return 'Solar';
+  if (accent === 'glass') return 'Glass';
+  return 'Monochrome';
 }
 
 export const darkColors = {

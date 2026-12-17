@@ -1,5 +1,6 @@
 import * as Updates from 'expo-updates';
 import { useCallback, useEffect, useState } from 'react';
+import { Alert } from 'react-native';
 
 export type UpdateState =
   | 'idle'
@@ -15,41 +16,6 @@ export function useAppUpdates() {
   const [message, setMessage] = useState<string | null>(null);
   const [lastChecked, setLastChecked] = useState<string | null>(null);
 
-  const checkForUpdate = useCallback(async (manual = false) => {
-    if (__DEV__ || !Updates.isEnabled) {
-      if (manual) {
-        setState('unavailable');
-        setMessage('OTA updates run in installed preview/production APK builds.');
-      }
-      return;
-    }
-
-    try {
-      setState('checking');
-      setMessage(null);
-      const check = await Updates.checkForUpdateAsync();
-      setLastChecked(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-
-      if (!check.isAvailable) {
-        setState('up-to-date');
-        if (manual) setMessage('You are on the latest version.');
-        return;
-      }
-
-      setState('downloading');
-      const fetched = await Updates.fetchUpdateAsync();
-      if (fetched.isNew) {
-        setState('ready');
-        setMessage('A new update is downloaded and ready to apply.');
-      } else {
-        setState('up-to-date');
-      }
-    } catch (cause) {
-      setState('error');
-      setMessage(cause instanceof Error ? cause.message : 'Could not check for updates.');
-    }
-  }, []);
-
   const applyUpdate = useCallback(async () => {
     try {
       await Updates.reloadAsync();
@@ -59,8 +25,55 @@ export function useAppUpdates() {
     }
   }, []);
 
+  const checkForUpdate = useCallback(
+    async (manual = false) => {
+      if (__DEV__ || !Updates.isEnabled) {
+        if (manual) {
+          setState('unavailable');
+          setMessage('OTA updates run in installed preview/production APK builds.');
+        }
+        return;
+      }
+
+      try {
+        setState('checking');
+        setMessage(manual ? 'Checking for updates…' : null);
+        const check = await Updates.checkForUpdateAsync();
+        setLastChecked(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+
+        if (!check.isAvailable) {
+          setState('up-to-date');
+          if (manual) setMessage('You are on the latest version.');
+          return;
+        }
+
+        setState('downloading');
+        setMessage('Downloading app update…');
+        const fetched = await Updates.fetchUpdateAsync();
+        if (fetched.isNew) {
+          setState('ready');
+          setMessage('Update downloaded and ready to apply.');
+          Alert.alert(
+            'Update ready',
+            'A new version of LocalDrop was downloaded. Restart now to apply it?',
+            [
+              { text: 'Later', style: 'cancel' },
+              { text: 'Restart now', onPress: () => void applyUpdate() },
+            ],
+          );
+        } else {
+          setState('up-to-date');
+          if (manual) setMessage('You are on the latest version.');
+        }
+      } catch (cause) {
+        setState('error');
+        setMessage(cause instanceof Error ? cause.message : 'Could not check for updates.');
+      }
+    },
+    [applyUpdate],
+  );
+
   useEffect(() => {
-    // Automatic background check on launch in installed APK builds.
     void checkForUpdate(false);
   }, [checkForUpdate]);
 

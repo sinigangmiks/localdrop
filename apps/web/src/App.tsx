@@ -1,9 +1,11 @@
 import type { SessionStatus } from '@localdrop/core';
-import { useEffect, useState } from 'react';
+import { parseRoomFromUrl } from '@localdrop/core';
+import { useCallback, useEffect, useState } from 'react';
 import { BrandIcon, CustomizeModal } from './components/CustomizeModal';
 import { Home } from './components/Home';
 import { IncomingOffer } from './components/IncomingOffer';
 import { Room } from './components/Room';
+import { ScannerModal } from './components/ScannerModal';
 import {
   canNotify,
   notificationPermission,
@@ -39,10 +41,24 @@ function StatusPill({ status, visible }: { status: SessionStatus; visible: boole
 export default function App() {
   const { prefs, update, toggleTheme } = usePreferences();
   const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [notifPerm, setNotifPerm] = useState(notificationPermission);
-  const nearby = useNearby();
-  const drop = useLocalDrop(nearby.deviceName);
+  const nearby = useNearby(prefs.customServer);
+  const drop = useLocalDrop(nearby.deviceName, prefs.customServer);
   const connected = drop.status === 'connected';
+
+  const handleScanned = useCallback(
+    (payload: string) => {
+      setScannerOpen(false);
+      const parsed = parseRoomFromUrl(payload);
+      if (parsed) {
+        drop.join(parsed);
+      } else {
+        drop.dismissError();
+      }
+    },
+    [drop],
+  );
 
   useEffect(() => {
     if (nearby.incomingRequest) {
@@ -184,11 +200,11 @@ export default function App() {
               <button
                 type="button"
                 className="pill-action-swap"
-                onClick={() => nearby.setVisible(!nearby.visible)}
-                title={nearby.visible ? 'Pause nearby radar' : 'Enable nearby radar'}
-                aria-label="Toggle nearby radar visibility"
+                onClick={() => setScannerOpen(true)}
+                title="Scan QR code"
+                aria-label="Scan QR code"
               >
-                ⇅
+                ⌖
               </button>
               <button
                 type="button"
@@ -211,6 +227,7 @@ export default function App() {
                 onDismissError={drop.dismissError}
                 onHost={drop.startHosting}
                 onJoin={drop.join}
+                onOpenScanner={() => setScannerOpen(true)}
                 deviceName={nearby.deviceName}
                 onDeviceNameChange={nearby.setDeviceName}
                 visible={nearby.visible}
@@ -307,6 +324,12 @@ export default function App() {
         onDeviceNameChange={nearby.setDeviceName}
         onUpdate={update}
         onClose={() => setCustomizeOpen(false)}
+      />
+
+      <ScannerModal
+        open={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        onScanned={handleScanned}
       />
     </div>
   );

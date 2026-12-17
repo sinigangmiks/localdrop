@@ -8,10 +8,10 @@ import {
 } from '@localdrop/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Vibration } from 'react-native';
-import { iceServers, peerOptions, platform } from '../lib/env';
+import { getPeerOptions, iceServers, platform } from '../lib/env';
 import { PeerImpl } from '../lib/peer';
 
-export function useMobileRadar(deviceName: string) {
+export function useMobileRadar(deviceName: string, customServer?: string) {
   const selfIdRef = useRef<string>(createTransferId());
   const radarRef = useRef<RadarClient | null>(null);
   const [visible, setVisible] = useState(true);
@@ -33,7 +33,7 @@ export function useMobileRadar(deviceName: string) {
       selfId: selfIdRef.current,
       name: deviceName.trim() || 'Mobile device',
       platform,
-      peerOptions,
+      peerOptions: getPeerOptions(customServer),
       iceServers,
       onPeers: (next) => setPeers(next),
       onRequest: (req) => {
@@ -49,7 +49,7 @@ export function useMobileRadar(deviceName: string) {
       client.stop();
       if (radarRef.current === client) radarRef.current = null;
     };
-  }, [visible]);
+  }, [customServer, visible]);
 
   useEffect(() => {
     radarRef.current?.updateName(deviceName.trim() || 'Mobile device');

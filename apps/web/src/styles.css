@@ -2162,3 +2162,129 @@ main {
   border-color: var(--orange);
   box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.2);
 }
+
+/* Icon preview strip, web QR scanner, & mobile responsiveness */
+.icon-preview-strip {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 4px 2px;
+}
+
+.icon-preview-btn {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 72px;
+  padding: 4px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.icon-preview-tile {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  font-size: 24px;
+  font-weight: 700;
+  border: 2px solid transparent;
+  box-shadow: 0 8px 18px -8px rgba(0, 0, 0, 0.45);
+  transition: transform 0.14s ease, border-color 0.16s ease;
+}
+
+.icon-preview-btn.is-selected .icon-preview-tile {
+  border-color: var(--orange);
+  transform: scale(1.05);
+}
+
+.icon-preview-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.icon-preview-btn.is-selected .icon-preview-label {
+  color: var(--text);
+}
+
+.join-actions {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+}
+
+.scanner-stage {
+  position: relative;
+  margin-top: 16px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #000;
+  aspect-ratio: 4 / 3;
+}
+
+.scanner-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.scanner-reticle {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 180px;
+  height: 180px;
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--orange);
+  border-radius: 20px;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.42);
+  pointer-events: none;
+}
+
+@media (max-width: 640px) {
+  .app-container {
+    padding: 0 14px;
+  }
+
+  .hero-stage {
+    padding: 14px 0 38px;
+  }
+
+  .site-header {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .brand-tag {
+    display: none;
+  }
+
+  .glass-circle {
+    width: 40px;
+    height: 40px;
+  }
+
+  .content-sheet {
+    padding: 20px 0 28px;
+    border-radius: 24px 24px 0 0;
+  }
+
+  .card {
+    padding: 18px;
+  }
+
+  .join-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .chat-form input,
+  .inline-field input {
+    font-size: 16px;
+  }
+}

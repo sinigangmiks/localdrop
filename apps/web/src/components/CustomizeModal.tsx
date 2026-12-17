@@ -10,11 +10,11 @@ interface CustomizeModalProps {
 }
 
 const ACCENTS: { id: AccentPreset; label: string; swatch: string }[] = [
-  { id: 'ember', label: 'Ember', swatch: 'linear-gradient(135deg, #ff6b1a, #dc2626)' },
-  { id: 'solar', label: 'Solar Flare', swatch: 'linear-gradient(135deg, #fb923c, #ea580c)' },
-  { id: 'crimson', label: 'Fiery Crimson', swatch: 'linear-gradient(135deg, #ef4444, #991b1b)' },
-  { id: 'glass', label: 'Apple Glass', swatch: 'linear-gradient(135deg, #38bdf8, #6366f1)' },
-  { id: 'monochrome', label: 'Monochrome', swatch: 'linear-gradient(135deg, #52525b, #18181b)' },
+  { id: 'ember', label: 'Default', swatch: 'linear-gradient(135deg, #ff6b1a, #dc2626)' },
+  { id: 'monochrome', label: 'Monochrome', swatch: 'linear-gradient(135deg, #fafafa, #d4d4d8)' },
+  { id: 'glass', label: 'Liquid Glass', swatch: 'linear-gradient(135deg, #38bdf8, #4f46e5)' },
+  { id: 'crimson', label: 'Crimson', swatch: 'linear-gradient(135deg, #ef4444, #7f1009)' },
+  { id: 'solar', label: 'Solar Flare', swatch: 'linear-gradient(135deg, #fb923c, #c2410c)' },
 ];
 
 const ICONS: { id: IconStyle; label: string; glyph: string }[] = [
@@ -117,19 +117,25 @@ export function CustomizeModal({
           </div>
 
           <div className="pref-group">
-            <span className="pref-label">Orange &amp; red palette</span>
-            <div className="seg-row">
-              {ACCENTS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`seg-btn ${prefs.accent === item.id ? 'is-selected' : ''}`}
-                  onClick={() => onUpdate({ accent: item.id })}
-                >
-                  <span className="swatch" style={{ background: item.swatch }} aria-hidden />
-                  {item.label}
-                </button>
-              ))}
+            <span className="pref-label">Theme &amp; icon preview</span>
+            <div className="icon-preview-strip">
+              {ACCENTS.map((item) => {
+                const selected = prefs.accent === item.id;
+                const ink = item.id === 'monochrome' ? '#111111' : '#ffffff';
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`icon-preview-btn ${selected ? 'is-selected' : ''}`}
+                    onClick={() => onUpdate({ accent: item.id })}
+                  >
+                    <span className="icon-preview-tile" style={{ background: item.swatch, color: ink }}>
+                      {ICONS.find((i) => i.id === prefs.icon)?.glyph ?? '⇄'}
+                    </span>
+                    <span className="icon-preview-label">{item.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -159,6 +165,19 @@ export function CustomizeModal({
                 maxLength={32}
                 placeholder="e.g. Alex’s Laptop"
                 onChange={(event) => onDeviceNameChange(event.target.value)}
+              />
+            </label>
+          </div>
+
+          <div className="pref-group">
+            <label className="inline-field">
+              <span>Offline / LAN signaling server (optional)</span>
+              <input
+                type="text"
+                value={prefs.customServer}
+                maxLength={120}
+                placeholder="Leave blank for default, or enter 192.168.1.20:9000"
+                onChange={(event) => onUpdate({ customServer: event.target.value })}
               />
             </label>
           </div>

@@ -10,6 +10,7 @@ export interface UserPreferences {
   icon: IconStyle;
   autoCopyCode: boolean;
   guideDismissed: boolean;
+  customServer: string;
 }
 
 const STORAGE_KEY = 'localdrop.prefs.v1';
@@ -28,6 +29,7 @@ function loadPreferences(): UserPreferences {
     icon: 'arrows',
     autoCopyCode: false,
     guideDismissed: false,
+    customServer: '',
   };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -52,6 +54,7 @@ function loadPreferences(): UserPreferences {
           : fallback.icon,
       autoCopyCode: Boolean(parsed.autoCopyCode),
       guideDismissed: Boolean(parsed.guideDismissed),
+      customServer: typeof parsed.customServer === 'string' ? parsed.customServer.slice(0, 120) : '',
     };
   } catch {
     return fallback;

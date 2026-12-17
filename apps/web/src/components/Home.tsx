@@ -7,6 +7,7 @@ interface HomeProps {
   onDismissError: () => void;
   onHost: () => void;
   onJoin: (code: string) => void;
+  onOpenScanner: () => void;
   deviceName: string;
   onDeviceNameChange: (value: string) => void;
   visible: boolean;
@@ -23,6 +24,7 @@ export function Home({
   onDismissError,
   onHost,
   onJoin,
+  onOpenScanner,
   deviceName,
   onDeviceNameChange,
   visible,
@@ -56,7 +58,7 @@ export function Home({
         supported={nearbySupported}
       />
 
-      <JoinCodeCard onHost={onHost} onJoin={onJoin} />
+      <JoinCodeCard onHost={onHost} onJoin={onJoin} onOpenScanner={onOpenScanner} />
     </div>
   );
 }
@@ -64,7 +66,15 @@ export function Home({
 import { sanitizeRoomInput } from '@localdrop/core';
 import { useState, type FormEvent } from 'react';
 
-function JoinCodeCard({ onHost, onJoin }: { onHost: () => void; onJoin: (code: string) => void }) {
+function JoinCodeCard({
+  onHost,
+  onJoin,
+  onOpenScanner,
+}: {
+  onHost: () => void;
+  onJoin: (code: string) => void;
+  onOpenScanner: () => void;
+}) {
   const [code, setCode] = useState('');
   const ready = code.length === 6;
 
@@ -108,9 +118,14 @@ function JoinCodeCard({ onHost, onJoin }: { onHost: () => void; onJoin: (code: s
             aria-label="Room code"
           />
         </label>
-        <button type="submit" className="btn wide" disabled={!ready}>
-          {ready ? '↘ Join this drop' : 'Enter 6 characters'}
-        </button>
+        <div className="join-actions">
+          <button type="submit" className="btn" disabled={!ready}>
+            {ready ? '↘ Join this drop' : 'Enter 6 characters'}
+          </button>
+          <button type="button" className="btn ghost" onClick={onOpenScanner}>
+            ⌖ Scan QR
+          </button>
+        </div>
       </form>
     </div>
   );

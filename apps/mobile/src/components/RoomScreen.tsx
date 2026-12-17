@@ -1,7 +1,7 @@
 import { formatRoomCode, roomJoinUrl, type SessionStatus } from '@localdrop/core';
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { SessionChatMessage } from '../hooks/use-drop';
 import { webAppUrl } from '../lib/env';
 import type { TransferView } from '../lib/types';
@@ -99,7 +99,17 @@ export function RoomScreen({
   ];
 
   return (
-    <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 24}
+    >
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+      >
       <View style={[styles.stepper, { borderColor: colors.border, backgroundColor: colors.panel }]}>
         {steps.map((step) => {
           const done = step.id < currentStep || (step.id === 4 && currentStep === 4);
@@ -308,11 +318,15 @@ export function RoomScreen({
           </View>
         )}
       </View>
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+  },
   content: {
     gap: space.lg,
     paddingBottom: space.xxl,
