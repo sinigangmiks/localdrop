@@ -149,7 +149,7 @@ export function TransferRow({ transfer, onCancel, onSave, onShare }: TransferRow
                     hitSlop={8}
                     style={[styles.saveBtn, { backgroundColor: colors.orange }]}
                   >
-                    <Text style={styles.saveBtnText}>Save file</Text>
+                    <Text style={[styles.saveBtnText, { color: colors.onAccent }]}>Save to device</Text>
                   </Pressable>
                 ) : null}
               </>

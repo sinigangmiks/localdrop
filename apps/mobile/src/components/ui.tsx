@@ -147,23 +147,25 @@ export function StatusDot({ tone }: { tone: 'live' | 'wait' | 'bad' }) {
 
 const styles = StyleSheet.create({
   button: {
-    minHeight: 50,
-    paddingHorizontal: space.lg,
+    minHeight: 48,
+    paddingHorizontal: space.lg + 4,
     paddingVertical: space.md,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.pill,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   buttonPressed: {
-    opacity: 0.84,
+    opacity: 0.86,
+    transform: [{ scale: 0.985 }],
   },
   buttonDisabled: {
     opacity: 0.45,
   },
   buttonLabel: {
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '600',
+    letterSpacing: 0.1,
   },
   card: {
     padding: space.lg,
@@ -171,11 +173,10 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   eyebrow: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1.4,
-    textTransform: 'uppercase',
-    marginBottom: space.xs + 2,
+    fontSize: 12.5,
+    fontWeight: '600',
+    letterSpacing: 0.2,
+    marginBottom: space.xs,
   },
   dot: {
     width: 8,

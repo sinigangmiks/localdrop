@@ -158,10 +158,18 @@ export function buildColors(mode: ThemeMode, accent: AccentPreset): AppColors {
 
 export const colors = darkColors;
 
+export const typeScale = {
+  display: { fontSize: 32, lineHeight: 38, fontWeight: '800' as const, letterSpacing: -0.8 },
+  headline: { fontSize: 20, lineHeight: 26, fontWeight: '700' as const, letterSpacing: -0.3 },
+  title: { fontSize: 16, lineHeight: 22, fontWeight: '600' as const, letterSpacing: -0.1 },
+  body: { fontSize: 14.5, lineHeight: 21, fontWeight: '400' as const },
+  label: { fontSize: 12.5, lineHeight: 16, fontWeight: '600' as const },
+};
+
 export const radius = {
-  lg: 22,
-  md: 14,
-  sm: 10,
+  lg: 24,
+  md: 16,
+  sm: 12,
   pill: 999,
 } as const;
 

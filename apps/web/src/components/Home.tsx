@@ -77,15 +77,15 @@ function JoinCodeCard({ onHost, onJoin }: { onHost: () => void; onJoin: (code: s
     <div className="home-grid">
       <section className="card start-card fade-in">
         <div className="card-head">
-          <span className="eyebrow">Instant Room</span>
-          <h2>Create a private drop</h2>
+          <span className="eyebrow">Instant room</span>
+          <h2>Create a drop code</h2>
         </div>
         <p className="card-copy">
-          Generate a 6-character code &amp; QR. Files stream directly between devices over
-          DTLS-encrypted WebRTC.
+          Generate a 6-character code and QR. Files stream directly between devices over encrypted
+          WebRTC.
         </p>
         <button type="button" className="btn primary wide" onClick={onHost}>
-          ↗ Create a drop
+          ↗ Create a drop code
         </button>
       </section>
 
@@ -109,7 +109,7 @@ function JoinCodeCard({ onHost, onJoin }: { onHost: () => void; onJoin: (code: s
           />
         </label>
         <button type="submit" className="btn wide" disabled={!ready}>
-          {ready ? '↘ Join this drop' : 'Enter all six characters'}
+          {ready ? '↘ Join this drop' : 'Enter 6 characters'}
         </button>
       </form>
     </div>

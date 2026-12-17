@@ -237,20 +237,20 @@ export function DropRoot() {
                     : 'Radar paused · Direct P2P'}
               </Text>
             </View>
-            <Text style={styles.heroFigure}>
-              {drop.phase === 'room' ? (
-                <>
-                  {drop.transfers.length}
-                  <Text style={styles.heroFigureDim}>
-                    {drop.transfers.length === 1 ? ' transfer' : ' transfers'}
-                  </Text>
-                </>
-              ) : (
-                <>
-                  Share<Text style={styles.heroFigureDim}>.direct</Text>
-                </>
-              )}
-            </Text>
+              <Text style={styles.heroFigure}>
+                {drop.phase === 'room' ? (
+                  <>
+                    {drop.transfers.length}
+                    <Text style={styles.heroFigureDim}>
+                      {drop.transfers.length === 1 ? ' transfer' : ' transfers'}
+                    </Text>
+                  </>
+                ) : (
+                  <>
+                    Send files<Text style={styles.heroFigureDim}> directly</Text>
+                  </>
+                )}
+              </Text>
           </View>
 
           <View style={styles.deckStack}>

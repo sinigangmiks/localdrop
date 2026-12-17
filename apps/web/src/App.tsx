@@ -134,38 +134,38 @@ export default function App() {
             </div>
           </header>
 
-          <div className="hero-summary">
-            <div className="hero-pill">
-              <span className={`dot ${nearby.visible ? 'dot-live dot-pulse' : 'dot-off'}`} aria-hidden />
-              {drop.phase === 'room'
-                ? `Room ${drop.code.toUpperCase()} · ${connected ? 'Connected' : 'Waiting'}`
-                : nearby.visible
-                  ? `${nearby.peers.length} nearby device${nearby.peers.length === 1 ? '' : 's'} · Direct P2P`
-                  : 'Radar paused · Direct P2P'}
-            </div>
+      <div className="hero-summary">
+        <div className="hero-pill">
+          <span className={`dot ${nearby.visible ? 'dot-live dot-pulse' : 'dot-off'}`} aria-hidden />
+          {drop.phase === 'room'
+            ? `Room ${drop.code.toUpperCase()} · ${connected ? 'Connected' : 'Waiting for device'}`
+            : nearby.visible
+              ? `${nearby.peers.length} nearby device${nearby.peers.length === 1 ? '' : 's'} · Direct P2P`
+              : 'Radar paused · Direct P2P'}
+        </div>
 
-            <h1 className="hero-figure">
-              {drop.phase === 'room' ? (
-                <>
-                  {drop.transfers.length}
-                  <span className="hero-figure-dim">
-                    {drop.transfers.length === 1 ? ' transfer' : ' transfers'}
-                  </span>
-                </>
-              ) : (
-                <>
-                  Share<span className="hero-figure-dim">.direct</span>
-                </>
-              )}
-            </h1>
-            <p className="hero-sub">
-              {drop.phase === 'room'
-                ? connected
-                  ? `Paired with ${drop.peerName ?? 'your other device'} — drop files anytime.`
-                  : 'Share your 6-character code or QR to open the encrypted channel.'
-                : 'Pair with a nearby bubble or a 6-character code. Nothing is uploaded.'}
-            </p>
-          </div>
+        <h1 className="hero-figure">
+          {drop.phase === 'room' ? (
+            <>
+              {drop.transfers.length}
+              <span className="hero-figure-dim">
+                {drop.transfers.length === 1 ? ' transfer' : ' transfers'}
+              </span>
+            </>
+          ) : (
+            <>
+              Send files<span className="hero-figure-dim"> directly</span>
+            </>
+          )}
+        </h1>
+        <p className="hero-sub">
+          {drop.phase === 'room'
+            ? connected
+              ? `Paired with ${drop.peerName ?? 'your other device'}. Drop files anytime.`
+              : 'Share your 6-character code or QR to open an encrypted channel.'
+            : 'Pick a nearby device on the radar or pair with a 6-character code.'}
+        </p>
+      </div>
 
           <div className="deck-stack" aria-hidden>
             <div className="deck-layer deck-layer-2" />
@@ -179,14 +179,14 @@ export default function App() {
           {drop.phase === 'home' && (
             <div className="pill-action-bar">
               <button type="button" className="pill-action-btn primary" onClick={drop.startHosting}>
-                <span>↗</span> Create drop
+                <span>↗</span> Create drop code
               </button>
               <button
                 type="button"
                 className="pill-action-swap"
                 onClick={() => nearby.setVisible(!nearby.visible)}
-                title={nearby.visible ? 'Pause radar' : 'Enable radar'}
-                aria-label="Toggle radar visibility"
+                title={nearby.visible ? 'Pause nearby radar' : 'Enable nearby radar'}
+                aria-label="Toggle nearby radar visibility"
               >
                 ⇅
               </button>
@@ -199,7 +199,7 @@ export default function App() {
                   input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 }}
               >
-                <span>↘</span> Join code
+                <span>↘</span> Join with code
               </button>
             </div>
           )}

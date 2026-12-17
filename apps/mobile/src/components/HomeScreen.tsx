@@ -56,15 +56,24 @@ export function HomeScreen({
       <View style={styles.pillRow}>
         <Pressable
           onPress={onHost}
-          style={[styles.pillAction, { backgroundColor: colors.orange }]}
+          style={({ pressed }) => [
+            styles.pillAction,
+            { backgroundColor: colors.orange, opacity: pressed ? 0.88 : 1 },
+          ]}
         >
-          <Text style={styles.pillActionPrimaryText}>↗ Create drop</Text>
+          <Text style={[styles.pillActionPrimaryText, { color: colors.onAccent }]}>
+            ↗ Create drop code
+          </Text>
         </Pressable>
         <Pressable
           onPress={onScan}
-          style={[
+          style={({ pressed }) => [
             styles.pillSwap,
-            { borderColor: colors.borderStrong, backgroundColor: colors.panel },
+            {
+              borderColor: colors.borderStrong,
+              backgroundColor: colors.panel,
+              opacity: pressed ? 0.82 : 1,
+            },
           ]}
           accessibilityLabel="Scan QR code"
         >
@@ -72,12 +81,17 @@ export function HomeScreen({
         </Pressable>
         <Pressable
           onPress={onJoinCode}
-          style={[
+          style={({ pressed }) => [
             styles.pillAction,
-            { borderColor: colors.borderStrong, backgroundColor: colors.panel, borderWidth: 1 },
+            {
+              borderColor: colors.borderStrong,
+              backgroundColor: colors.panel,
+              borderWidth: 1,
+              opacity: pressed ? 0.82 : 1,
+            },
           ]}
         >
-          <Text style={[styles.pillActionText, { color: colors.text }]}>↘ Join code</Text>
+          <Text style={[styles.pillActionText, { color: colors.text }]}>↘ Join with code</Text>
         </Pressable>
       </View>
 
