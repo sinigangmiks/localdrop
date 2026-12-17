@@ -111,7 +111,15 @@ export default function App() {
         nearby.dismissRequest();
       }
     }
-  }, [drop.code, drop.peerCount, drop.phase, drop.role, nearby]);
+  }, [
+    drop.code,
+    drop.peerCount,
+    drop.phase,
+    drop.role,
+    nearby.dismissRequest,
+    nearby.incomingRequest?.kind,
+    nearby.setActiveRoom,
+  ]);
 
   useEffect(() => {
     if (nearby.incomingRequest) {

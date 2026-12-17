@@ -154,7 +154,15 @@ export function DropRoot() {
         radar.dismissRequest();
       }
     }
-  }, [drop.code, drop.peerCount, drop.phase, drop.role, radar]);
+  }, [
+    drop.code,
+    drop.peerCount,
+    drop.phase,
+    drop.role,
+    radar.dismissRequest,
+    radar.incomingRequest?.kind,
+    radar.setActiveRoom,
+  ]);
 
   const handleAcceptRequest = useCallback(() => {
     if (!radar.incomingRequest) return;

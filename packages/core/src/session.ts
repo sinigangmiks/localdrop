@@ -411,6 +411,9 @@ export class LocalDropSession {
       this.pendingGroupPeers.push(connection);
       connection.on('close', () => {
         this.pendingGroupPeers = this.pendingGroupPeers.filter((c) => c !== connection);
+        if (!this.closed) {
+          this.options.onGroupRequest?.(this.pendingGroupPeers.length);
+        }
       });
       this.options.onGroupRequest?.(this.pendingGroupPeers.length);
       return;
