@@ -65,7 +65,7 @@ export interface LocalDropController {
   startHosting: () => void;
   startHostingWithCode: (code: string) => void;
   join: (code: string) => void;
-  leave: () => void;
+  leave: (destroyRoom?: boolean) => void;
   sendFiles: (files: File[], targetPeerId?: string) => void;
   sendChat: (text: string) => void;
   requestFiles: () => void;
@@ -353,17 +353,43 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
             setNotice('Host left — you are now the room host.');
           }
         },
+        onRoomClosed: () => {
+          clearIdleTimer();
+          senderRef.current?.cancel();
+          receiverRef.current?.receiver.dispose();
+          sessionRef.current = null;
+          senderRef.current = null;
+          activeSendTargetRef.current = null;
+          sendQueueRef.current = [];
+          queuedSendKeysRef.current.clear();
+          receiverRef.current = null;
+          outgoingOffersRef.current.clear();
+          incomingRef.current = null;
+          savedBlobsRef.current = {};
+          setIncomingOffer(null);
+          setTransfers([]);
+          setMessages([]);
+          setStatus('idle');
+          setPeerName(null);
+          setPeerCount(0);
+          setMembers([]);
+          setPendingGroupCount(0);
+          setError(null);
+          setCode('');
+          setPhase('home');
+          setNotice('The host ended the room.');
+        },
       });
 
       sessionRef.current = session;
       session.start();
     },
-    [customServer, handleBinary, handleControl],
+    [clearIdleTimer, customServer, handleBinary, handleControl],
   );
 
-  const leave = useCallback(() => {
+  const leave = useCallback((destroyRoom = false) => {
     clearIdleTimer();
-    sessionRef.current?.close();
+    sessionRef.current?.close(destroyRoom);
     senderRef.current?.cancel();
     receiverRef.current?.receiver.dispose();
 

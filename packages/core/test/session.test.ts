@@ -410,4 +410,43 @@ describe('LocalDropSession', () => {
     expect(guest1.peerCount).toBe(1);
     expect(guest2.connected).toBe(true);
   });
+
+  it('destroys the room for all guests when host calls close(true)', async () => {
+    let guest1Closed = 0;
+    let guest2Closed = 0;
+    const host = new LocalDropSession({ Peer: FakePeer, role: 'host', code: 'grp004' });
+    const guest1 = new LocalDropSession({
+      Peer: FakePeer,
+      role: 'guest',
+      code: 'grp004',
+      onRoomClosed: () => {
+        guest1Closed += 1;
+      },
+    });
+    const guest2 = new LocalDropSession({
+      Peer: FakePeer,
+      role: 'guest',
+      code: 'grp004',
+      onRoomClosed: () => {
+        guest2Closed += 1;
+      },
+    });
+
+    host.start();
+    guest1.start();
+    await settle();
+    guest2.start();
+    await settle();
+    host.allowGroup(true);
+    await settle();
+
+    host.close(true);
+    await settle();
+
+    expect(guest1Closed).toBe(1);
+    expect(guest2Closed).toBe(1);
+    expect(guest1.role).toBe('guest');
+    expect(guest1.status).toBe('closed');
+    expect(guest2.status).toBe('closed');
+  });
 });

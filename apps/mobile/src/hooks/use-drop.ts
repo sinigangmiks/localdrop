@@ -74,7 +74,7 @@ interface UseDropResult {
   startHosting: () => void;
   startHostingWithCode: (code: string) => void;
   join: (code: string) => void;
-  leave: () => void;
+  leave: (destroyRoom?: boolean) => void;
   chooseAndSend: (targetPeerId?: string) => void;
   sendSharedFiles: (
     items: readonly { uri: string; name: string; size?: number | null; mime?: string | null }[],
@@ -130,9 +130,9 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
     }
   }, []);
 
-  const cleanupSessionResources = useCallback(() => {
+  const cleanupSessionResources = useCallback((destroyRoom = false) => {
     clearIdleTimer();
-    sessionRef.current?.close();
+    sessionRef.current?.close(destroyRoom);
     senderRef.current?.cancel();
     receiverRef.current?.receiver.dispose();
 
@@ -386,17 +386,46 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
             setNotice('Host left — you are now the room host.');
           }
         },
+        onRoomClosed: () => {
+          clearIdleTimer();
+          senderRef.current?.cancel();
+          receiverRef.current?.receiver.dispose();
+          sessionRef.current = null;
+          senderRef.current = null;
+          activeSendTargetRef.current = null;
+          sendQueueRef.current = [];
+          queuedSendKeysRef.current.clear();
+          receiverRef.current = null;
+          outgoingOffersRef.current.forEach((offer) => offer.files.forEach((f) => f.dispose?.()));
+          outgoingOffersRef.current.clear();
+          incomingRef.current = null;
+          Object.values(receivedRecordsRef.current).forEach((records) => cleanupCachedFiles(records));
+          receivedRecordsRef.current = {};
+          setIncomingOffer(null);
+          setTransfers([]);
+          setMessages([]);
+          setReceivedFiles({});
+          setStatus('idle');
+          setPeerName(null);
+          setPeerCount(0);
+          setMembers([]);
+          setPendingGroupCount(0);
+          setError(null);
+          setCode('');
+          setPhase('home');
+          setNotice('The host ended the room.');
+        },
       });
 
       sessionRef.current = session;
       session.start();
       touchActivityRef.current();
     },
-    [cleanupSessionResources, customServer, handleBinary, handleControl],
+    [cleanupSessionResources, clearIdleTimer, customServer, handleBinary, handleControl],
   );
 
-  const leave = useCallback(() => {
-    cleanupSessionResources();
+  const leave = useCallback((destroyRoom = false) => {
+    cleanupSessionResources(destroyRoom);
 
     setIncomingOffer(null);
     setTransfers([]);
