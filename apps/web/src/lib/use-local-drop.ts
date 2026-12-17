@@ -18,7 +18,12 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PeerImpl, iceServers, peerOptions } from './env';
 import type { Phase, TransferView } from './types';
-import { createBrowserOutgoingFile, createDownloadSink } from './web-files';
+import {
+  createBrowserOutgoingFile,
+  createDownloadSink,
+  saveFileBlobs,
+  type SavedFileBlob,
+} from './web-files';
 
 interface OutgoingOffer {
   transferId: string;
@@ -49,6 +54,8 @@ export interface LocalDropController {
   acceptOffer: () => void;
   declineOffer: () => void;
   cancelTransfer: (id: string) => void;
+  saveTransfer: (id: string) => void;
+  hasSavedFiles: (id: string) => boolean;
   dismissError: () => void;
   notice: string | null;
   dismissNotice: () => void;
@@ -74,6 +81,7 @@ export function useLocalDrop(displayName?: string): LocalDropController {
   const receiverRef = useRef<ActiveReceiver | null>(null);
   const incomingRef = useRef<OfferMessage | null>(null);
   const autoJoinedRef = useRef(false);
+  const savedBlobsRef = useRef<Record<string, SavedFileBlob[]>>({});
 
   const patchTransfer = useCallback((id: string, patch: Partial<TransferView>) => {
     setTransfers((current) =>
@@ -243,6 +251,7 @@ export function useLocalDrop(displayName?: string): LocalDropController {
     receiverRef.current = null;
     outgoingRef.current = null;
     incomingRef.current = null;
+    savedBlobsRef.current = {};
 
     setIncomingOffer(null);
     setTransfers([]);
@@ -341,7 +350,12 @@ export function useLocalDrop(displayName?: string): LocalDropController {
     }
 
     const receiver = new TransferReceiver({
-      createSink: createDownloadSink,
+      createSink: (meta) =>
+        createDownloadSink(meta, (saved) => {
+          const list = savedBlobsRef.current[offer.transferId] ?? [];
+          list.push(saved);
+          savedBlobsRef.current[offer.transferId] = list;
+        }),
       onProgress: (progress) => {
         patchTransfer(offer.transferId, { bytes: progress.totalBytesReceived, status: 'active' });
       },
@@ -402,6 +416,17 @@ export function useLocalDrop(displayName?: string): LocalDropController {
     [patchTransfer],
   );
 
+  const saveTransfer = useCallback((id: string) => {
+    const files = savedBlobsRef.current[id];
+    if (!files || files.length === 0) return;
+    void saveFileBlobs(files);
+  }, []);
+
+  const hasSavedFiles = useCallback(
+    (id: string) => (savedBlobsRef.current[id]?.length ?? 0) > 0,
+    [],
+  );
+
   const dismissError = useCallback(() => {
     setError(null);
   }, []);
@@ -446,6 +471,8 @@ export function useLocalDrop(displayName?: string): LocalDropController {
     acceptOffer,
     declineOffer,
     cancelTransfer,
+    saveTransfer,
+    hasSavedFiles,
     dismissError,
     notice,
     dismissNotice,

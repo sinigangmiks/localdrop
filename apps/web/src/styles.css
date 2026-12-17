@@ -1344,3 +1344,271 @@ main {
     grid-template-columns: 1fr;
   }
 }
+
+/* Rule 4 & 5 polish: keep forms/cards opaque for >=4.5:1 readability, glass on nav chrome/overlays */
+[data-theme='dark'] .card,
+[data-theme='dark'] .guide-banner,
+[data-theme='dark'] .features li {
+  background: #171110;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-theme='light'] .card,
+[data-theme='light'] .guide-banner,
+[data-theme='light'] .features li {
+  background: #ffffff;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.btn {
+  min-height: 44px;
+}
+
+.btn-xs {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  border-radius: 10px;
+}
+
+/* Interactive animated radar map */
+.radar-layout {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 18px;
+  align-items: center;
+}
+
+.radar-map {
+  position: relative;
+  height: 270px;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background: radial-gradient(circle at center, rgba(234, 88, 12, 0.14), var(--input-bg) 72%);
+  overflow: hidden;
+}
+
+.radar-grid-lines {
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(circle at center, transparent 22%, var(--line) 22.5%, transparent 23%),
+    radial-gradient(circle at center, transparent 44%, var(--line) 44.5%, transparent 45%),
+    radial-gradient(circle at center, transparent 68%, var(--line) 68.5%, transparent 69%);
+  pointer-events: none;
+}
+
+@keyframes radarPulse {
+  0% {
+    transform: translate(-50%, -50%) scale(0.2);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.45);
+    opacity: 0;
+  }
+}
+
+.radar-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  border: 1.5px solid var(--orange);
+  pointer-events: none;
+  animation: radarPulse 3.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.radar-ring-2 {
+  animation-delay: 1.2s;
+}
+
+.radar-ring-3 {
+  animation-delay: 2.4s;
+}
+
+.radar-self {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.radar-self-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--orange), var(--red));
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 18px rgba(234, 88, 12, 0.75);
+}
+
+.radar-self-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+@keyframes nodeFloat {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) translateY(0);
+  }
+  50% {
+    transform: translate(-50%, -50%) translateY(-4px);
+  }
+}
+
+.radar-node {
+  appearance: none;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+  animation: nodeFloat 3.2s ease-in-out infinite;
+  transition: transform 0.18s ease;
+}
+
+.radar-node:hover,
+.radar-node.is-selected {
+  z-index: 4;
+  transform: translate(-50%, -50%) scale(1.08);
+}
+
+.radar-node:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 2px;
+}
+
+.radar-node-pulse {
+  position: absolute;
+  top: 4px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(234, 88, 12, 0.32);
+  animation: pulse 2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.radar-node-avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 2px solid var(--line-strong);
+  background: linear-gradient(135deg, var(--orange), var(--red));
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: 0 8px 18px -6px rgba(220, 38, 38, 0.65);
+}
+
+.radar-node.is-selected .radar-node-avatar {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 3px var(--orange), 0 12px 24px -6px rgba(234, 88, 12, 0.8);
+}
+
+.radar-node-name {
+  max-width: 108px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-solid);
+  border: 1px solid var(--line);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.radar-inspector {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.peer-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line-strong);
+  background: var(--input-bg);
+}
+
+.peer-avatar-lg {
+  width: 44px;
+  height: 44px;
+  font-size: 17px;
+}
+
+.peer-detail-copy {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* Cool animated progress bar */
+@keyframes progressFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+.progress {
+  height: 9px;
+}
+
+.progress-fill.active {
+  background: linear-gradient(
+    90deg,
+    var(--orange) 0%,
+    var(--red-bright) 35%,
+    #ffb067 50%,
+    var(--red-bright) 65%,
+    var(--orange) 100%
+  );
+  background-size: 200% 100%;
+  animation: progressFlow 1.4s linear infinite;
+  box-shadow: 0 0 12px rgba(234, 88, 12, 0.55);
+}
+
+@media (max-width: 900px) {
+  .radar-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .radar-map {
+    height: 230px;
+  }
+}

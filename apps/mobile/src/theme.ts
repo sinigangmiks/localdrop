@@ -17,9 +17,9 @@ export const ICON_GLYPHS: Record<IconStyle, { glyph: string; label: string }> = 
 
 export const darkColors = {
   bg: '#0f0a09',
-  panel: 'rgba(255, 255, 255, 0.065)',
-  panelStrong: 'rgba(255, 255, 255, 0.11)',
-  inputBg: 'rgba(0, 0, 0, 0.3)',
+  panel: '#171110',
+  panelStrong: '#241a18',
+  inputBg: '#120c0b',
   border: 'rgba(255, 255, 255, 0.12)',
   borderStrong: 'rgba(255, 255, 255, 0.22)',
   sheetBg: '#1c110f',
@@ -36,9 +36,9 @@ export const darkColors = {
 
 export const lightColors = {
   bg: '#fff7f2',
-  panel: 'rgba(255, 255, 255, 0.78)',
-  panelStrong: 'rgba(255, 255, 255, 0.94)',
-  inputBg: 'rgba(255, 255, 255, 0.88)',
+  panel: '#ffffff',
+  panelStrong: '#fff0e6',
+  inputBg: '#fffaf7',
   border: 'rgba(124, 45, 18, 0.12)',
   borderStrong: 'rgba(124, 45, 18, 0.22)',
   sheetBg: '#fffaf6',

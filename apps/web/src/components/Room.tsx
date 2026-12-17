@@ -17,6 +17,8 @@ interface RoomProps {
   onSendFiles: (files: File[]) => void;
   onRequestFiles: () => void;
   onCancel: (id: string) => void;
+  onSave: (id: string) => void;
+  canSave: (id: string) => boolean;
   onLeave: () => void;
 }
 
@@ -31,6 +33,8 @@ export function Room({
   onSendFiles,
   onRequestFiles,
   onCancel,
+  onSave,
+  canSave,
   onLeave,
 }: RoomProps) {
   const [windowDragging, setWindowDragging] = useState(false);
@@ -126,7 +130,7 @@ export function Room({
           <div className="list-head">
             <span className="eyebrow">Activity</span>
           </div>
-          <TransferList transfers={transfers} onCancel={onCancel} />
+          <TransferList transfers={transfers} onCancel={onCancel} onSave={onSave} canSave={canSave} />
         </div>
       </div>
 

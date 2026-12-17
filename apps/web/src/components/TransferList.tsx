@@ -14,9 +14,11 @@ const STATUS_TEXT: Record<TransferStatus, string> = {
 interface TransferListProps {
   transfers: TransferView[];
   onCancel: (id: string) => void;
+  onSave?: (id: string) => void;
+  canSave?: (id: string) => boolean;
 }
 
-export function TransferList({ transfers, onCancel }: TransferListProps) {
+export function TransferList({ transfers, onCancel, onSave, canSave }: TransferListProps) {
   const startedAtRef = useRef<Record<string, number>>({});
   const [, setTick] = useState(0);
 
@@ -99,6 +101,19 @@ export function TransferList({ transfers, onCancel }: TransferListProps) {
                     Cancel
                   </button>
                 )}
+                {!active &&
+                  transfer.direction === 'receive' &&
+                  transfer.status === 'done' &&
+                  onSave &&
+                  (!canSave || canSave(transfer.id)) && (
+                    <button
+                      type="button"
+                      className="btn primary btn-xs"
+                      onClick={() => onSave(transfer.id)}
+                    >
+                      Save file
+                    </button>
+                  )}
               </div>
             </div>
           </li>

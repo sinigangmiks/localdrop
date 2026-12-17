@@ -1,5 +1,10 @@
 import type { FileMeta, FileSink, OutgoingFile } from '@localdrop/core';
 
+export interface SavedFileBlob {
+  name: string;
+  blob: Blob;
+}
+
 /** Wraps a browser File so the sender can stream it with bounded memory. */
 export function createBrowserOutgoingFile(file: File, meta: FileMeta): OutgoingFile {
   return {
@@ -13,9 +18,12 @@ export function createBrowserOutgoingFile(file: File, meta: FileMeta): OutgoingF
 
 /**
  * Collects incoming chunks and hands the browser a download when the file is
- * complete. Chunked writes keep peak memory near one file, not one transfer.
+ * complete, while also exposing the Blob so the user can re-save easily.
  */
-export function createDownloadSink(meta: FileMeta): FileSink {
+export function createDownloadSink(
+  meta: FileMeta,
+  onReady?: (saved: SavedFileBlob) => void,
+): FileSink {
   const parts: ArrayBuffer[] = [];
   let aborted = false;
 
@@ -34,6 +42,7 @@ export function createDownloadSink(meta: FileMeta): FileSink {
       if (aborted) return;
       const blob = new Blob(parts, { type: meta.mime || 'application/octet-stream' });
       release();
+      onReady?.({ name: meta.name, blob });
       triggerDownload(blob, meta.name);
     },
     abort: () => {
@@ -41,6 +50,35 @@ export function createDownloadSink(meta: FileMeta): FileSink {
       release();
     },
   };
+}
+
+export async function saveFileBlobs(files: readonly SavedFileBlob[]): Promise<void> {
+  if (files.length === 0) return;
+
+  const picker = (
+    window as unknown as {
+      showSaveFilePicker?: (options: { suggestedName?: string }) => Promise<{
+        createWritable: () => Promise<{ write: (data: Blob) => Promise<void>; close: () => Promise<void> }>;
+      }>;
+    }
+  ).showSaveFilePicker;
+
+  if (files.length === 1 && typeof picker === 'function') {
+    const file = files[0]!;
+    try {
+      const handle = await picker({ suggestedName: file.name });
+      const writable = await handle.createWritable();
+      await writable.write(file.blob);
+      await writable.close();
+      return;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+    }
+  }
+
+  for (const file of files) {
+    triggerDownload(file.blob, file.name);
+  }
 }
 
 function triggerDownload(blob: Blob, filename: string): void {

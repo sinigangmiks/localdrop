@@ -1,6 +1,7 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Pressable,
   StyleSheet,
   Text,
@@ -123,8 +124,25 @@ export function Eyebrow({ children }: { children: ReactNode }) {
 
 export function StatusDot({ tone }: { tone: 'live' | 'wait' | 'bad' }) {
   const { colors } = useTheme();
+  const pulse = useRef(new Animated.Value(1)).current;
   const bg = tone === 'live' ? colors.live : tone === 'bad' ? colors.red : colors.amber;
-  return <View style={[styles.dot, { backgroundColor: bg }]} />;
+
+  useEffect(() => {
+    if (tone === 'bad') {
+      pulse.setValue(1);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 0.35, duration: 850, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 1, duration: 850, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse, tone]);
+
+  return <Animated.View style={[styles.dot, { backgroundColor: bg, opacity: pulse }]} />;
 }
 
 const styles = StyleSheet.create({

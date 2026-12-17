@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { NearbyPeer } from '../lib/use-nearby';
 
 interface NearbyPanelProps {
@@ -10,6 +11,21 @@ interface NearbyPanelProps {
   supported: boolean;
 }
 
+function peerPosition(id: string, index: number, total: number): { x: number; y: number } {
+  let hash = 0;
+  for (let i = 0; i < id.length; i += 1) {
+    hash = (hash * 31 + id.charCodeAt(i)) | 0;
+  }
+  const baseAngle = ((index + 0.5) / Math.max(1, total)) * Math.PI * 2;
+  const jitter = ((Math.abs(hash) % 40) - 20) * (Math.PI / 180);
+  const angle = baseAngle + jitter - Math.PI / 2;
+  const radiusPct = 28 + (Math.abs(hash >> 4) % 13);
+  return {
+    x: 50 + Math.cos(angle) * radiusPct,
+    y: 50 + Math.sin(angle) * radiusPct,
+  };
+}
+
 export function NearbyPanel({
   deviceName,
   onDeviceNameChange,
@@ -19,12 +35,26 @@ export function NearbyPanel({
   onRequestDrop,
   supported,
 }: NearbyPanelProps) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (peers.length === 0) {
+      setSelectedId(null);
+      return;
+    }
+    if (!selectedId || !peers.some((p) => p.id === selectedId)) {
+      setSelectedId(peers[0]!.id);
+    }
+  }, [peers, selectedId]);
+
+  const selectedPeer = peers.find((p) => p.id === selectedId) ?? null;
+
   return (
-    <section className="card nearby-card fade-in">
+    <section className="card nearby-card fade-in" aria-label="Nearby radar map">
       <div className="nearby-head">
         <div>
-          <span className="eyebrow">Nearby discovery</span>
-          <h2>{visible ? 'Visible to others' : 'Hidden from nearby'}</h2>
+          <span className="eyebrow">Nearby radar</span>
+          <h2>{visible ? 'Discovering devices around you' : 'Radar paused'}</h2>
         </div>
 
         <button
@@ -41,7 +71,7 @@ export function NearbyPanel({
 
       <div className="nearby-identity">
         <label className="inline-field">
-          <span>Your display name</span>
+          <span>Your username</span>
           <input
             type="text"
             value={deviceName}
@@ -52,43 +82,89 @@ export function NearbyPanel({
         </label>
         <div className={`radar-pill ${visible ? 'is-active' : ''}`} aria-live="polite">
           <span className={`dot ${visible ? 'dot-live dot-pulse' : 'dot-off'}`} aria-hidden />
-          {visible ? 'Broadcasting locally' : 'Discovery paused'}
+          {visible ? `${peers.length} detected` : 'Discovery off'}
         </div>
       </div>
 
-      {!supported ? (
-        <p className="nearby-empty">
-          Your browser does not support BroadcastChannel discovery. Use a room code or QR to pair.
-        </p>
-      ) : peers.length === 0 ? (
-        <p className="nearby-empty">
-          {visible
-            ? 'Listening for visible tabs and windows on this device. Open LocalDrop in another window to test instant Request Drop, or pair any device globally with a code or QR.'
-            : 'Turn on visibility so nearby sessions can see you and request a drop.'}
-        </p>
-      ) : (
-        <ul className="peer-list">
-          {peers.map((peer) => (
-            <li key={peer.id} className="peer-item fade-in">
-              <div className="peer-info">
-                <span className="peer-avatar" aria-hidden>
+      <div className="radar-layout">
+        <div className={`radar-map ${visible ? 'is-scanning' : ''}`} role="region" aria-label="Interactive proximity map">
+          <div className="radar-grid-lines" aria-hidden />
+          {visible && (
+            <>
+              <span className="radar-ring radar-ring-1" aria-hidden />
+              <span className="radar-ring radar-ring-2" aria-hidden />
+              <span className="radar-ring radar-ring-3" aria-hidden />
+            </>
+          )}
+
+          <div className="radar-self" title={deviceName || 'You'}>
+            <span className="radar-self-dot" />
+            <span className="radar-self-label">You</span>
+          </div>
+
+          {peers.map((peer, index) => {
+            const pos = peerPosition(peer.id, index, peers.length);
+            const selected = peer.id === selectedId;
+            return (
+              <button
+                key={peer.id}
+                type="button"
+                className={`radar-node ${selected ? 'is-selected' : ''}`}
+                style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
+                onClick={() => setSelectedId(peer.id)}
+                aria-pressed={selected}
+                aria-label={`Select ${peer.name} (${peer.platform})`}
+              >
+                <span className="radar-node-pulse" aria-hidden />
+                <span className="radar-node-avatar" aria-hidden>
                   {peer.name.slice(0, 1).toUpperCase()}
                 </span>
+                <span className="radar-node-name">{peer.name}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="radar-inspector">
+          {!supported ? (
+            <p className="nearby-empty">
+              Your browser does not support BroadcastChannel discovery. Use a room code or QR to pair.
+            </p>
+          ) : selectedPeer ? (
+            <div className="peer-detail fade-in">
+              <div className="peer-info">
+                <span className="peer-avatar peer-avatar-lg" aria-hidden>
+                  {selectedPeer.name.slice(0, 1).toUpperCase()}
+                </span>
                 <div>
-                  <div className="peer-name">{peer.name}</div>
+                  <div className="peer-name">{selectedPeer.name}</div>
                   <div className="peer-meta">
-                    <span className="dot dot-live" aria-hidden />
-                    {peer.platform} · Ready for drop
+                    <span className="dot dot-live dot-pulse" aria-hidden />
+                    {selectedPeer.platform} · Online now
                   </div>
                 </div>
               </div>
-              <button type="button" className="btn primary btn-sm" onClick={() => onRequestDrop(peer)}>
-                Request drop
+              <p className="peer-detail-copy">
+                Select <strong>Link &amp; request drop</strong> to open a private room and invite{' '}
+                <strong>{selectedPeer.name}</strong> directly.
+              </p>
+              <button
+                type="button"
+                className="btn primary wide"
+                onClick={() => onRequestDrop(selectedPeer)}
+              >
+                Link &amp; request drop
               </button>
-            </li>
-          ))}
-        </ul>
-      )}
+            </div>
+          ) : (
+            <div className="nearby-empty">
+              {visible
+                ? 'Scanning for nearby sessions. Open LocalDrop in another tab/window to see devices appear on the radar map, or pair any device globally with a code below.'
+                : 'Turn on visibility to appear on nearby radar maps and request drops.'}
+            </div>
+          )}
+        </div>
+      </div>
     </section>
   );
 }

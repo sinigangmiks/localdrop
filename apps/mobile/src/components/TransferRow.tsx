@@ -1,5 +1,6 @@
 import { formatBytes, formatPercent } from '@localdrop/core';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { TransferStatus, TransferView } from '../lib/types';
 import { radius, space } from '../theme';
 import { useTheme } from './ui';
@@ -29,6 +30,22 @@ export function TransferRow({ transfer, onCancel, onSave }: TransferRowProps) {
     transfer.status === 'failed' ||
     transfer.status === 'cancelled' ||
     transfer.status === 'declined';
+
+  const shimmer = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (transfer.status !== 'active') {
+      shimmer.setValue(1);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(shimmer, { toValue: 0.55, duration: 600, useNativeDriver: true }),
+        Animated.timing(shimmer, { toValue: 1, duration: 600, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [shimmer, transfer.status]);
 
   return (
     <View style={[styles.row, { borderColor: colors.border, backgroundColor: colors.panel }]}>
@@ -64,11 +81,12 @@ export function TransferRow({ transfer, onCancel, onSave }: TransferRowProps) {
         </View>
 
         <View style={[styles.track, { backgroundColor: colors.border }]}>
-          <View
+          <Animated.View
             style={[
               styles.fill,
               {
                 width: `${transfer.status === 'done' ? 100 : percent}%`,
+                opacity: shimmer,
                 backgroundColor:
                   transfer.status === 'done'
                     ? colors.live
@@ -93,8 +111,12 @@ export function TransferRow({ transfer, onCancel, onSave }: TransferRowProps) {
               <Text style={[styles.actionText, { color: colors.orange }]}>Cancel</Text>
             </Pressable>
           ) : onSave ? (
-            <Pressable onPress={onSave} hitSlop={8}>
-              <Text style={[styles.actionText, { color: colors.orange }]}>Save</Text>
+            <Pressable
+              onPress={onSave}
+              hitSlop={8}
+              style={[styles.saveBtn, { backgroundColor: colors.orange }]}
+            >
+              <Text style={styles.saveBtnText}>Save file</Text>
             </Pressable>
           ) : null}
         </View>
@@ -164,5 +186,15 @@ const styles = StyleSheet.create({
   actionText: {
     fontSize: 12.5,
     fontWeight: '600',
+  },
+  saveBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+  },
+  saveBtnText: {
+    color: '#ffffff',
+    fontSize: 12.5,
+    fontWeight: '700',
   },
 });
