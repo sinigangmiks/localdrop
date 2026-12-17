@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import type { AccentPreset, IconStyle, ThemeMode, UserPreferences } from '../lib/use-preferences';
 
 interface CustomizeModalProps {
@@ -76,6 +77,19 @@ export function CustomizeModal({
   onUpdate,
   onClose,
 }: CustomizeModalProps) {
+  const [serverDraft, setServerDraft] = useState(prefs.customServer);
+  const serverTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setServerDraft(prefs.customServer);
+  }, [prefs.customServer, open]);
+
+  useEffect(() => {
+    return () => {
+      if (serverTimerRef.current) window.clearTimeout(serverTimerRef.current);
+    };
+  }, []);
+
   if (!open) return null;
 
   return (
@@ -174,10 +188,26 @@ export function CustomizeModal({
               <span>Offline / LAN signaling server (optional)</span>
               <input
                 type="text"
-                value={prefs.customServer}
+                value={serverDraft}
                 maxLength={120}
                 placeholder="Leave blank for default, or enter 192.168.1.20:9000"
-                onChange={(event) => onUpdate({ customServer: event.target.value })}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setServerDraft(next);
+                  if (serverTimerRef.current) window.clearTimeout(serverTimerRef.current);
+                  serverTimerRef.current = window.setTimeout(() => {
+                    onUpdate({ customServer: next });
+                  }, 700);
+                }}
+                onBlur={() => {
+                  if (serverTimerRef.current) {
+                    window.clearTimeout(serverTimerRef.current);
+                    serverTimerRef.current = null;
+                  }
+                  if (serverDraft !== prefs.customServer) {
+                    onUpdate({ customServer: serverDraft });
+                  }
+                }}
               />
             </label>
           </div>

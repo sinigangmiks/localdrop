@@ -289,3 +289,62 @@ export function ArrowDownLeftIcon({ color = '#ffffff', size = 18 }: IconProps) {
     </View>
   );
 }
+
+export function UsersIcon({ color = '#ffffff', size = 18 }: IconProps) {
+  const head = Math.round(size * 0.34);
+  const bodyW = Math.round(size * 0.56);
+  const bodyH = Math.round(size * 0.28);
+
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{
+          position: 'absolute',
+          top: Math.round(size * 0.14),
+          left: Math.round(size * 0.18),
+          width: head,
+          height: head,
+          borderRadius: head / 2,
+          backgroundColor: color,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          bottom: Math.round(size * 0.14),
+          left: Math.round(size * 0.08),
+          width: bodyW,
+          height: bodyH,
+          borderTopLeftRadius: bodyW / 2,
+          borderTopRightRadius: bodyW / 2,
+          backgroundColor: color,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          top: Math.round(size * 0.2),
+          right: Math.round(size * 0.16),
+          width: Math.round(head * 0.85),
+          height: Math.round(head * 0.85),
+          borderRadius: head / 2,
+          backgroundColor: color,
+          opacity: 0.78,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          bottom: Math.round(size * 0.14),
+          right: Math.round(size * 0.06),
+          width: Math.round(bodyW * 0.76),
+          height: Math.round(bodyH * 0.86),
+          borderTopLeftRadius: bodyW / 2,
+          borderTopRightRadius: bodyW / 2,
+          backgroundColor: color,
+          opacity: 0.72,
+        }}
+      />
+    </View>
+  );
+}

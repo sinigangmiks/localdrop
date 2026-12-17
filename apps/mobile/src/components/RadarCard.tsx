@@ -1,8 +1,9 @@
 import type { RadarPeer, RadarStatus } from '@localdrop/core';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { radius, space } from '../theme';
+import { UsersIcon } from './Icons';
 import { Button, Card, Eyebrow, StatusDot, useTheme } from './ui';
 
 interface RadarCardProps {
@@ -24,6 +25,9 @@ export function RadarCard({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const ringScale = useRef(new Animated.Value(0.25)).current;
   const ringOpacity = useRef(new Animated.Value(0.75)).current;
+  const ring2Scale = useRef(new Animated.Value(0.25)).current;
+  const ring2Opacity = useRef(new Animated.Value(0.6)).current;
+  const sweepSpin = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (peers.length === 0) {
@@ -39,19 +43,52 @@ export function RadarCard({
     if (!visible) {
       ringScale.setValue(0.25);
       ringOpacity.setValue(0);
+      ring2Scale.setValue(0.25);
+      ring2Opacity.setValue(0);
+      sweepSpin.setValue(0);
       return;
     }
-    const anim = Animated.loop(
+
+    const pulse1 = Animated.loop(
       Animated.parallel([
-        Animated.timing(ringScale, { toValue: 1, duration: 2400, useNativeDriver: true }),
-        Animated.timing(ringOpacity, { toValue: 0, duration: 2400, useNativeDriver: true }),
+        Animated.timing(ringScale, { toValue: 1, duration: 2200, useNativeDriver: true }),
+        Animated.timing(ringOpacity, { toValue: 0, duration: 2200, useNativeDriver: true }),
       ]),
     );
-    anim.start();
-    return () => anim.stop();
-  }, [ringOpacity, ringScale, visible]);
+    const pulse2 = Animated.loop(
+      Animated.sequence([
+        Animated.delay(1100),
+        Animated.parallel([
+          Animated.timing(ring2Scale, { toValue: 1, duration: 2200, useNativeDriver: true }),
+          Animated.timing(ring2Opacity, { toValue: 0, duration: 2200, useNativeDriver: true }),
+        ]),
+      ]),
+    );
+    const sweep = Animated.loop(
+      Animated.timing(sweepSpin, {
+        toValue: 1,
+        duration: 3400,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }),
+    );
+
+    pulse1.start();
+    pulse2.start();
+    sweep.start();
+    return () => {
+      pulse1.stop();
+      pulse2.stop();
+      sweep.stop();
+    };
+  }, [ring2Opacity, ring2Scale, ringOpacity, ringScale, sweepSpin, visible]);
 
   const selected = peers.find((p) => p.id === selectedId) ?? null;
+  const groupCount = peers.filter((p) => Boolean(p.room)).length;
+  const sweepRotate = sweepSpin.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
 
   return (
     <Card style={styles.card}>
@@ -59,7 +96,13 @@ export function RadarCard({
         <View>
           <Eyebrow>Nearby radar</Eyebrow>
           <Text style={[styles.title, { color: colors.text }]}>
-            {visible ? `${peers.length} device${peers.length === 1 ? '' : 's'} detected` : 'Radar paused'}
+            {visible
+              ? peers.length > 0
+                ? groupCount > 0
+                  ? `${peers.length} active · ${groupCount} ${groupCount === 1 ? 'room' : 'rooms'}`
+                  : `${peers.length} ${peers.length === 1 ? 'device' : 'devices'} in range`
+                : 'Scanning devices & groups'
+              : 'Radar paused'}
           </Text>
         </View>
         <Pressable
@@ -80,33 +123,71 @@ export function RadarCard({
       </View>
 
       <LinearGradient
-        colors={[colors.heroGradient[0], colors.heroGradient[1], colors.heroGradient[2]]}
+        colors={['#170b09', '#4a140d', colors.heroGradient[0]]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={[styles.map, { borderColor: 'rgba(255,255,255,0.22)' }]}
+        style={[styles.map, { borderColor: 'rgba(255,255,255,0.18)' }]}
       >
+        <View style={styles.crosshairH} pointerEvents="none" />
+        <View style={styles.crosshairV} pointerEvents="none" />
+        <View style={styles.orbitOuter} pointerEvents="none" />
+        <View style={styles.orbitInner} pointerEvents="none" />
+
+        <View style={styles.hudBadge}>
+          <Text style={styles.hudText}>
+            {visible ? (status === 'online' ? 'LIVE · P2P' : 'SYNCING') : 'STANDBY'}
+          </Text>
+        </View>
+
         {visible ? (
-          <Animated.View
-            style={[
-              styles.ring,
-              {
-                borderColor: colors.orange,
-                opacity: ringOpacity,
-                transform: [{ scale: ringScale }],
-              },
-            ]}
-          />
+          <>
+            <Animated.View
+              pointerEvents="none"
+              style={[styles.sweepArmWrap, { transform: [{ rotate: sweepRotate }] }]}
+            >
+              <LinearGradient
+                colors={['rgba(255, 107, 26, 0.65)', 'rgba(255, 107, 26, 0)']}
+                start={{ x: 0.5, y: 0.5 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.sweepSector}
+              />
+            </Animated.View>
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.ring,
+                {
+                  borderColor: colors.orange,
+                  opacity: ringOpacity,
+                  transform: [{ scale: ringScale }],
+                },
+              ]}
+            />
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.ring,
+                {
+                  borderColor: '#ffffff',
+                  opacity: ring2Opacity,
+                  transform: [{ scale: ring2Scale }],
+                },
+              ]}
+            />
+          </>
         ) : null}
 
         <View style={styles.selfDotWrap}>
           <View style={[styles.selfDot, { backgroundColor: colors.orange }]} />
-          <Text style={[styles.selfLabel, { color: colors.muted }]}>You</Text>
+          <Text style={styles.selfLabel}>You</Text>
         </View>
 
         {peers.length > 0 ? (
           <View style={styles.nodesRow}>
             {peers.map((peer) => {
               const isSelected = peer.id === selectedId;
+              const hasRoom = Boolean(peer.room);
+              const isGroup = Boolean(peer.room?.isGroup);
               return (
                 <Pressable
                   key={peer.id}
@@ -114,24 +195,43 @@ export function RadarCard({
                   style={[
                     styles.nodeChip,
                     {
-                      borderColor: isSelected ? '#ffffff' : 'rgba(255, 255, 255, 0.45)',
-                      backgroundColor: isSelected ? '#ffffff' : 'rgba(255, 255, 255, 0.2)',
+                      borderColor: isSelected
+                        ? '#ffffff'
+                        : hasRoom
+                          ? colors.orange
+                          : 'rgba(255, 255, 255, 0.42)',
+                      backgroundColor: isSelected
+                        ? '#ffffff'
+                        : hasRoom
+                          ? 'rgba(255, 107, 26, 0.34)'
+                          : 'rgba(255, 255, 255, 0.16)',
                     },
                   ]}
                 >
                   <View
                     style={[
                       styles.avatar,
-                      { backgroundColor: isSelected ? colors.red : 'rgba(255, 255, 255, 0.28)' },
+                      {
+                        backgroundColor: isSelected
+                          ? colors.red
+                          : hasRoom
+                            ? colors.orange
+                            : 'rgba(255, 255, 255, 0.28)',
+                      },
                     ]}
                   >
-                    <Text style={styles.avatarText}>{peer.name.slice(0, 1).toUpperCase()}</Text>
+                    {hasRoom ? (
+                      <UsersIcon color="#ffffff" size={14} />
+                    ) : (
+                      <Text style={styles.avatarText}>{peer.name.slice(0, 1).toUpperCase()}</Text>
+                    )}
                   </View>
                   <Text
                     style={[styles.nodeName, { color: isSelected ? colors.red : '#ffffff' }]}
                     numberOfLines={1}
                   >
                     {peer.name}
+                    {peer.room ? ` · ${isGroup ? `${peer.room.memberCount}g` : 'Room'}` : ''}
                   </Text>
                 </Pressable>
               );
@@ -143,18 +243,30 @@ export function RadarCard({
       {selected ? (
         <View style={[styles.inspector, { borderColor: colors.borderStrong, backgroundColor: colors.inputBg }]}>
           <View style={styles.inspectorRow}>
-            <View style={[styles.avatar, { backgroundColor: colors.orange }]}>
-              <Text style={styles.avatarText}>{selected.name.slice(0, 1).toUpperCase()}</Text>
+            <View style={[styles.avatarLg, { backgroundColor: colors.orange }]}>
+              {selected.room ? (
+                <UsersIcon color="#ffffff" size={18} />
+              ) : (
+                <Text style={styles.avatarLgText}>{selected.name.slice(0, 1).toUpperCase()}</Text>
+              )}
             </View>
             <View style={styles.inspectorMeta}>
               <Text style={[styles.inspectorName, { color: colors.text }]}>{selected.name}</Text>
               <Text style={[styles.inspectorSub, { color: colors.muted }]}>
-                {String(selected.platform).toUpperCase()} · Online now
+                {selected.room
+                  ? `${selected.room.isGroup ? `Group (${selected.room.memberCount} devices)` : 'Active room'} · ${selected.room.code}`
+                  : `${String(selected.platform).toUpperCase()} · Online now`}
               </Text>
             </View>
           </View>
           <Button
-            label="Link & request drop"
+            label={
+              selected.room
+                ? selected.room.isGroup
+                  ? 'Request to join group'
+                  : 'Request to join room'
+                : 'Link & request drop'
+            }
             variant="primary"
             onPress={() => onRequestDrop(selected)}
           />
@@ -162,8 +274,8 @@ export function RadarCard({
       ) : (
         <Text style={[styles.empty, { color: colors.muted }]}>
           {visible
-            ? 'Open LocalDrop on another phone or browser to see it appear on the radar.'
-            : 'Turn on visibility to appear on nearby radars and request drops.'}
+            ? 'Scanning for nearby devices and active groups. Open LocalDrop on another phone or browser to link.'
+            : 'Turn on visibility to appear on nearby radars and discover groups.'}
         </Text>
       )}
     </Card>
@@ -198,8 +310,8 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   map: {
-    minHeight: 148,
-    borderRadius: 20,
+    minHeight: 184,
+    borderRadius: 22,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -207,20 +319,77 @@ const styles = StyleSheet.create({
     gap: space.md,
     overflow: 'hidden',
   },
-  mapDeepGlow: {
+  crosshairH: {
     position: 'absolute',
-    top: -40,
-    left: -30,
-    width: 180,
-    height: 180,
-    borderRadius: 90,
-    opacity: 0.55,
+    left: 0,
+    right: 0,
+    top: '50%',
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  crosshairV: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: '50%',
+    width: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  orbitInner: {
+    position: 'absolute',
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  orbitOuter: {
+    position: 'absolute',
+    width: 168,
+    height: 168,
+    borderRadius: 84,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  hudBadge: {
+    position: 'absolute',
+    top: 10,
+    left: 12,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(12, 8, 7, 0.6)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  hudText: {
+    color: 'rgba(255, 255, 255, 0.9)',
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+  },
+  sweepArmWrap: {
+    position: 'absolute',
+    width: 220,
+    height: 220,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sweepSector: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    width: 110,
+    height: 110,
+    borderTopRightRadius: 110,
   },
   ring: {
     position: 'absolute',
-    width: 140,
-    height: 140,
-    borderRadius: 70,
+    width: 166,
+    height: 166,
+    borderRadius: 83,
     borderWidth: 1.5,
   },
   selfDotWrap: {
@@ -228,13 +397,14 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   selfDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
+    width: 15,
+    height: 15,
+    borderRadius: 8,
     borderWidth: 2,
     borderColor: '#ffffff',
   },
   selfLabel: {
+    color: 'rgba(255,255,255,0.88)',
     fontSize: 11,
     fontWeight: '700',
   },
@@ -252,7 +422,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: radius.pill,
     borderWidth: 1,
-    maxWidth: 160,
+    maxWidth: 185,
   },
   avatar: {
     width: 24,
@@ -264,6 +434,18 @@ const styles = StyleSheet.create({
   avatarText: {
     color: '#ffffff',
     fontSize: 11.5,
+    fontWeight: '700',
+  },
+  avatarLg: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarLgText: {
+    color: '#ffffff',
+    fontSize: 14,
     fontWeight: '700',
   },
   nodeName: {

@@ -139,11 +139,27 @@ export function DropRoot() {
 
   const handleRequestDrop = useCallback(
     (peer: RadarPeer) => {
-      const code = radar.requestDrop(peer);
-      drop.startHostingWithCode(code);
+      const { code, kind } = radar.requestDrop(peer);
+      if (kind === 'join') {
+        drop.join(code);
+      } else {
+        drop.startHostingWithCode(code);
+      }
     },
     [drop, radar],
   );
+
+  useEffect(() => {
+    if (drop.phase === 'room' && drop.code) {
+      radar.setActiveRoom({
+        code: drop.code,
+        memberCount: Math.max(1, drop.peerCount + 1),
+        isGroup: drop.peerCount > 1,
+      });
+    } else {
+      radar.setActiveRoom(undefined);
+    }
+  }, [drop.code, drop.peerCount, drop.phase, radar.setActiveRoom]);
 
   const handleAcceptRequest = useCallback(() => {
     if (!radar.incomingRequest) return;
@@ -376,7 +392,10 @@ export function DropRoot() {
         />
 
         <Modal
-          visible={radar.incomingRequest !== null}
+          visible={
+            radar.incomingRequest !== null &&
+            !(drop.phase === 'room' && drop.code === radar.incomingRequest.code)
+          }
           transparent
           animationType="fade"
           onRequestClose={radar.dismissRequest}

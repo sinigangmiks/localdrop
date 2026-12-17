@@ -4,6 +4,7 @@ import {
   generateRoomCode,
   type RadarDropRequest,
   type RadarPeer,
+  type RadarRoomInfo,
   type RadarStatus,
 } from '@localdrop/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -11,9 +12,13 @@ import { Vibration } from 'react-native';
 import { getPeerOptions, iceServers, platform } from '../lib/env';
 import { PeerImpl } from '../lib/peer';
 
+const NAME_DEBOUNCE_MS = 650;
+
 export function useMobileRadar(deviceName: string, customServer?: string) {
   const selfIdRef = useRef<string>(createTransferId());
   const radarRef = useRef<RadarClient | null>(null);
+  const activeRoomRef = useRef<RadarRoomInfo | undefined>(undefined);
+  const nameDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [visible, setVisible] = useState(true);
   const [status, setStatus] = useState<RadarStatus>('off');
   const [peers, setPeers] = useState<RadarPeer[]>([]);
@@ -33,6 +38,7 @@ export function useMobileRadar(deviceName: string, customServer?: string) {
       selfId: selfIdRef.current,
       name: deviceName.trim() || 'Mobile device',
       platform,
+      room: activeRoomRef.current,
       peerOptions: getPeerOptions(customServer),
       iceServers,
       onPeers: (next) => setPeers(next),
@@ -52,13 +58,25 @@ export function useMobileRadar(deviceName: string, customServer?: string) {
   }, [customServer, visible]);
 
   useEffect(() => {
-    radarRef.current?.updateName(deviceName.trim() || 'Mobile device');
+    if (nameDebounceRef.current) clearTimeout(nameDebounceRef.current);
+    nameDebounceRef.current = setTimeout(() => {
+      radarRef.current?.updateName(deviceName.trim() || 'Mobile device');
+    }, NAME_DEBOUNCE_MS);
+    return () => {
+      if (nameDebounceRef.current) clearTimeout(nameDebounceRef.current);
+    };
   }, [deviceName]);
 
-  const requestDrop = useCallback((peer: RadarPeer): string => {
-    const code = generateRoomCode();
-    radarRef.current?.requestDrop(peer.id, code);
-    return code;
+  const setActiveRoom = useCallback((room?: RadarRoomInfo) => {
+    activeRoomRef.current = room;
+    radarRef.current?.updateRoom(room);
+  }, []);
+
+  const requestDrop = useCallback((peer: RadarPeer): { code: string; kind: 'drop' | 'join' } => {
+    const kind: 'drop' | 'join' = peer.room ? 'join' : 'drop';
+    const code = peer.room ? peer.room.code : generateRoomCode();
+    radarRef.current?.requestDrop(peer.id, code, kind);
+    return { code, kind };
   }, []);
 
   const dismissRequest = useCallback(() => {
@@ -68,6 +86,7 @@ export function useMobileRadar(deviceName: string, customServer?: string) {
   return {
     visible,
     setVisible,
+    setActiveRoom,
     status,
     peers,
     incomingRequest,

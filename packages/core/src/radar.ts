@@ -2,11 +2,18 @@ import { defaultPeerOptions, type PeerConstructor, type PeerDataConnectionLike, 
 import type { Platform } from './protocol';
 import { createTransferId, peerIdForRoom } from './room';
 
+export interface RadarRoomInfo {
+  code: string;
+  memberCount: number;
+  isGroup: boolean;
+}
+
 export interface RadarPeer {
   id: string;
   name: string;
   platform: Platform | string;
   lastSeen: number;
+  room?: RadarRoomInfo;
 }
 
 export interface RadarDropRequest {
@@ -14,6 +21,7 @@ export interface RadarDropRequest {
   fromId: string;
   fromName: string;
   code: string;
+  kind?: 'drop' | 'join';
   ts: number;
 }
 
@@ -24,6 +32,7 @@ export interface RadarClientOptions {
   selfId: string;
   name: string;
   platform: Platform | string;
+  room?: RadarRoomInfo;
   lobbyCode?: string;
   peerOptions?: Record<string, unknown>;
   iceServers?: readonly string[];
@@ -33,7 +42,7 @@ export interface RadarClientOptions {
 }
 
 type RadarPacket =
-  | { t: 'radar-hello'; id: string; name: string; platform: string }
+  | { t: 'radar-hello'; id: string; name: string; platform: string; room?: RadarRoomInfo }
   | { t: 'radar-roster'; peers: RadarPeer[] }
   | {
       t: 'radar-request';
@@ -42,8 +51,23 @@ type RadarPacket =
       fromId: string;
       fromName: string;
       code: string;
+      kind?: 'drop' | 'join';
       ts: number;
     };
+
+function parseRoomInfo(raw: unknown): RadarRoomInfo | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const r = raw as Partial<RadarRoomInfo>;
+  if (typeof r.code !== 'string' || r.code.length < 4 || r.code.length > 12) return undefined;
+  const memberCount = typeof r.memberCount === 'number' && Number.isFinite(r.memberCount)
+    ? Math.max(1, Math.min(32, Math.floor(r.memberCount)))
+    : 1;
+  return {
+    code: r.code.slice(0, 12),
+    memberCount,
+    isGroup: Boolean(r.isGroup) || memberCount > 1,
+  };
+}
 
 function parseRadarPacket(raw: unknown): RadarPacket | null {
   if (typeof raw !== 'string') return null;
@@ -56,6 +80,7 @@ function parseRadarPacket(raw: unknown): RadarPacket | null {
         id: parsed.id.slice(0, 64),
         name: parsed.name.slice(0, 32),
         platform: typeof parsed.platform === 'string' ? parsed.platform.slice(0, 16) : 'unknown',
+        room: parseRoomInfo(parsed.room),
       };
     }
     if (parsed.t === 'radar-roster' && Array.isArray(parsed.peers)) {
@@ -76,6 +101,7 @@ function parseRadarPacket(raw: unknown): RadarPacket | null {
         fromId: parsed.fromId,
         fromName: parsed.fromName.slice(0, 32),
         code: parsed.code,
+        kind: parsed.kind === 'join' ? 'join' : 'drop',
         ts: typeof parsed.ts === 'number' ? parsed.ts : Date.now(),
       };
     }
@@ -103,6 +129,7 @@ export class RadarClient {
   private readonly options: RadarClientOptions;
   private readonly lobbyId: string;
   private name: string;
+  private room: RadarRoomInfo | undefined;
   private peer: PeerLike | null = null;
   private hostConn: PeerDataConnectionLike | null = null;
   private isHost = false;
@@ -113,6 +140,7 @@ export class RadarClient {
   constructor(options: RadarClientOptions) {
     this.options = options;
     this.name = options.name;
+    this.room = options.room;
     this.lobbyId = peerIdForRoom(options.lobbyCode ?? 'radar0');
   }
 
@@ -131,6 +159,15 @@ export class RadarClient {
 
   updateName(name: string): void {
     this.name = name;
+    this.announceSelf();
+  }
+
+  updateRoom(room?: RadarRoomInfo): void {
+    this.room = room;
+    this.announceSelf();
+  }
+
+  private announceSelf(): void {
     if (this.stopped) return;
     if (this.isHost) {
       this.broadcastRoster();
@@ -141,10 +178,11 @@ export class RadarClient {
       id: this.options.selfId,
       name: this.name,
       platform: String(this.options.platform),
+      room: this.room,
     });
   }
 
-  requestDrop(targetId: string, code: string): void {
+  requestDrop(targetId: string, code: string, kind: 'drop' | 'join' = 'drop'): void {
     if (this.stopped) return;
     const packet: RadarPacket = {
       t: 'radar-request',
@@ -153,6 +191,7 @@ export class RadarClient {
       fromId: this.options.selfId,
       fromName: this.name,
       code,
+      kind,
       ts: Date.now(),
     };
     if (this.isHost) {
@@ -199,7 +238,7 @@ export class RadarClient {
 
   private scheduleRetry(fn: () => void, delayMs?: number): void {
     if (this.stopped || this.retryTimer) return;
-    const wait = delayMs ?? 350 + Math.floor(Math.random() * 650);
+    const wait = delayMs ?? 120 + Math.floor(Math.random() * 220);
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
       if (!this.stopped) fn();
@@ -228,6 +267,7 @@ export class RadarClient {
             id: this.options.selfId,
             name: this.name,
             platform: String(this.options.platform),
+            room: this.room,
           });
         });
 
@@ -243,6 +283,7 @@ export class RadarClient {
               fromId: packet.fromId,
               fromName: packet.fromName,
               code: packet.code,
+              kind: packet.kind,
               ts: packet.ts,
             });
           }
@@ -256,10 +297,10 @@ export class RadarClient {
 
         conn.on('error', () => {
           if (this.stopped || this.hostConn !== conn) return;
-          this.scheduleRetry(() => this.connectAsGuest(), 1200);
+          this.scheduleRetry(() => this.connectAsGuest(), 600);
         });
       } catch {
-        this.scheduleRetry(() => this.connectAsGuest(), 1500);
+        this.scheduleRetry(() => this.connectAsGuest(), 700);
       }
     });
 
@@ -271,7 +312,7 @@ export class RadarClient {
         this.becomeHost();
         return;
       }
-      this.scheduleRetry(() => this.connectAsGuest(), 2000);
+      this.scheduleRetry(() => this.connectAsGuest(), 900);
     });
   }
 
@@ -302,6 +343,7 @@ export class RadarClient {
             name: packet.name,
             platform: packet.platform,
             lastSeen: Date.now(),
+            room: packet.room,
           });
           this.broadcastRoster();
         } else if (packet.t === 'radar-request') {
@@ -350,6 +392,7 @@ export class RadarClient {
         fromId: packet.fromId,
         fromName: packet.fromName,
         code: packet.code,
+        kind: packet.kind,
         ts: packet.ts,
       });
       return;
@@ -372,6 +415,7 @@ export class RadarClient {
       name: this.name,
       platform: String(this.options.platform),
       lastSeen: Date.now(),
+      room: this.room,
     };
     const all: RadarPeer[] = [selfEntry, ...this.guests.values()];
     const others = [...this.guests.values()];

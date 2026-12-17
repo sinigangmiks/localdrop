@@ -1,3 +1,4 @@
+import type { RadarStatus } from '@localdrop/core';
 import type { NearbyPeer } from '../lib/use-nearby';
 import { GuideBanner } from './GuideBanner';
 import { NearbyPanel } from './NearbyPanel';
@@ -5,13 +6,13 @@ import { NearbyPanel } from './NearbyPanel';
 interface HomeProps {
   error: string | null;
   onDismissError: () => void;
-  onHost: () => void;
   onJoin: (code: string) => void;
   onOpenScanner: () => void;
   deviceName: string;
   onDeviceNameChange: (value: string) => void;
   visible: boolean;
   onVisibleChange: (value: boolean) => void;
+  radarStatus: RadarStatus;
   peers: NearbyPeer[];
   onRequestDrop: (peer: NearbyPeer) => void;
   nearbySupported: boolean;
@@ -22,13 +23,13 @@ interface HomeProps {
 export function Home({
   error,
   onDismissError,
-  onHost,
   onJoin,
   onOpenScanner,
   deviceName,
   onDeviceNameChange,
   visible,
   onVisibleChange,
+  radarStatus,
   peers,
   onRequestDrop,
   nearbySupported,
@@ -46,33 +47,32 @@ export function Home({
         </div>
       )}
 
-      <GuideBanner dismissed={guideDismissed} onDismiss={onDismissGuide} />
-
       <NearbyPanel
         deviceName={deviceName}
         onDeviceNameChange={onDeviceNameChange}
         visible={visible}
         onVisibleChange={onVisibleChange}
+        radarStatus={radarStatus}
         peers={peers}
         onRequestDrop={onRequestDrop}
         supported={nearbySupported}
       />
 
-      <JoinCodeCard onHost={onHost} onJoin={onJoin} onOpenScanner={onOpenScanner} />
+      <JoinCodeCard onJoin={onJoin} onOpenScanner={onOpenScanner} />
+
+      <GuideBanner dismissed={guideDismissed} onDismiss={onDismissGuide} />
     </div>
   );
 }
 
 import { sanitizeRoomInput } from '@localdrop/core';
 import { useState, type FormEvent } from 'react';
-import { ArrowDownLeftIcon, ArrowUpRightIcon, QrScanIcon } from './Icons';
+import { ArrowDownLeftIcon, QrScanIcon } from './Icons';
 
 function JoinCodeCard({
-  onHost,
   onJoin,
   onOpenScanner,
 }: {
-  onHost: () => void;
   onJoin: (code: string) => void;
   onOpenScanner: () => void;
 }) {
@@ -85,32 +85,19 @@ function JoinCodeCard({
   };
 
   return (
-    <div className="home-grid">
-      <section className="card start-card fade-in">
-        <div className="card-head">
-          <span className="eyebrow">Instant room</span>
-          <h2>Create a drop code</h2>
-        </div>
-        <p className="card-copy">
-          Generate a 6-character code and QR. Files stream directly between devices over encrypted
-          WebRTC.
-        </p>
-        <button type="button" className="btn primary wide" onClick={onHost}>
-          <ArrowUpRightIcon size={17} /> Create drop
-        </button>
-      </section>
-
-      <form className="card join-card fade-in" onSubmit={submit}>
-        <div className="card-head">
-          <span className="eyebrow">Connect</span>
-          <h2>Join with a code</h2>
-        </div>
-        <label className="field">
-          <span>Six-character code</span>
+    <form className="card join-card join-card-compact fade-in" onSubmit={submit}>
+      <div className="card-head">
+        <span className="eyebrow">Manual pairing</span>
+        <h2>Join with a 6-character code</h2>
+      </div>
+      <div className="join-inline-row">
+        <label className="field join-inline-field">
+          <span className="sr-only">Six-character code</span>
           <input
+            id="join-code-input"
             value={code}
             onChange={(event) => setCode(sanitizeRoomInput(event.target.value))}
-            placeholder="K7M-2QA"
+            placeholder="K7M2QA"
             autoComplete="off"
             autoCapitalize="characters"
             spellCheck={false}
@@ -120,14 +107,14 @@ function JoinCodeCard({
           />
         </label>
         <div className="join-actions">
-          <button type="submit" className="btn" disabled={!ready}>
-            <ArrowDownLeftIcon size={17} /> {ready ? 'Join drop' : 'Enter 6 characters'}
+          <button type="submit" className="btn primary" disabled={!ready}>
+            <ArrowDownLeftIcon size={17} /> {ready ? 'Join drop' : 'Enter 6 chars'}
           </button>
           <button type="button" className="btn ghost" onClick={onOpenScanner}>
             <QrScanIcon size={18} /> Scan QR
           </button>
         </div>
-      </form>
-    </div>
+      </div>
+    </form>
   );
 }

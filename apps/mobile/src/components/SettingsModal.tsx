@@ -1,5 +1,6 @@
 import { supportsAlternateIcons } from 'expo-alternate-app-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -89,6 +90,18 @@ export function SettingsModal({
   onClose,
 }: SettingsModalProps) {
   const { mode, accent, icon, colors, toggle, setAccent, setIcon } = useTheme();
+  const [serverDraft, setServerDraft] = useState(customServer);
+  const serverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setServerDraft(customServer);
+  }, [customServer, visible]);
+
+  useEffect(() => {
+    return () => {
+      if (serverTimerRef.current) clearTimeout(serverTimerRef.current);
+    };
+  }, []);
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -282,8 +295,23 @@ export function SettingsModal({
                 Offline / LAN signaling server (optional)
               </Text>
               <TextInput
-                value={customServer}
-                onChangeText={onCustomServerChange}
+                value={serverDraft}
+                onChangeText={(next) => {
+                  setServerDraft(next);
+                  if (serverTimerRef.current) clearTimeout(serverTimerRef.current);
+                  serverTimerRef.current = setTimeout(() => {
+                    onCustomServerChange(next);
+                  }, 700);
+                }}
+                onBlur={() => {
+                  if (serverTimerRef.current) {
+                    clearTimeout(serverTimerRef.current);
+                    serverTimerRef.current = null;
+                  }
+                  if (serverDraft !== customServer) {
+                    onCustomServerChange(serverDraft);
+                  }
+                }}
                 placeholder="Leave blank for default, or enter 192.168.1.20:9000"
                 placeholderTextColor={colors.dim}
                 autoCapitalize="none"

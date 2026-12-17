@@ -1,4 +1,11 @@
-import { RadarClient, createTransferId, generateRoomCode, type RadarPeer } from '@localdrop/core';
+import {
+  RadarClient,
+  createTransferId,
+  generateRoomCode,
+  type RadarPeer,
+  type RadarRoomInfo,
+  type RadarStatus,
+} from '@localdrop/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PeerImpl, getPeerOptions, iceServers } from './env';
 
@@ -7,6 +14,7 @@ export interface NearbyPeer {
   name: string;
   platform: string;
   lastSeen: number;
+  room?: RadarRoomInfo;
 }
 
 export interface DropRequest {
@@ -14,19 +22,30 @@ export interface DropRequest {
   fromId: string;
   fromName: string;
   code: string;
+  kind?: 'drop' | 'join';
   ts: number;
 }
 
 type DiscoveryPacket =
-  | { type: 'presence'; id: string; name: string; platform: string; ts: number }
+  | { type: 'presence'; id: string; name: string; platform: string; room?: RadarRoomInfo; ts: number }
   | { type: 'leave'; id: string }
-  | { type: 'request-drop'; id: string; targetId: string; fromId: string; fromName: string; code: string; ts: number };
+  | {
+      type: 'request-drop';
+      id: string;
+      targetId: string;
+      fromId: string;
+      fromName: string;
+      code: string;
+      kind?: 'drop' | 'join';
+      ts: number;
+    };
 
 const CHANNEL_NAME = 'localdrop-nearby-v1';
 const NAME_STORAGE_KEY = 'localdrop.deviceName';
 const VISIBLE_STORAGE_KEY = 'localdrop.visible';
-const STALE_MS = 10_000;
-const HEARTBEAT_MS = 3_000;
+const STALE_MS = 7_000;
+const HEARTBEAT_MS = 2_000;
+const NAME_DEBOUNCE_MS = 650;
 
 function detectDefaultName(): string {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
@@ -79,22 +98,35 @@ export function useNearby(customServer?: string) {
   const radarRef = useRef<RadarClient | null>(null);
   const [deviceName, setDeviceNameState] = useState<string>(readStoredName);
   const [visible, setVisibleState] = useState<boolean>(readStoredVisible);
+  const [radarStatus, setRadarStatus] = useState<RadarStatus>('off');
   const [localPeers, setLocalPeers] = useState<NearbyPeer[]>([]);
   const [remotePeers, setRemotePeers] = useState<RadarPeer[]>([]);
   const [incomingRequest, setIncomingRequest] = useState<DropRequest | null>(null);
   const [sentNotice, setSentNotice] = useState<string | null>(null);
+  const activeRoomRef = useRef<RadarRoomInfo | undefined>(undefined);
+  const nameDebounceRef = useRef<number | null>(null);
 
   const bcSupported = typeof BroadcastChannel !== 'undefined';
 
   const setDeviceName = useCallback((name: string) => {
     const cleaned = name.slice(0, 32);
     setDeviceNameState(cleaned);
-    radarRef.current?.updateName(cleaned.trim() || detectDefaultName());
-    try {
-      if (cleaned.trim()) localStorage.setItem(NAME_STORAGE_KEY, cleaned.trim());
-    } catch {
-      // Ignore storage restrictions.
-    }
+    if (nameDebounceRef.current) window.clearTimeout(nameDebounceRef.current);
+    nameDebounceRef.current = window.setTimeout(() => {
+      const committed = cleaned.trim() || detectDefaultName();
+      radarRef.current?.updateName(committed);
+      try {
+        if (cleaned.trim()) localStorage.setItem(NAME_STORAGE_KEY, cleaned.trim());
+      } catch {
+        // Ignore storage restrictions.
+      }
+    }, NAME_DEBOUNCE_MS);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (nameDebounceRef.current) window.clearTimeout(nameDebounceRef.current);
+    };
   }, []);
 
   const setVisible = useCallback((next: boolean) => {
@@ -119,9 +151,19 @@ export function useNearby(customServer?: string) {
       id: selfIdRef.current,
       name: label,
       platform: 'Web',
+      room: activeRoomRef.current,
       ts: Date.now(),
     } satisfies DiscoveryPacket);
   }, [deviceName, visible]);
+
+  const setActiveRoom = useCallback(
+    (room?: RadarRoomInfo) => {
+      activeRoomRef.current = room;
+      radarRef.current?.updateRoom(room);
+      announceLocal();
+    },
+    [announceLocal],
+  );
 
   // Same-browser tab discovery via BroadcastChannel
   useEffect(() => {
@@ -136,7 +178,13 @@ export function useNearby(customServer?: string) {
       if (data.type === 'presence' && data.id !== selfIdRef.current) {
         setLocalPeers((current) => {
           const next = current.filter((p) => p.id !== data.id);
-          next.push({ id: data.id, name: data.name, platform: data.platform, lastSeen: Date.now() });
+          next.push({
+            id: data.id,
+            name: data.name,
+            platform: data.platform,
+            room: data.room,
+            lastSeen: Date.now(),
+          });
           return next;
         });
       } else if (data.type === 'leave') {
@@ -147,6 +195,7 @@ export function useNearby(customServer?: string) {
           fromId: data.fromId,
           fromName: data.fromName,
           code: data.code,
+          kind: data.kind,
           ts: data.ts,
         });
       }
@@ -176,6 +225,7 @@ export function useNearby(customServer?: string) {
     if (!visible) {
       radarRef.current?.stop();
       radarRef.current = null;
+      setRadarStatus('off');
       return;
     }
 
@@ -184,10 +234,12 @@ export function useNearby(customServer?: string) {
       selfId: selfIdRef.current,
       name: deviceName.trim() || detectDefaultName(),
       platform: 'Web',
+      room: activeRoomRef.current,
       peerOptions: getPeerOptions(customServer),
       iceServers,
       onPeers: (next) => setRemotePeers(next),
       onRequest: (req) => setIncomingRequest(req),
+      onStatus: (next) => setRadarStatus(next),
     });
     radarRef.current = client;
     client.start();
@@ -201,7 +253,13 @@ export function useNearby(customServer?: string) {
   const peers = useMemo(() => {
     const merged = new Map<string, NearbyPeer>();
     for (const p of remotePeers) {
-      merged.set(p.id, { id: p.id, name: p.name, platform: String(p.platform), lastSeen: p.lastSeen });
+      merged.set(p.id, {
+        id: p.id,
+        name: p.name,
+        platform: String(p.platform),
+        room: p.room,
+        lastSeen: p.lastSeen,
+      });
     }
     for (const p of localPeers) {
       merged.set(p.id, p);
@@ -210,8 +268,9 @@ export function useNearby(customServer?: string) {
   }, [localPeers, remotePeers]);
 
   const requestDrop = useCallback(
-    (peer: NearbyPeer): string => {
-      const code = generateRoomCode();
+    (peer: NearbyPeer): { code: string; kind: 'drop' | 'join' } => {
+      const kind: 'drop' | 'join' = peer.room ? 'join' : 'drop';
+      const code = peer.room ? peer.room.code : generateRoomCode();
       const label = deviceName.trim() || detectDefaultName();
 
       channelRef.current?.postMessage({
@@ -221,14 +280,19 @@ export function useNearby(customServer?: string) {
         fromId: selfIdRef.current,
         fromName: label,
         code,
+        kind,
         ts: Date.now(),
       } satisfies DiscoveryPacket);
 
-      radarRef.current?.requestDrop(peer.id, code);
+      radarRef.current?.requestDrop(peer.id, code, kind);
 
-      setSentNotice(`Requested a drop from ${peer.name}`);
+      setSentNotice(
+        kind === 'join'
+          ? `Joining ${peer.name}’s ${peer.room?.isGroup ? 'group' : 'room'} (${code})…`
+          : `Requested a drop from ${peer.name}`,
+      );
       window.setTimeout(() => setSentNotice(null), 3200);
-      return code;
+      return { code, kind };
     },
     [deviceName],
   );
@@ -241,8 +305,10 @@ export function useNearby(customServer?: string) {
     supported: true,
     deviceName,
     setDeviceName,
+    setActiveRoom,
     visible,
     setVisible,
+    radarStatus,
     peers,
     incomingRequest,
     dismissRequest,

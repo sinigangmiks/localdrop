@@ -1833,15 +1833,19 @@ main {
 }
 
 .pill-action-swap:hover {
-  transform: rotate(180deg);
+  transform: scale(1.06);
   border-color: var(--orange);
 }
 
-/* Glowing glass bubble radar (inspired by bottom-right reference orbs) */
+/* Deep orbital radar with phosphor sweep beam */
 .radar-map {
-  background: linear-gradient(145deg, #c82313 0%, var(--orange) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255, 107, 26, 0.24) 0%, rgba(185, 28, 28, 0.32) 48%, rgba(18, 9, 8, 0.94) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 0 48px rgba(0, 0, 0, 0.55),
+    0 22px 46px -22px rgba(220, 38, 38, 0.45);
 }
 
 .radar-grid-lines {
@@ -2492,4 +2496,141 @@ main {
   font-size: 13px;
   font-weight: 600;
   color: var(--muted);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.nearby-head .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.radar-crosshair {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(to right, transparent calc(50% - 0.5px), rgba(255, 255, 255, 0.08) 50%, transparent calc(50% + 0.5px)),
+    linear-gradient(to bottom, transparent calc(50% - 0.5px), rgba(255, 255, 255, 0.08) 50%, transparent calc(50% + 0.5px));
+}
+
+.radar-orbit {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: 999px;
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.radar-orbit-1 {
+  width: 34%;
+  height: 34%;
+}
+
+.radar-orbit-2 {
+  width: 62%;
+  height: 62%;
+}
+
+.radar-orbit-3 {
+  width: 88%;
+  height: 88%;
+}
+
+.radar-sweep {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 135%;
+  height: 135%;
+  margin-left: -67.5%;
+  margin-top: -67.5%;
+  border-radius: 999px;
+  background: conic-gradient(
+    from 0deg,
+    rgba(255, 107, 26, 0.42) 0deg,
+    rgba(255, 107, 26, 0.12) 48deg,
+    transparent 96deg,
+    transparent 360deg
+  );
+  animation: radar-sweep-spin 3.6s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes radar-sweep-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.radar-hud-tag {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  z-index: 2;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.88);
+  background: rgba(12, 8, 7, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(8px);
+}
+
+.radar-node.is-group .radar-node-avatar {
+  background: linear-gradient(135deg, var(--orange), var(--red));
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.9);
+  box-shadow:
+    0 0 0 4px rgba(255, 107, 26, 0.34),
+    0 12px 26px -6px rgba(220, 38, 38, 0.55);
+}
+
+.radar-node.is-group.is-selected .radar-node-avatar {
+  background: #ffffff;
+  color: var(--red);
+  box-shadow:
+    0 0 0 5px rgba(255, 107, 26, 0.55),
+    0 14px 30px -6px rgba(0, 0, 0, 0.55);
+}
+
+.peer-avatar.is-group {
+  background: linear-gradient(135deg, var(--orange), var(--red));
+  color: #ffffff;
+}
+
+.join-card-compact {
+  padding: 18px 22px;
+}
+
+.join-inline-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.join-inline-field {
+  flex: 1 1 190px;
+  margin: 0;
+}
+
+.join-inline-row .join-actions {
+  margin-top: 0;
 }

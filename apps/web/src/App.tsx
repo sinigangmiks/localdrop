@@ -73,10 +73,24 @@ export default function App() {
   );
 
   useEffect(() => {
+    if (drop.phase === 'room' && drop.code) {
+      nearby.setActiveRoom({
+        code: drop.code,
+        memberCount: Math.max(1, drop.peerCount + 1),
+        isGroup: drop.peerCount > 1,
+      });
+    } else {
+      nearby.setActiveRoom(undefined);
+    }
+  }, [drop.code, drop.peerCount, drop.phase, nearby.setActiveRoom]);
+
+  useEffect(() => {
     if (nearby.incomingRequest) {
       sendBrowserNotification(
         'LocalDrop · Drop request',
-        `${nearby.incomingRequest.fromName} wants to connect and share files.`,
+        nearby.incomingRequest.kind === 'join'
+          ? `${nearby.incomingRequest.fromName} wants to join your room.`
+          : `${nearby.incomingRequest.fromName} wants to connect and share files.`,
       );
     }
   }, [nearby.incomingRequest]);
@@ -102,8 +116,12 @@ export default function App() {
   };
 
   const handleRequestDrop = (peer: NearbyPeer) => {
-    const code = nearby.requestDrop(peer);
-    drop.startHostingWithCode(code);
+    const { code, kind } = nearby.requestDrop(peer);
+    if (kind === 'join') {
+      drop.join(code);
+    } else {
+      drop.startHostingWithCode(code);
+    }
   };
 
   const handleAcceptRequest = () => {
@@ -243,13 +261,13 @@ export default function App() {
               <Home
                 error={drop.error}
                 onDismissError={drop.dismissError}
-                onHost={drop.startHosting}
                 onJoin={drop.join}
                 onOpenScanner={() => setScannerOpen(true)}
                 deviceName={nearby.deviceName}
                 onDeviceNameChange={nearby.setDeviceName}
                 visible={nearby.visible}
                 onVisibleChange={nearby.setVisible}
+                radarStatus={nearby.radarStatus}
                 peers={nearby.peers}
                 onRequestDrop={handleRequestDrop}
                 nearbySupported={nearby.supported}
@@ -316,7 +334,8 @@ export default function App() {
         />
       )}
 
-      {nearby.incomingRequest && (
+      {nearby.incomingRequest &&
+        !(drop.phase === 'room' && drop.code === nearby.incomingRequest.code) && (
         <div className="overlay fade-in" role="dialog" aria-modal="true" aria-labelledby="drop-request-title">
           <div className="sheet">
             <span className="eyebrow">Drop request</span>
