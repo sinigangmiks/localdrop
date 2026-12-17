@@ -113,21 +113,13 @@ export function NearbyPanel({
       <div className="radar-layout">
         <div className={`radar-map ${visible ? 'is-scanning' : ''}`} role="region" aria-label="Interactive proximity map">
           <div className="radar-grid-lines" aria-hidden />
-          <div className="radar-crosshair" aria-hidden />
-          <div className="radar-orbit radar-orbit-1" aria-hidden />
-          <div className="radar-orbit radar-orbit-2" aria-hidden />
-          <div className="radar-orbit radar-orbit-3" aria-hidden />
           {visible && (
             <>
-              <div className="radar-sweep" aria-hidden />
               <span className="radar-ring radar-ring-1" aria-hidden />
               <span className="radar-ring radar-ring-2" aria-hidden />
               <span className="radar-ring radar-ring-3" aria-hidden />
             </>
           )}
-          <span className="radar-hud-tag" aria-hidden>
-            {visible ? (radarStatus === 'connecting' ? 'SYNCING' : 'LIVE · P2P') : 'STANDBY'}
-          </span>
 
           <div className="radar-self" title={deviceName || 'You'}>
             <span className="radar-self-dot" />

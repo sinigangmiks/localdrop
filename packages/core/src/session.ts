@@ -191,18 +191,45 @@ export class LocalDropSession {
       if (this.options.role === 'host') this.broadcastRoster();
       return;
     }
-    if (message.t === 'offer' && message.targetPeerId) {
-      const targetConn = this.findConnByPeerId(message.targetPeerId);
+
+    let outgoing: ControlMessage = message;
+    if (
+      message.t === 'offer' ||
+      message.t === 'accept' ||
+      message.t === 'reject' ||
+      message.t === 'complete' ||
+      message.t === 'cancel' ||
+      message.t === 'chat'
+    ) {
+      outgoing = { ...message, fromPeerId: message.fromPeerId ?? this.selfId };
+    }
+
+    if (
+      this.options.role === 'host' &&
+      (outgoing.t === 'offer' ||
+        outgoing.t === 'accept' ||
+        outgoing.t === 'reject' ||
+        outgoing.t === 'complete' ||
+        outgoing.t === 'cancel') &&
+      outgoing.targetPeerId
+    ) {
+      const targetConn = this.findConnByPeerId(outgoing.targetPeerId);
       if (targetConn) {
         try {
-          targetConn.send(encodeControl(message));
+          targetConn.send(encodeControl(outgoing));
         } catch (error) {
           this.emitError('connection-lost', 'The connection dropped while sending.', error);
         }
-        return;
       }
+      return;
     }
-    this.sendRaw(encodeControl(message));
+
+    this.sendRaw(encodeControl(outgoing));
+  }
+
+  setFrameTarget(targetPeerId?: string): void {
+    if (this.options.role !== 'guest' || this.connections.size === 0) return;
+    this.sendRaw(encodeControl({ t: 'route', targetPeerId }));
   }
 
   sendFrame(frame: ArrayBuffer, targetPeerId?: string): void {
@@ -428,8 +455,26 @@ export class LocalDropSession {
           return;
         }
 
-        if (message.t === 'offer' && message.targetPeerId) {
-          this.targetedSenderTarget.set(sourceConn, message.targetPeerId);
+        if (message.t === 'route') {
+          if (message.targetPeerId) {
+            this.targetedSenderTarget.set(sourceConn, message.targetPeerId);
+          } else {
+            this.targetedSenderTarget.delete(sourceConn);
+          }
+          return;
+        }
+
+        if (
+          (message.t === 'offer' ||
+            message.t === 'accept' ||
+            message.t === 'reject' ||
+            message.t === 'complete' ||
+            message.t === 'cancel') &&
+          message.targetPeerId
+        ) {
+          if (message.t === 'offer') {
+            this.targetedSenderTarget.set(sourceConn, message.targetPeerId);
+          }
           if (message.targetPeerId === this.selfId) {
             this.options.onControl?.(message);
           } else {
@@ -449,7 +494,7 @@ export class LocalDropSession {
           this.targetedSenderTarget.delete(sourceConn);
         }
 
-        // Relay group chat, broadcast offers, accepts, cancels, completes to other peers.
+        // Relay group chat and untargeted offers/cancels/requests to other peers.
         if (
           message.t === 'chat' ||
           message.t === 'offer' ||
@@ -465,6 +510,32 @@ export class LocalDropSession {
 
       if (message.t === 'roster') {
         this.options.onRosterChange?.(message.peers.filter((p) => p.id !== this.selfId));
+        return;
+      }
+
+      if (message.t === 'route') return;
+
+      if (
+        (message.t === 'offer' ||
+          message.t === 'accept' ||
+          message.t === 'reject' ||
+          message.t === 'complete' ||
+          message.t === 'cancel' ||
+          message.t === 'chat') &&
+        message.fromPeerId === this.selfId
+      ) {
+        return;
+      }
+
+      if (
+        (message.t === 'offer' ||
+          message.t === 'accept' ||
+          message.t === 'reject' ||
+          message.t === 'complete' ||
+          message.t === 'cancel') &&
+        message.targetPeerId &&
+        message.targetPeerId !== this.selfId
+      ) {
         return;
       }
 

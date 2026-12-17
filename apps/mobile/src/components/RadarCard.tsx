@@ -1,7 +1,7 @@
 import type { RadarPeer, RadarStatus } from '@localdrop/core';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { radius, space } from '../theme';
 import { UsersIcon } from './Icons';
 import { Button, Card, Eyebrow, StatusDot, useTheme } from './ui';
@@ -26,8 +26,7 @@ export function RadarCard({
   const ringScale = useRef(new Animated.Value(0.25)).current;
   const ringOpacity = useRef(new Animated.Value(0.75)).current;
   const ring2Scale = useRef(new Animated.Value(0.25)).current;
-  const ring2Opacity = useRef(new Animated.Value(0.6)).current;
-  const sweepSpin = useRef(new Animated.Value(0)).current;
+  const ring2Opacity = useRef(new Animated.Value(0.55)).current;
 
   useEffect(() => {
     if (peers.length === 0) {
@@ -45,7 +44,6 @@ export function RadarCard({
       ringOpacity.setValue(0);
       ring2Scale.setValue(0.25);
       ring2Opacity.setValue(0);
-      sweepSpin.setValue(0);
       return;
     }
 
@@ -64,31 +62,17 @@ export function RadarCard({
         ]),
       ]),
     );
-    const sweep = Animated.loop(
-      Animated.timing(sweepSpin, {
-        toValue: 1,
-        duration: 3400,
-        easing: Easing.linear,
-        useNativeDriver: true,
-      }),
-    );
 
     pulse1.start();
     pulse2.start();
-    sweep.start();
     return () => {
       pulse1.stop();
       pulse2.stop();
-      sweep.stop();
     };
-  }, [ring2Opacity, ring2Scale, ringOpacity, ringScale, sweepSpin, visible]);
+  }, [ring2Opacity, ring2Scale, ringOpacity, ringScale, visible]);
 
   const selected = peers.find((p) => p.id === selectedId) ?? null;
   const groupCount = peers.filter((p) => Boolean(p.room)).length;
-  const sweepRotate = sweepSpin.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '360deg'],
-  });
 
   return (
     <Card style={styles.card}>
@@ -123,41 +107,19 @@ export function RadarCard({
       </View>
 
       <LinearGradient
-        colors={['#170b09', '#4a140d', colors.heroGradient[0]]}
+        colors={[colors.heroGradient[0], colors.heroGradient[1], colors.heroGradient[2]]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={[styles.map, { borderColor: 'rgba(255,255,255,0.18)' }]}
+        style={[styles.map, { borderColor: 'rgba(255,255,255,0.22)' }]}
       >
-        <View style={styles.crosshairH} pointerEvents="none" />
-        <View style={styles.crosshairV} pointerEvents="none" />
-        <View style={styles.orbitOuter} pointerEvents="none" />
-        <View style={styles.orbitInner} pointerEvents="none" />
-
-        <View style={styles.hudBadge}>
-          <Text style={styles.hudText}>
-            {visible ? (status === 'online' ? 'LIVE · P2P' : 'SYNCING') : 'STANDBY'}
-          </Text>
-        </View>
-
         {visible ? (
           <>
-            <Animated.View
-              pointerEvents="none"
-              style={[styles.sweepArmWrap, { transform: [{ rotate: sweepRotate }] }]}
-            >
-              <LinearGradient
-                colors={['rgba(255, 107, 26, 0.65)', 'rgba(255, 107, 26, 0)']}
-                start={{ x: 0.5, y: 0.5 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.sweepSector}
-              />
-            </Animated.View>
             <Animated.View
               pointerEvents="none"
               style={[
                 styles.ring,
                 {
-                  borderColor: colors.orange,
+                  borderColor: 'rgba(255, 255, 255, 0.75)',
                   opacity: ringOpacity,
                   transform: [{ scale: ringScale }],
                 },
@@ -168,7 +130,7 @@ export function RadarCard({
               style={[
                 styles.ring,
                 {
-                  borderColor: '#ffffff',
+                  borderColor: 'rgba(255, 255, 255, 0.55)',
                   opacity: ring2Opacity,
                   transform: [{ scale: ring2Scale }],
                 },

@@ -34,12 +34,16 @@ export interface OfferMessage {
 export interface AcceptMessage {
   t: 'accept';
   transferId: string;
+  fromPeerId?: string;
+  targetPeerId?: string;
 }
 
 export interface RejectMessage {
   t: 'reject';
   transferId: string;
   reason?: string;
+  fromPeerId?: string;
+  targetPeerId?: string;
 }
 
 export interface ProgressMessage {
@@ -52,12 +56,21 @@ export interface ProgressMessage {
 export interface CompleteMessage {
   t: 'complete';
   transferId: string;
+  fromPeerId?: string;
+  targetPeerId?: string;
 }
 
 export interface CancelMessage {
   t: 'cancel';
   transferId: string;
   reason?: string;
+  fromPeerId?: string;
+  targetPeerId?: string;
+}
+
+export interface RouteMessage {
+  t: 'route';
+  targetPeerId?: string;
 }
 
 export interface PingMessage {
@@ -102,7 +115,8 @@ export type ControlMessage =
   | PingMessage
   | RequestDropMessage
   | ChatMessage
-  | RosterMessage;
+  | RosterMessage
+  | RouteMessage;
 
 export function encodeControl(message: ControlMessage): string {
   return JSON.stringify(message);
@@ -191,12 +205,17 @@ export function parseControl(raw: string): ControlMessage | null {
     }
     case 'accept': {
       if (!isString(parsed.transferId)) return null;
-      return { t: 'accept', transferId: parsed.transferId };
+      const msg: AcceptMessage = { t: 'accept', transferId: parsed.transferId };
+      if (isString(parsed.fromPeerId)) msg.fromPeerId = parsed.fromPeerId.slice(0, 64);
+      if (isString(parsed.targetPeerId)) msg.targetPeerId = parsed.targetPeerId.slice(0, 64);
+      return msg;
     }
     case 'reject': {
       if (!isString(parsed.transferId) || !optionalString(parsed.reason)) return null;
       const message: RejectMessage = { t: 'reject', transferId: parsed.transferId };
       if (isString(parsed.reason)) message.reason = parsed.reason.slice(0, 200);
+      if (isString(parsed.fromPeerId)) message.fromPeerId = parsed.fromPeerId.slice(0, 64);
+      if (isString(parsed.targetPeerId)) message.targetPeerId = parsed.targetPeerId.slice(0, 64);
       return message;
     }
     case 'progress': {
@@ -212,13 +231,23 @@ export function parseControl(raw: string): ControlMessage | null {
     }
     case 'complete': {
       if (!isString(parsed.transferId)) return null;
-      return { t: 'complete', transferId: parsed.transferId };
+      const msg: CompleteMessage = { t: 'complete', transferId: parsed.transferId };
+      if (isString(parsed.fromPeerId)) msg.fromPeerId = parsed.fromPeerId.slice(0, 64);
+      if (isString(parsed.targetPeerId)) msg.targetPeerId = parsed.targetPeerId.slice(0, 64);
+      return msg;
     }
     case 'cancel': {
       if (!isString(parsed.transferId) || !optionalString(parsed.reason)) return null;
       const message: CancelMessage = { t: 'cancel', transferId: parsed.transferId };
       if (isString(parsed.reason)) message.reason = parsed.reason.slice(0, 200);
+      if (isString(parsed.fromPeerId)) message.fromPeerId = parsed.fromPeerId.slice(0, 64);
+      if (isString(parsed.targetPeerId)) message.targetPeerId = parsed.targetPeerId.slice(0, 64);
       return message;
+    }
+    case 'route': {
+      const msg: RouteMessage = { t: 'route' };
+      if (isString(parsed.targetPeerId)) msg.targetPeerId = parsed.targetPeerId.slice(0, 64);
+      return msg;
     }
     case 'ping': {
       if (!isNumber(parsed.ts)) return null;

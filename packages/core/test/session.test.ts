@@ -306,4 +306,70 @@ describe('LocalDropSession', () => {
     expect(hostControls.some((m) => m.t === 'chat' && m.text === 'hello group')).toBe(true);
     expect(guest2Controls.some((m) => m.t === 'chat' && m.text === 'hello group')).toBe(true);
   });
+
+  it('routes targeted group frames and completions per recipient without leaking', async () => {
+    const hostFrames: ArrayBuffer[] = [];
+    const guest1Frames: ArrayBuffer[] = [];
+    const guest2Frames: ArrayBuffer[] = [];
+    const hostControls: ControlMessage[] = [];
+    const guest1Controls: ControlMessage[] = [];
+    const guest2Controls: ControlMessage[] = [];
+
+    const host = new LocalDropSession({
+      Peer: FakePeer,
+      role: 'host',
+      code: 'grp002',
+      onControl: (m) => hostControls.push(m),
+      onBinary: (b) => hostFrames.push(b),
+    });
+    const guest1 = new LocalDropSession({
+      Peer: FakePeer,
+      role: 'guest',
+      code: 'grp002',
+      onControl: (m) => guest1Controls.push(m),
+      onBinary: (b) => guest1Frames.push(b),
+    });
+    const guest2 = new LocalDropSession({
+      Peer: FakePeer,
+      role: 'guest',
+      code: 'grp002',
+      onControl: (m) => guest2Controls.push(m),
+      onBinary: (b) => guest2Frames.push(b),
+    });
+
+    host.start();
+    guest1.start();
+    await settle();
+    guest2.start();
+    await settle();
+    host.allowGroup(true);
+    await settle();
+
+    host.sendControl(createHello('Host', 'web'));
+    guest1.sendControl(createHello('Guest 1', 'web'));
+    guest2.sendControl(createHello('Guest 2', 'android'));
+    await settle();
+
+    // Guest 1 sends targeted binary frame + complete ONLY to Guest 2.
+    guest1.setFrameTarget(guest2.selfId);
+    guest1.sendFrame(new Uint8Array([1, 2, 3]).buffer, guest2.selfId);
+    guest1.sendControl({ t: 'complete', transferId: 'tx-1', targetPeerId: guest2.selfId });
+    await settle();
+
+    expect(guest2Frames).toHaveLength(1);
+    expect(hostFrames).toHaveLength(0);
+    expect(guest2Controls.some((m) => m.t === 'complete' && m.transferId === 'tx-1')).toBe(true);
+    expect(hostControls.some((m) => m.t === 'complete' && m.transferId === 'tx-1')).toBe(false);
+
+    // Guest 1 then switches target to Host and sends frame + complete ONLY to Host.
+    guest1.setFrameTarget(host.selfId);
+    guest1.sendFrame(new Uint8Array([4, 5, 6]).buffer, host.selfId);
+    guest1.sendControl({ t: 'complete', transferId: 'tx-1', targetPeerId: host.selfId });
+    await settle();
+
+    expect(hostFrames).toHaveLength(1);
+    expect(guest2Frames).toHaveLength(1);
+    expect(guest1Frames).toHaveLength(0);
+    expect(hostControls.some((m) => m.t === 'complete' && m.transferId === 'tx-1')).toBe(true);
+  });
 });

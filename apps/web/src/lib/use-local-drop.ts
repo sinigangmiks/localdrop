@@ -108,7 +108,9 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
 
   const sessionRef = useRef<LocalDropSession | null>(null);
   const senderRef = useRef<TransferSender | null>(null);
-  const startedSendersRef = useRef<Set<string>>(new Set());
+  const activeSendTargetRef = useRef<{ transferId: string; targetPeerId?: string } | null>(null);
+  const sendQueueRef = useRef<Array<{ transferId: string; targetPeerId?: string }>>([]);
+  const queuedSendKeysRef = useRef<Set<string>>(new Set());
   const outgoingOffersRef = useRef<Map<string, OutgoingOffer>>(new Map());
   const receiverRef = useRef<ActiveReceiver | null>(null);
   const incomingRef = useRef<OfferMessage | null>(null);
@@ -129,48 +131,74 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
     receiverRef.current?.receiver.handleFrame(payload);
   }, []);
 
-  const startSender = useCallback(
-    async (transferId: string) => {
-      if (startedSendersRef.current.has(transferId)) return;
-      const outgoing = outgoingOffersRef.current.get(transferId);
+  const drainSendQueue = useCallback(async () => {
+    if (senderRef.current) return;
+    while (sendQueueRef.current.length > 0) {
+      const next = sendQueueRef.current.shift()!;
+      const outgoing = outgoingOffersRef.current.get(next.transferId);
       const session = sessionRef.current;
-      if (!outgoing || !session) return;
-      startedSendersRef.current.add(transferId);
+      if (!outgoing || !session) continue;
+
+      const targetPeerId = next.targetPeerId ?? outgoing.targetPeerId;
+      session.setFrameTarget(targetPeerId);
+      activeSendTargetRef.current = { transferId: next.transferId, targetPeerId };
 
       const sender = new TransferSender({
         channel: {
-          send: (frame) => session.sendFrame(frame, outgoing.targetPeerId),
+          send: (frame) => session.sendFrame(frame, targetPeerId),
           bufferedAmount: () => session.bufferedAmount(),
         },
         files: outgoing.files,
         chunkSize: DEFAULT_CHUNK_SIZE,
         onProgress: (progress) => {
-          patchTransfer(transferId, { bytes: progress.totalBytesSent, status: 'active' });
+          patchTransfer(next.transferId, { bytes: progress.totalBytesSent, status: 'active' });
         },
         onDone: () => {
-          session.sendControl({ t: 'complete', transferId });
+          session.sendControl({ t: 'complete', transferId: next.transferId, targetPeerId });
           senderRef.current = null;
-          startedSendersRef.current.delete(transferId);
-          outgoingOffersRef.current.delete(transferId);
-          patchTransfer(transferId, { bytes: outgoing.totalBytes, status: 'done' });
+          activeSendTargetRef.current = null;
+          patchTransfer(next.transferId, { bytes: outgoing.totalBytes, status: 'done' });
+          void drainSendQueue();
         },
         onError: (cause) => {
-          session.sendControl({ t: 'cancel', transferId, reason: 'sender failed' });
-          senderRef.current = null;
-          startedSendersRef.current.delete(transferId);
-          outgoingOffersRef.current.delete(transferId);
-          patchTransfer(transferId, {
-            status: 'failed',
-            error: cause instanceof Error ? cause.message : 'Sending failed.',
+          session.sendControl({
+            t: 'cancel',
+            transferId: next.transferId,
+            targetPeerId,
+            reason: 'sender failed',
           });
+          senderRef.current = null;
+          activeSendTargetRef.current = null;
+          const moreQueued = sendQueueRef.current.some((q) => q.transferId === next.transferId);
+          if (!moreQueued) {
+            patchTransfer(next.transferId, {
+              status: 'failed',
+              error: cause instanceof Error ? cause.message : 'Sending failed.',
+            });
+          }
+          void drainSendQueue();
         },
       });
 
       senderRef.current = sender;
-      patchTransfer(transferId, { status: 'active' });
+      patchTransfer(next.transferId, { bytes: 0, status: 'active' });
       await sender.start();
+      return;
+    }
+  }, [patchTransfer]);
+
+  const enqueueSender = useCallback(
+    (transferId: string, fromPeerId?: string) => {
+      const outgoing = outgoingOffersRef.current.get(transferId);
+      if (!outgoing) return;
+      const targetPeerId = fromPeerId ?? outgoing.targetPeerId;
+      const key = `${transferId}:${targetPeerId ?? 'all'}`;
+      if (queuedSendKeysRef.current.has(key)) return;
+      queuedSendKeysRef.current.add(key);
+      sendQueueRef.current.push({ transferId, targetPeerId });
+      void drainSendQueue();
     },
-    [patchTransfer],
+    [drainSendQueue],
   );
 
   const handleControl = useCallback(
@@ -181,11 +209,13 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
           break;
 
         case 'offer':
+          if (message.fromPeerId && message.fromPeerId === sessionRef.current?.selfId) break;
           touchActivity();
           if (incomingRef.current && sessionRef.current) {
             sessionRef.current.sendControl({
               t: 'reject',
               transferId: incomingRef.current.transferId,
+              targetPeerId: incomingRef.current.fromPeerId,
               reason: 'superseded',
             });
           }
@@ -195,30 +225,38 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
 
         case 'accept':
           touchActivity();
-          void startSender(message.transferId);
+          enqueueSender(message.transferId, message.fromPeerId);
           break;
 
-        case 'reject':
-          if (!startedSendersRef.current.has(message.transferId)) {
+        case 'reject': {
+          const isSendingThis =
+            activeSendTargetRef.current?.transferId === message.transferId ||
+            sendQueueRef.current.some((q) => q.transferId === message.transferId);
+          const outgoing = outgoingOffersRef.current.get(message.transferId);
+          if (!isSendingThis && outgoing && (outgoing.targetPeerId || members.length <= 1)) {
             outgoingOffersRef.current.delete(message.transferId);
             patchTransfer(message.transferId, { status: 'declined' });
           }
           break;
+        }
 
         case 'complete': {
           const active = receiverRef.current;
           if (active && active.transferId === message.transferId) {
             void active.receiver.completeTransfer();
-          } else {
-            patchTransfer(message.transferId, { status: 'done' });
           }
           break;
         }
 
         case 'cancel':
+          sendQueueRef.current = sendQueueRef.current.filter((q) => q.transferId !== message.transferId);
           if (outgoingOffersRef.current.delete(message.transferId)) {
-            senderRef.current?.cancel();
-            senderRef.current = null;
+            if (activeSendTargetRef.current?.transferId === message.transferId) {
+              senderRef.current?.cancel();
+              senderRef.current = null;
+              activeSendTargetRef.current = null;
+              void drainSendQueue();
+            }
           }
           if (receiverRef.current?.transferId === message.transferId) {
             receiverRef.current.receiver.dispose(new Error('cancelled by peer'));
@@ -249,7 +287,7 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
           break;
       }
     },
-    [patchTransfer, startSender],
+    [drainSendQueue, enqueueSender, members.length, patchTransfer],
   );
 
   const connect = useCallback(
@@ -260,8 +298,10 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
 
       sessionRef.current = null;
       senderRef.current = null;
+      activeSendTargetRef.current = null;
+      sendQueueRef.current = [];
+      queuedSendKeysRef.current.clear();
       receiverRef.current = null;
-      startedSendersRef.current.clear();
       outgoingOffersRef.current.clear();
       incomingRef.current = null;
       savedBlobsRef.current = {};
@@ -323,8 +363,10 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
 
     sessionRef.current = null;
     senderRef.current = null;
+    activeSendTargetRef.current = null;
+    sendQueueRef.current = [];
+    queuedSendKeysRef.current.clear();
     receiverRef.current = null;
-    startedSendersRef.current.clear();
     outgoingOffersRef.current.clear();
     incomingRef.current = null;
     savedBlobsRef.current = {};
@@ -393,9 +435,12 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
         setError('That code should be six letters or numbers. Check it and try again.');
         return;
       }
+      if (sessionRef.current && code === normalized) {
+        return;
+      }
       connect('guest', normalized);
     },
-    [connect],
+    [code, connect],
   );
 
   const sendFiles = useCallback(
@@ -448,6 +493,8 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
     const offer = incomingRef.current;
     const session = sessionRef.current;
     if (!offer || !session) return;
+    incomingRef.current = null;
+    setIncomingOffer(null);
 
     if (receiverRef.current) {
       receiverRef.current.receiver.dispose(new Error('superseded'));
@@ -478,8 +525,6 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
 
     receiver.setFiles(offer.files, offer.chunkSize);
     receiverRef.current = { transferId: offer.transferId, receiver };
-    incomingRef.current = null;
-    setIncomingOffer(null);
 
     addTransfer({
       id: offer.transferId,
@@ -490,25 +535,39 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
       status: 'active',
     });
 
-    session.sendControl({ t: 'accept', transferId: offer.transferId });
+    session.sendControl({
+      t: 'accept',
+      transferId: offer.transferId,
+      targetPeerId: offer.fromPeerId,
+    });
   }, [addTransfer, patchTransfer]);
 
   const declineOffer = useCallback(() => {
     const offer = incomingRef.current;
     const session = sessionRef.current;
     if (!offer || !session) return;
-    session.sendControl({ t: 'reject', transferId: offer.transferId, reason: 'declined' });
     incomingRef.current = null;
     setIncomingOffer(null);
+    session.sendControl({
+      t: 'reject',
+      transferId: offer.transferId,
+      targetPeerId: offer.fromPeerId,
+      reason: 'declined',
+    });
     patchTransfer(offer.transferId, { status: 'declined' });
   }, [patchTransfer]);
 
   const cancelTransfer = useCallback(
     (id: string) => {
       const session = sessionRef.current;
+      sendQueueRef.current = sendQueueRef.current.filter((q) => q.transferId !== id);
       if (outgoingOffersRef.current.delete(id)) {
-        senderRef.current?.cancel();
-        senderRef.current = null;
+        if (activeSendTargetRef.current?.transferId === id) {
+          senderRef.current?.cancel();
+          senderRef.current = null;
+          activeSendTargetRef.current = null;
+          void drainSendQueue();
+        }
       }
       if (receiverRef.current?.transferId === id) {
         receiverRef.current.receiver.dispose(new Error('cancelled'));
@@ -517,7 +576,7 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
       session?.sendControl({ t: 'cancel', transferId: id, reason: 'cancelled by user' });
       patchTransfer(id, { status: 'cancelled' });
     },
-    [patchTransfer],
+    [drainSendQueue, patchTransfer],
   );
 
   const saveTransfer = useCallback((id: string) => {
