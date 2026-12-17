@@ -43,6 +43,50 @@
           "cameraPermission": "LocalDrop uses the camera only to scan the pairing QR code.",
           "recordAudioAndroid": false
         }
+      ],
+      [
+        "expo-share-intent",
+        {
+          "androidIntentFilters": ["*/*"],
+          "androidMultiIntentFilters": ["*/*"]
+        }
+      ],
+      [
+        "expo-alternate-app-icons",
+        [
+          {
+            "name": "crimson",
+            "ios": "./assets/icon-crimson.png",
+            "android": {
+              "foregroundImage": "./assets/icon-crimson.png",
+              "backgroundColor": "#7f1009"
+            }
+          },
+          {
+            "name": "solar",
+            "ios": "./assets/icon-solar.png",
+            "android": {
+              "foregroundImage": "./assets/icon-solar.png",
+              "backgroundColor": "#9a2a0a"
+            }
+          },
+          {
+            "name": "glass",
+            "ios": "./assets/icon-glass.png",
+            "android": {
+              "foregroundImage": "./assets/icon-glass.png",
+              "backgroundColor": "#18181e"
+            }
+          },
+          {
+            "name": "monochrome",
+            "ios": "./assets/icon-monochrome.png",
+            "android": {
+              "foregroundImage": "./assets/icon-monochrome.png",
+              "backgroundColor": "#0e0e10"
+            }
+          }
+        ]
       ]
     ],
     "extra": {

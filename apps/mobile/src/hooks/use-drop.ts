@@ -21,11 +21,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Share, Vibration } from 'react-native';
 import { iceServers, peerOptions, platform, webAppUrl } from '../lib/env';
 import {
+  buildOutgoingFromUris,
   cleanupCachedFiles,
   createReceiveSink,
   pickFiles,
   saveFilesToDevice,
   shareFiles,
+  type PickedFile,
   type ReceivedFileRecord,
 } from '../lib/files';
 import { PeerImpl } from '../lib/peer';
@@ -58,6 +60,9 @@ interface UseDropResult {
   join: (code: string) => void;
   leave: () => void;
   chooseAndSend: () => void;
+  sendSharedFiles: (
+    items: readonly { uri: string; name: string; size?: number | null; mime?: string | null }[],
+  ) => void;
   requestFiles: () => void;
   acceptOffer: () => void;
   declineOffer: () => void;
@@ -313,43 +318,58 @@ export function useDrop(displayName?: string): UseDropResult {
     [connect],
   );
 
+  const queueOutgoingPicked = useCallback(
+    (picked: PickedFile[]) => {
+      const session = sessionRef.current;
+      if (!session || picked.length === 0) return;
+
+      const transferId = createTransferId();
+      const files = picked.map((entry) => entry.outgoing);
+      const metas: FileMeta[] = picked.map((entry) => entry.meta);
+      const totalBytes = metas.reduce((total, meta) => total + meta.size, 0);
+
+      outgoingOffersRef.current.set(transferId, { transferId, files, totalBytes });
+      addTransfer({
+        id: transferId,
+        direction: 'send',
+        files: metas.map((meta) => ({ name: meta.name, size: meta.size })),
+        totalBytes,
+        bytes: 0,
+        status: 'offered',
+      });
+
+      session.sendControl({
+        t: 'offer',
+        v: PROTOCOL_VERSION,
+        transferId,
+        files: metas,
+        totalBytes,
+        chunkSize: DEFAULT_CHUNK_SIZE,
+      });
+    },
+    [addTransfer],
+  );
+
   const chooseAndSend = useCallback(() => {
     void (async () => {
       try {
-        const session = sessionRef.current;
-        if (!session) return;
-
+        if (!sessionRef.current) return;
         const picked = await pickFiles(0);
-        if (picked.length === 0) return;
-
-        const transferId = createTransferId();
-        const files = picked.map((entry) => entry.outgoing);
-        const metas: FileMeta[] = picked.map((entry) => entry.meta);
-        const totalBytes = metas.reduce((total, meta) => total + meta.size, 0);
-
-        outgoingOffersRef.current.set(transferId, { transferId, files, totalBytes });
-        addTransfer({
-          id: transferId,
-          direction: 'send',
-          files: metas.map((meta) => ({ name: meta.name, size: meta.size })),
-          totalBytes,
-          bytes: 0,
-          status: 'offered',
-        });
-
-        session.sendControl({
-          t: 'offer',
-          v: PROTOCOL_VERSION,
-          transferId,
-          files: metas,
-          totalBytes,
-          chunkSize: DEFAULT_CHUNK_SIZE,
-        });
+        queueOutgoingPicked(picked);
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : 'Could not open the file picker.');
       }
     })();
-  }, [addTransfer]);
+  }, [queueOutgoingPicked]);
+
+  const sendSharedFiles = useCallback(
+    (items: readonly { uri: string; name: string; size?: number | null; mime?: string | null }[]) => {
+      if (!sessionRef.current || items.length === 0) return;
+      const picked = buildOutgoingFromUris(items, 0);
+      queueOutgoingPicked(picked);
+    },
+    [queueOutgoingPicked],
+  );
 
   const requestFiles = useCallback(() => {
     const session = sessionRef.current;
@@ -505,6 +525,7 @@ export function useDrop(displayName?: string): UseDropResult {
     join,
     leave,
     chooseAndSend,
+    sendSharedFiles,
     requestFiles,
     acceptOffer,
     declineOffer,

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Generates the LocalDrop icon set (web PWA + Expo app) from one drawing.
+"""Generates the LocalDrop icon set (web PWA + Expo app + theme variants).
 
 Run:  python scripts/generate-icons.py
-Requires Pillow (bundled with the DSH Python runtime, or `pip install pillow`).
+Requires Pillow (`pip install pillow`).
 """
 
 from __future__ import annotations
@@ -31,17 +31,17 @@ ARROW_LEFT = [
 ]
 
 
-def gradient(size: int) -> Image.Image:
-    """Diagonal deep orange -> fiery red gradient, drawn without numpy."""
+def gradient(size: int, start: tuple[int, int, int] = ORANGE, end: tuple[int, int, int] = RED) -> Image.Image:
+    """Diagonal gradient between two RGB colors, drawn without numpy."""
     base = Image.new("RGB", (size, size))
     pixels = base.load()
     for y in range(size):
         for x in range(0, size, 2):
             t = (x + y) / (2 * (size - 1))
             color = (
-                round(ORANGE[0] + (RED[0] - ORANGE[0]) * t),
-                round(ORANGE[1] + (RED[1] - ORANGE[1]) * t),
-                round(ORANGE[2] + (RED[2] - ORANGE[2]) * t),
+                round(start[0] + (end[0] - start[0]) * t),
+                round(start[1] + (end[1] - start[1]) * t),
+                round(start[2] + (end[2] - start[2]) * t),
             )
             pixels[x, y] = color
             if x + 1 < size:
@@ -49,7 +49,7 @@ def gradient(size: int) -> Image.Image:
     return base
 
 
-def draw_glyph(canvas: Image.Image, scale: float = 1.0) -> None:
+def draw_glyph(canvas: Image.Image, scale: float = 1.0, ink: tuple[int, int, int] = (255, 255, 255)) -> None:
     """Draws the two exchange arrows, scaled around the centre."""
     overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
@@ -58,8 +58,8 @@ def draw_glyph(canvas: Image.Image, scale: float = 1.0) -> None:
         cx = cy = canvas.size[0] / 2
         return [(cx + (x - cx) * scale, cy + (y - cy) * scale) for x, y in points]
 
-    draw.polygon(scaled(ARROW_RIGHT), fill=(255, 255, 255, 255))
-    draw.polygon(scaled(ARROW_LEFT), fill=(255, 255, 255, 150))
+    draw.polygon(scaled(ARROW_RIGHT), fill=ink + (255,))
+    draw.polygon(scaled(ARROW_LEFT), fill=ink + (165,))
     canvas.alpha_composite(overlay)
 
 
@@ -82,8 +82,8 @@ def save(image: Image.Image, path: Path, size: int) -> None:
 
 
 def main() -> None:
-    # App icon: gradient plate with rounded corners.
-    plate = rounded(gradient(SIZE).convert("RGBA"))
+    # Default Ember app icon: deep orange -> fiery red.
+    plate = rounded(gradient(SIZE, ORANGE, RED).convert("RGBA"))
     draw_glyph(plate, 0.94)
     save(plate, MOBILE / "icon.png", 1024)
     save(plate, WEB / "icon-512.png", 512)
@@ -92,19 +92,31 @@ def main() -> None:
     save(plate, WEB / "favicon.png", 32)
 
     # Maskable icon: full-bleed background, glyph inside the 80% safe circle.
-    maskable = gradient(SIZE).convert("RGBA")
+    maskable = gradient(SIZE, ORANGE, RED).convert("RGBA")
     draw_glyph(maskable, 0.62)
     save(maskable, WEB / "icon-maskable-512.png", 512)
 
-    # Android adaptive foreground: fiery orange-red gradient with glyph in safe zone.
-    foreground = gradient(SIZE).convert("RGBA")
+    # Android adaptive foreground: full-bleed fiery orange-red gradient with glyph in safe zone.
+    foreground = gradient(SIZE, ORANGE, RED).convert("RGBA")
     draw_glyph(foreground, 0.56)
     save(foreground, MOBILE / "adaptive-icon.png", 1024)
 
-    # Splash mark on the app background colour.
-    splash = rounded(gradient(SIZE).convert("RGBA"))
+    # Splash mark.
+    splash = rounded(gradient(SIZE, ORANGE, RED).convert("RGBA"))
     draw_glyph(splash, 0.72)
     save(splash, MOBILE / "splash-icon.png", 512)
+
+    # Theme-matched alternate Android/iOS launcher icons.
+    variants = [
+        ("icon-crimson.png", (239, 68, 68), (127, 16, 9), (255, 255, 255)),
+        ("icon-solar.png", (251, 146, 60), (234, 88, 12), (255, 255, 255)),
+        ("icon-glass.png", (56, 56, 66), (24, 24, 30), (255, 255, 255)),
+        ("icon-monochrome.png", (38, 38, 42), (14, 14, 16), (255, 255, 255)),
+    ]
+    for filename, start, end, ink in variants:
+        variant = gradient(SIZE, start, end).convert("RGBA")
+        draw_glyph(variant, 0.58, ink)
+        save(variant, MOBILE / filename, 1024)
 
 
 if __name__ == "__main__":

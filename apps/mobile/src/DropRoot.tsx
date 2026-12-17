@@ -1,6 +1,9 @@
 import { formatRoomCode, parseRoomFromUrl, type RadarPeer } from '@localdrop/core';
-import { useCallback, useMemo, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { setAlternateAppIcon, supportsAlternateIcons } from 'expo-alternate-app-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useShareIntent } from 'expo-share-intent';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { HomeScreen } from './components/HomeScreen';
 import { JoinCodeModal } from './components/JoinCodeModal';
@@ -13,13 +16,16 @@ import { useDrop } from './hooks/use-drop';
 import { useMobileRadar } from './hooks/use-radar';
 import { useAppUpdates } from './hooks/use-updates';
 import { platform } from './lib/env';
+import { clearLocalDropCache } from './lib/files';
 import {
   ICON_GLYPHS,
   buildColors,
+  launcherIconForAccent,
   radius,
   space,
   type AccentPreset,
   type IconStyle,
+  type LauncherIconKey,
   type ThemeMode,
 } from './theme';
 
@@ -27,6 +33,9 @@ export function DropRoot() {
   const [mode, setMode] = useState<ThemeMode>('dark');
   const [accent, setAccent] = useState<AccentPreset>('ember');
   const [icon, setIcon] = useState<IconStyle>('arrows');
+  const [launcherIcon, setLauncherIcon] = useState<LauncherIconKey>('match');
+  const [autoAccept, setAutoAccept] = useState(false);
+  const [cacheStatus, setCacheStatus] = useState<string | null>(null);
   const [deviceName, setDeviceName] = useState(
     platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android phone' : 'Mobile device',
   );
@@ -38,8 +47,93 @@ export function DropRoot() {
   const drop = useDrop(deviceName);
   const radar = useMobileRadar(deviceName);
   const updates = useAppUpdates();
+  const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntent();
+
   const [scanning, setScanning] = useState(false);
   const [joining, setJoining] = useState(false);
+  const autoSentOfferRef = useRef<string | null>(null);
+
+  // Sync Android/iOS launcher icon when user picks a theme or icon option.
+  const applyLauncherIcon = useCallback(
+    async (key: LauncherIconKey, currentAccent: AccentPreset) => {
+      if (!supportsAlternateIcons) return;
+      const targetName =
+        key === 'match'
+          ? launcherIconForAccent(currentAccent)
+          : key === 'default'
+            ? null
+            : key;
+      try {
+        await setAlternateAppIcon(targetName);
+      } catch {
+        // Ignore on unsupported launchers or dev clients.
+      }
+    },
+    [],
+  );
+
+  const handleAccentChange = useCallback(
+    (next: AccentPreset) => {
+      setAccent(next);
+      if (launcherIcon === 'match') {
+        void applyLauncherIcon('match', next);
+      }
+    },
+    [applyLauncherIcon, launcherIcon],
+  );
+
+  const handleLauncherIconChange = useCallback(
+    (key: LauncherIconKey) => {
+      setLauncherIcon(key);
+      void applyLauncherIcon(key, accent);
+    },
+    [accent, applyLauncherIcon],
+  );
+
+  // Auto-accept incoming offers when enabled in Settings.
+  useEffect(() => {
+    if (!autoAccept || !drop.incomingOffer) return;
+    if (autoSentOfferRef.current === drop.incomingOffer.transferId) return;
+    autoSentOfferRef.current = drop.incomingOffer.transferId;
+    drop.acceptOffer();
+  }, [autoAccept, drop]);
+
+  const sharedItems = useMemo(() => {
+    if (!hasShareIntent || !shareIntent?.files?.length) return [];
+    return shareIntent.files.map((f) => ({
+      uri: f.path,
+      name: f.fileName,
+      size: f.size,
+      mime: f.mimeType,
+    }));
+  }, [hasShareIntent, shareIntent]);
+
+  // If already connected in a room when files are shared from another app, send immediately.
+  useEffect(() => {
+    if (drop.status === 'connected' && sharedItems.length > 0) {
+      drop.sendSharedFiles(sharedItems);
+      resetShareIntent();
+    }
+  }, [drop, resetShareIntent, sharedItems]);
+
+  const fadeAnim = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    fadeAnim.setValue(0.82);
+    Animated.timing(fadeAnim, { toValue: 1, duration: 220, useNativeDriver: true }).start();
+  }, [drop.phase, accent, mode, fadeAnim]);
+
+  const handleScan = useCallback(
+    (payload: string) => {
+      setScanning(false);
+      const code = parseRoomFromUrl(payload);
+      if (code) {
+        drop.join(code);
+      } else {
+        drop.reportError('That QR code is not a LocalDrop pairing code.');
+      }
+    },
+    [drop],
+  );
 
   const handleRequestDrop = useCallback(
     (peer: RadarPeer) => {
@@ -56,18 +150,12 @@ export function DropRoot() {
     drop.join(code);
   }, [drop, radar]);
 
-  const handleScan = useCallback(
-    (payload: string) => {
-      setScanning(false);
-      const code = parseRoomFromUrl(payload);
-      if (code) {
-        drop.join(code);
-      } else {
-        drop.reportError('That QR code is not a LocalDrop pairing code.');
-      }
-    },
-    [drop],
-  );
+  const handleClearCache = useCallback(() => {
+    const count = clearLocalDropCache();
+    setCacheStatus(
+      count === 0 ? 'Cache is already clean.' : `Cleared ${count} temporary file${count === 1 ? '' : 's'}.`,
+    );
+  }, []);
 
   const connected = drop.status === 'connected';
   const tone = connected
@@ -78,11 +166,27 @@ export function DropRoot() {
 
   return (
     <ThemeProvider
-      value={{ mode, accent, icon, colors: activeColors, toggle: toggleTheme, setAccent, setIcon }}
+      value={{
+        mode,
+        accent,
+        icon,
+        colors: activeColors,
+        toggle: toggleTheme,
+        setAccent: handleAccentChange,
+        setIcon,
+      }}
     >
-      <SafeAreaView style={[styles.safe, { backgroundColor: activeColors.red }]} edges={['top']}>
-        <View style={[styles.heroStage, { backgroundColor: activeColors.red }]}>
-          <View style={[styles.heroWarmGlow, { backgroundColor: activeColors.orange }]} />
+      <SafeAreaView style={[styles.safe, { backgroundColor: activeColors.heroGradient[0] }]} edges={['top']}>
+        <LinearGradient
+          colors={[
+            activeColors.heroGradient[0],
+            activeColors.heroGradient[1],
+            activeColors.heroGradient[2],
+          ]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.heroStage}
+        >
           <View style={styles.header}>
             <View style={styles.brandRow}>
               <View style={styles.brandBadge}>
@@ -113,7 +217,7 @@ export function DropRoot() {
 
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Customize and check updates"
+                accessibilityLabel="Open settings"
                 onPress={() => setSettingsOpen(true)}
                 style={styles.iconBtn}
               >
@@ -153,9 +257,34 @@ export function DropRoot() {
             <View style={styles.deckLayerBack} />
             <View style={styles.deckLayerFront} />
           </View>
-        </View>
+        </LinearGradient>
 
-        <View style={[styles.sheetBody, { backgroundColor: activeColors.bg }]}>
+        <Animated.View style={[styles.sheetBody, { backgroundColor: activeColors.bg, opacity: fadeAnim }]}>
+          {sharedItems.length > 0 && drop.status !== 'connected' ? (
+            <View
+              style={[
+                styles.updateBanner,
+                { borderColor: activeColors.orange, backgroundColor: activeColors.panel },
+              ]}
+            >
+              <Text style={[styles.updateBannerText, { color: activeColors.text }]}>
+                {sharedItems.length} shared file{sharedItems.length === 1 ? '' : 's'} ready to send
+              </Text>
+              <View style={styles.sharedActions}>
+                {drop.phase === 'home' ? (
+                  <Pressable onPress={drop.startHosting} hitSlop={8}>
+                    <Text style={[styles.updateBannerCta, { color: activeColors.orange }]}>
+                      Create drop
+                    </Text>
+                  </Pressable>
+                ) : null}
+                <Pressable onPress={() => resetShareIntent()} hitSlop={8}>
+                  <Text style={[styles.updateBannerCta, { color: activeColors.muted }]}>Clear</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
+
           {updates.state === 'ready' ||
           updates.state === 'downloading' ||
           (updates.message && updates.state !== 'idle') ? (
@@ -214,7 +343,7 @@ export function DropRoot() {
               />
             )}
           </View>
-        </View>
+        </Animated.View>
 
         <ScannerModal visible={scanning} onClose={() => setScanning(false)} onScanned={handleScan} />
 
@@ -267,6 +396,14 @@ export function DropRoot() {
           visible={settingsOpen}
           deviceName={deviceName}
           onDeviceNameChange={setDeviceName}
+          radarVisible={radar.visible}
+          onRadarVisibleChange={radar.setVisible}
+          autoAccept={autoAccept}
+          onAutoAcceptChange={setAutoAccept}
+          launcherIcon={launcherIcon}
+          onLauncherIconChange={handleLauncherIconChange}
+          onClearCache={handleClearCache}
+          cacheStatus={cacheStatus}
           updateState={updates.state}
           updateMessage={updates.message}
           lastChecked={updates.lastChecked}
@@ -288,15 +425,6 @@ const styles = StyleSheet.create({
   heroStage: {
     paddingTop: space.xs,
     overflow: 'hidden',
-  },
-  heroWarmGlow: {
-    position: 'absolute',
-    left: -40,
-    right: -40,
-    bottom: -30,
-    height: 150,
-    borderRadius: 999,
-    opacity: 0.72,
   },
   header: {
     flexDirection: 'row',
@@ -451,8 +579,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   updateBannerText: {
+    flex: 1,
     fontSize: 13,
     fontWeight: '600',
+  },
+  sharedActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
   },
   updateBannerCta: {
     fontSize: 13,

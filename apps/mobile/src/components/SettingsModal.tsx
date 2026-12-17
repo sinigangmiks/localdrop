@@ -1,4 +1,5 @@
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { supportsAlternateIcons } from 'expo-alternate-app-icons';
+import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import type { UpdateState } from '../hooks/use-updates';
 import {
   ACCENT_HEX,
@@ -7,6 +8,7 @@ import {
   space,
   type AccentPreset,
   type IconStyle,
+  type LauncherIconKey,
 } from '../theme';
 import { Button, Eyebrow, useTheme } from './ui';
 
@@ -14,6 +16,14 @@ interface SettingsModalProps {
   visible: boolean;
   deviceName: string;
   onDeviceNameChange: (name: string) => void;
+  radarVisible: boolean;
+  onRadarVisibleChange: (value: boolean) => void;
+  autoAccept: boolean;
+  onAutoAcceptChange: (value: boolean) => void;
+  launcherIcon: LauncherIconKey;
+  onLauncherIconChange: (key: LauncherIconKey) => void;
+  onClearCache: () => void;
+  cacheStatus: string | null;
   updateState: UpdateState;
   updateMessage: string | null;
   lastChecked: string | null;
@@ -24,13 +34,29 @@ interface SettingsModalProps {
   onClose: () => void;
 }
 
-const ACCENTS: AccentPreset[] = ['ember', 'solar', 'crimson'];
+const ACCENTS: AccentPreset[] = ['ember', 'solar', 'crimson', 'glass', 'monochrome'];
 const ICONS: IconStyle[] = ['arrows', 'bolt', 'orb', 'pulse'];
+const LAUNCHER_OPTIONS: { key: LauncherIconKey; label: string; color: string }[] = [
+  { key: 'match', label: 'Match Theme', color: '#ff6b1a' },
+  { key: 'default', label: 'Ember', color: '#ea580c' },
+  { key: 'crimson', label: 'Crimson', color: '#dc2626' },
+  { key: 'solar', label: 'Solar', color: '#fb923c' },
+  { key: 'glass', label: 'Glass', color: '#38bdf8' },
+  { key: 'monochrome', label: 'Mono', color: '#52525b' },
+];
 
 export function SettingsModal({
   visible,
   deviceName,
   onDeviceNameChange,
+  radarVisible,
+  onRadarVisibleChange,
+  autoAccept,
+  onAutoAcceptChange,
+  launcherIcon,
+  onLauncherIconChange,
+  onClearCache,
+  cacheStatus,
   updateState,
   updateMessage,
   lastChecked,
@@ -53,8 +79,8 @@ export function SettingsModal({
         >
           <View style={styles.headerRow}>
             <View>
-              <Eyebrow>Customize &amp; Updates</Eyebrow>
-              <Text style={[styles.title, { color: colors.text }]}>Preferences</Text>
+              <Eyebrow>Settings</Eyebrow>
+              <Text style={[styles.title, { color: colors.text }]}>Preferences &amp; Updates</Text>
             </View>
             <Pressable onPress={onClose} hitSlop={8}>
               <Text style={[styles.doneText, { color: colors.orange }]}>Done</Text>
@@ -63,7 +89,7 @@ export function SettingsModal({
 
           <ScrollView contentContainerStyle={styles.stack} showsVerticalScrollIndicator={false}>
             <View style={styles.group}>
-              <Text style={[styles.label, { color: colors.muted }]}>Theme</Text>
+              <Text style={[styles.label, { color: colors.muted }]}>Appearance mode</Text>
               <View style={styles.segRow}>
                 <Pressable
                   onPress={() => mode !== 'dark' && toggle()}
@@ -71,7 +97,7 @@ export function SettingsModal({
                     styles.segBtn,
                     {
                       borderColor: mode === 'dark' ? colors.orange : colors.borderStrong,
-                      backgroundColor: mode === 'dark' ? 'rgba(255,107,26,0.16)' : colors.inputBg,
+                      backgroundColor: mode === 'dark' ? colors.panelStrong : colors.inputBg,
                     },
                   ]}
                 >
@@ -83,8 +109,7 @@ export function SettingsModal({
                     styles.segBtn,
                     {
                       borderColor: mode === 'light' ? colors.orange : colors.borderStrong,
-                      backgroundColor:
-                        mode === 'light' ? 'rgba(234,88,12,0.16)' : colors.inputBg,
+                      backgroundColor: mode === 'light' ? colors.panelStrong : colors.inputBg,
                     },
                   ]}
                 >
@@ -94,7 +119,7 @@ export function SettingsModal({
             </View>
 
             <View style={styles.group}>
-              <Text style={[styles.label, { color: colors.muted }]}>Orange &amp; red accent</Text>
+              <Text style={[styles.label, { color: colors.muted }]}>App theme</Text>
               <View style={styles.segRow}>
                 {ACCENTS.map((key) => {
                   const selected = accent === key;
@@ -107,7 +132,7 @@ export function SettingsModal({
                         styles.segBtn,
                         {
                           borderColor: selected ? item.primary : colors.borderStrong,
-                          backgroundColor: selected ? 'rgba(255,107,26,0.16)' : colors.inputBg,
+                          backgroundColor: selected ? colors.panelStrong : colors.inputBg,
                         },
                       ]}
                     >
@@ -120,7 +145,34 @@ export function SettingsModal({
             </View>
 
             <View style={styles.group}>
-              <Text style={[styles.label, { color: colors.muted }]}>App icon badge</Text>
+              <Text style={[styles.label, { color: colors.muted }]}>
+                APK launcher icon {supportsAlternateIcons ? '' : '(APK build)'}
+              </Text>
+              <View style={styles.segRow}>
+                {LAUNCHER_OPTIONS.map((item) => {
+                  const selected = launcherIcon === item.key;
+                  return (
+                    <Pressable
+                      key={item.key}
+                      onPress={() => onLauncherIconChange(item.key)}
+                      style={[
+                        styles.segBtn,
+                        {
+                          borderColor: selected ? colors.orange : colors.borderStrong,
+                          backgroundColor: selected ? colors.panelStrong : colors.inputBg,
+                        },
+                      ]}
+                    >
+                      <View style={[styles.swatch, { backgroundColor: item.color }]} />
+                      <Text style={[styles.segText, { color: colors.text }]}>{item.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={styles.group}>
+              <Text style={[styles.label, { color: colors.muted }]}>In-app badge glyph</Text>
               <View style={styles.segRow}>
                 {ICONS.map((key) => {
                   const selected = icon === key;
@@ -133,7 +185,7 @@ export function SettingsModal({
                         styles.segBtn,
                         {
                           borderColor: selected ? colors.orange : colors.borderStrong,
-                          backgroundColor: selected ? 'rgba(255,107,26,0.16)' : colors.inputBg,
+                          backgroundColor: selected ? colors.panelStrong : colors.inputBg,
                         },
                       ]}
                     >
@@ -147,7 +199,7 @@ export function SettingsModal({
             </View>
 
             <View style={styles.group}>
-              <Text style={[styles.label, { color: colors.muted }]}>Device name</Text>
+              <Text style={[styles.label, { color: colors.muted }]}>Device username</Text>
               <TextInput
                 value={deviceName}
                 onChangeText={(text) => onDeviceNameChange(text.slice(0, 32))}
@@ -164,12 +216,49 @@ export function SettingsModal({
               />
             </View>
 
-            <View
-              style={[
-                styles.updateBox,
-                { borderColor: colors.border, backgroundColor: colors.panel },
-              ]}
-            >
+            <View style={[styles.toggleCard, { borderColor: colors.border, backgroundColor: colors.panel }]}>
+              <View style={styles.toggleRow}>
+                <View style={styles.toggleTextWrap}>
+                  <Text style={[styles.toggleTitle, { color: colors.text }]}>Visible on Nearby Radar</Text>
+                  <Text style={[styles.toggleSub, { color: colors.muted }]}>
+                    Allow other LocalDrop users to find you and request drops.
+                  </Text>
+                </View>
+                <Switch
+                  value={radarVisible}
+                  onValueChange={onRadarVisibleChange}
+                  trackColor={{ false: colors.borderStrong, true: colors.orange }}
+                  thumbColor="#ffffff"
+                />
+              </View>
+
+              <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+              <View style={styles.toggleRow}>
+                <View style={styles.toggleTextWrap}>
+                  <Text style={[styles.toggleTitle, { color: colors.text }]}>Auto-accept from paired device</Text>
+                  <Text style={[styles.toggleSub, { color: colors.muted }]}>
+                    Start receiving files immediately once paired in a room.
+                  </Text>
+                </View>
+                <Switch
+                  value={autoAccept}
+                  onValueChange={onAutoAcceptChange}
+                  trackColor={{ false: colors.borderStrong, true: colors.orange }}
+                  thumbColor="#ffffff"
+                />
+              </View>
+            </View>
+
+            <View style={[styles.updateBox, { borderColor: colors.border, backgroundColor: colors.panel }]}>
+              <Text style={[styles.updateTitle, { color: colors.text }]}>Storage &amp; cache</Text>
+              <Text style={[styles.updateMeta, { color: colors.muted }]}>
+                {cacheStatus ?? 'Temporary received files are cleaned automatically when a session ends.'}
+              </Text>
+              <Button label="Clear temp cache" variant="ghost" onPress={onClearCache} />
+            </View>
+
+            <View style={[styles.updateBox, { borderColor: colors.border, backgroundColor: colors.panel }]}>
               <Text style={[styles.updateTitle, { color: colors.text }]}>App updates</Text>
               <Text style={[styles.updateMeta, { color: colors.muted }]}>
                 Channel: {channel} · Runtime: {runtimeVersion}
@@ -209,7 +298,7 @@ const styles = StyleSheet.create({
     padding: space.lg,
   },
   sheet: {
-    maxHeight: '86%',
+    maxHeight: '88%',
     padding: space.xl,
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
@@ -268,6 +357,33 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: StyleSheet.hairlineWidth,
     fontSize: 14,
+  },
+  toggleCard: {
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: space.md,
+    gap: space.md,
+  },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.md,
+  },
+  toggleTextWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  toggleTitle: {
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  toggleSub: {
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  divider: {
+    height: StyleSheet.hairlineWidth,
   },
   updateBox: {
     padding: space.md,

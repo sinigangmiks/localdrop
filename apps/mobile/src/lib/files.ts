@@ -199,3 +199,48 @@ export function cleanupCachedFiles(records: readonly ReceivedFileRecord[]): void
     }
   }
 }
+
+export function buildOutgoingFromUris(
+  items: readonly { uri: string; name: string; size?: number | null; mime?: string | null }[],
+  startId = 0,
+): PickedFile[] {
+  const picked: PickedFile[] = [];
+  items.forEach((item, index) => {
+    const meta: FileMeta = {
+      id: startId + index,
+      name: item.name || `file-${index + 1}`,
+      size: item.size ?? fileSize(item.uri),
+      mime: item.mime || 'application/octet-stream',
+    };
+    const reader = new RangeReader(item.uri);
+    picked.push({
+      meta,
+      outgoing: {
+        meta,
+        read: (offset, length) => reader.read(offset, length),
+        dispose: () => reader.dispose(),
+      },
+    });
+  });
+  return picked;
+}
+
+export function clearLocalDropCache(): number {
+  let removed = 0;
+  try {
+    const cacheDir = new Directory(Paths.cache);
+    for (const entry of cacheDir.list()) {
+      if (entry instanceof File && entry.name.startsWith('localdrop-')) {
+        try {
+          entry.delete();
+          removed += 1;
+        } catch {
+          // Ignore locked files.
+        }
+      }
+    }
+  } catch {
+    // Ignore cache enumeration failures.
+  }
+  return removed;
+}

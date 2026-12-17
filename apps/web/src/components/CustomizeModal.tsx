@@ -13,6 +13,8 @@ const ACCENTS: { id: AccentPreset; label: string; swatch: string }[] = [
   { id: 'ember', label: 'Ember', swatch: 'linear-gradient(135deg, #ff6b1a, #dc2626)' },
   { id: 'solar', label: 'Solar Flare', swatch: 'linear-gradient(135deg, #fb923c, #ea580c)' },
   { id: 'crimson', label: 'Fiery Crimson', swatch: 'linear-gradient(135deg, #ef4444, #991b1b)' },
+  { id: 'glass', label: 'Apple Glass', swatch: 'linear-gradient(135deg, #38bdf8, #6366f1)' },
+  { id: 'monochrome', label: 'Monochrome', swatch: 'linear-gradient(135deg, #52525b, #18181b)' },
 ];
 
 const ICONS: { id: IconStyle; label: string; glyph: string }[] = [

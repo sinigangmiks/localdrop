@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 export type ThemeMode = 'dark' | 'light';
-export type AccentPreset = 'ember' | 'solar' | 'crimson';
+export type AccentPreset = 'ember' | 'solar' | 'crimson' | 'glass' | 'monochrome';
 export type IconStyle = 'arrows' | 'bolt' | 'orb' | 'pulse';
 
 export interface UserPreferences {
@@ -36,7 +36,11 @@ function loadPreferences(): UserPreferences {
     return {
       theme: parsed.theme === 'light' || parsed.theme === 'dark' ? parsed.theme : fallback.theme,
       accent:
-        parsed.accent === 'ember' || parsed.accent === 'solar' || parsed.accent === 'crimson'
+        parsed.accent === 'ember' ||
+        parsed.accent === 'solar' ||
+        parsed.accent === 'crimson' ||
+        parsed.accent === 'glass' ||
+        parsed.accent === 'monochrome'
           ? parsed.accent
           : fallback.accent,
       icon:

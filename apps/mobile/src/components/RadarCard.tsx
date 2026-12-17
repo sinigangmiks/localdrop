@@ -1,4 +1,5 @@
 import type { RadarPeer, RadarStatus } from '@localdrop/core';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { radius, space } from '../theme';
@@ -78,8 +79,12 @@ export function RadarCard({
         </Pressable>
       </View>
 
-      <View style={[styles.map, { borderColor: 'rgba(255,255,255,0.22)', backgroundColor: colors.orange }]}>
-        <View style={[styles.mapDeepGlow, { backgroundColor: colors.red }]} />
+      <LinearGradient
+        colors={[colors.heroGradient[0], colors.heroGradient[1], colors.heroGradient[2]]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.map, { borderColor: 'rgba(255,255,255,0.22)' }]}
+      >
         {visible ? (
           <Animated.View
             style={[
@@ -133,7 +138,7 @@ export function RadarCard({
             })}
           </View>
         ) : null}
-      </View>
+      </LinearGradient>
 
       {selected ? (
         <View style={[styles.inspector, { borderColor: colors.borderStrong, backgroundColor: colors.inputBg }]}>

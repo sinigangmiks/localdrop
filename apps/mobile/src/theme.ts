@@ -1,11 +1,52 @@
 export type ThemeMode = 'dark' | 'light';
-export type AccentPreset = 'ember' | 'solar' | 'crimson';
+export type AccentPreset = 'ember' | 'solar' | 'crimson' | 'glass' | 'monochrome';
 export type IconStyle = 'arrows' | 'bolt' | 'orb' | 'pulse';
+export type LauncherIconKey = 'match' | 'default' | 'crimson' | 'solar' | 'glass' | 'monochrome';
 
-export const ACCENT_HEX: Record<AccentPreset, { primary: string; secondary: string; label: string }> = {
-  ember: { primary: '#ff6b1a', secondary: '#dc2626', label: 'Ember' },
-  solar: { primary: '#fb923c', secondary: '#ea580c', label: 'Solar' },
-  crimson: { primary: '#ef4444', secondary: '#b91c1c', label: 'Crimson' },
+export interface ThemePalette {
+  primary: string;
+  secondary: string;
+  onAccent: string;
+  heroGradient: readonly [string, string, string];
+  label: string;
+}
+
+export const ACCENT_HEX: Record<AccentPreset, ThemePalette> = {
+  ember: {
+    primary: '#ff6b1a',
+    secondary: '#dc2626',
+    onAccent: '#ffffff',
+    heroGradient: ['#7f1009', '#c82313', '#ff6b1a'],
+    label: 'Ember',
+  },
+  solar: {
+    primary: '#fb923c',
+    secondary: '#ea580c',
+    onAccent: '#ffffff',
+    heroGradient: ['#9a2a0a', '#d9460c', '#fb923c'],
+    label: 'Solar',
+  },
+  crimson: {
+    primary: '#ef4444',
+    secondary: '#991b1b',
+    onAccent: '#ffffff',
+    heroGradient: ['#5c0909', '#b91c1c', '#ef4444'],
+    label: 'Crimson',
+  },
+  glass: {
+    primary: '#38bdf8',
+    secondary: '#6366f1',
+    onAccent: '#ffffff',
+    heroGradient: ['#1e293b', '#334155', '#475569'],
+    label: 'Apple Glass',
+  },
+  monochrome: {
+    primary: '#e4e4e7',
+    secondary: '#27272a',
+    onAccent: '#09090b',
+    heroGradient: ['#09090b', '#18181b', '#27272a'],
+    label: 'Monochrome',
+  },
 };
 
 export const ICON_GLYPHS: Record<IconStyle, { glyph: string; label: string }> = {
@@ -14,6 +55,11 @@ export const ICON_GLYPHS: Record<IconStyle, { glyph: string; label: string }> = 
   orb: { glyph: '◉', label: 'Beacon' },
   pulse: { glyph: '◈', label: 'Wave' },
 };
+
+export function launcherIconForAccent(accent: AccentPreset): string | null {
+  if (accent === 'ember') return null;
+  return accent;
+}
 
 export const darkColors = {
   bg: '#0f0a09',
@@ -32,6 +78,7 @@ export const darkColors = {
   amber: '#f59e0b',
   onAccent: '#ffffff',
   overlay: 'rgba(10, 5, 4, 0.68)',
+  heroGradient: ['#7f1009', '#c82313', '#ff6b1a'] as readonly [string, string, string],
 };
 
 export const lightColors = {
@@ -51,6 +98,7 @@ export const lightColors = {
   amber: '#d97706',
   onAccent: '#ffffff',
   overlay: 'rgba(34, 19, 16, 0.36)',
+  heroGradient: ['#7f1009', '#c82313', '#ff6b1a'] as readonly [string, string, string],
 };
 
 export type AppColors = typeof darkColors;
@@ -58,10 +106,53 @@ export type AppColors = typeof darkColors;
 export function buildColors(mode: ThemeMode, accent: AccentPreset): AppColors {
   const base = mode === 'dark' ? darkColors : lightColors;
   const palette = ACCENT_HEX[accent];
+
+  if (accent === 'glass') {
+    return {
+      ...base,
+      bg: mode === 'dark' ? '#0b1120' : '#eef4ff',
+      panel: mode === 'dark' ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.72)',
+      panelStrong: mode === 'dark' ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.9)',
+      inputBg: mode === 'dark' ? 'rgba(15, 23, 42, 0.55)' : 'rgba(255, 255, 255, 0.85)',
+      border: mode === 'dark' ? 'rgba(255, 255, 255, 0.18)' : 'rgba(15, 23, 42, 0.12)',
+      borderStrong: mode === 'dark' ? 'rgba(255, 255, 255, 0.3)' : 'rgba(15, 23, 42, 0.22)',
+      sheetBg: mode === 'dark' ? '#131c31' : '#f8fafc',
+      text: mode === 'dark' ? '#f8fafc' : '#0f172a',
+      muted: mode === 'dark' ? '#94a3b8' : '#475569',
+      dim: mode === 'dark' ? '#64748b' : '#64748b',
+      orange: mode === 'dark' ? '#38bdf8' : '#0284c7',
+      red: '#6366f1',
+      onAccent: '#ffffff',
+      heroGradient: palette.heroGradient,
+    };
+  }
+
+  if (accent === 'monochrome') {
+    return {
+      ...base,
+      bg: mode === 'dark' ? '#09090b' : '#f4f4f5',
+      panel: mode === 'dark' ? '#141417' : '#ffffff',
+      panelStrong: mode === 'dark' ? '#1f1f24' : '#e4e4e7',
+      inputBg: mode === 'dark' ? '#0d0d10' : '#fafafa',
+      border: mode === 'dark' ? 'rgba(255, 255, 255, 0.12)' : 'rgba(9, 9, 11, 0.12)',
+      borderStrong: mode === 'dark' ? 'rgba(255, 255, 255, 0.24)' : 'rgba(9, 9, 11, 0.24)',
+      sheetBg: mode === 'dark' ? '#141417' : '#ffffff',
+      text: mode === 'dark' ? '#fafafa' : '#09090b',
+      muted: mode === 'dark' ? '#a1a1aa' : '#52525b',
+      dim: mode === 'dark' ? '#71717a' : '#71717a',
+      orange: mode === 'dark' ? '#fafafa' : '#18181b',
+      red: mode === 'dark' ? '#71717a' : '#52525b',
+      onAccent: mode === 'dark' ? '#09090b' : '#ffffff',
+      heroGradient: palette.heroGradient,
+    };
+  }
+
   return {
     ...base,
     orange: palette.primary,
     red: palette.secondary,
+    onAccent: palette.onAccent,
+    heroGradient: palette.heroGradient,
   };
 }
 
