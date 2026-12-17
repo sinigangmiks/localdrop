@@ -1,7 +1,17 @@
 import { formatRoomCode, roomJoinUrl, type SessionStatus } from '@localdrop/core';
 import * as Clipboard from 'expo-clipboard';
-import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import {
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import type { SessionChatMessage } from '../hooks/use-drop';
 import { webAppUrl } from '../lib/env';
 import type { TransferView } from '../lib/types';
@@ -15,6 +25,7 @@ interface RoomScreenProps {
   role: 'host' | 'guest';
   status: SessionStatus;
   peerName: string | null;
+  peerCount: number;
   transfers: TransferView[];
   messages: SessionChatMessage[];
   connected: boolean;
@@ -55,6 +66,7 @@ export function RoomScreen({
   role,
   status,
   peerName,
+  peerCount,
   transfers,
   messages,
   connected,
@@ -73,7 +85,25 @@ export function RoomScreen({
   const { colors } = useTheme();
   const [chatDraft, setChatDraft] = useState('');
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const tone = connected ? 'live' : status === 'error' || status === 'closed' ? 'bad' : 'wait';
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e.endCoordinates.height);
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   const handleSendChat = () => {
     if (!connected || !chatDraft.trim()) return;
@@ -102,10 +132,14 @@ export function RoomScreen({
     <KeyboardAvoidingView
       style={styles.flex}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 24}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 140 : 96}
     >
       <ScrollView
-        contentContainerStyle={styles.content}
+        ref={scrollRef}
+        contentContainerStyle={[
+          styles.content,
+          keyboardHeight > 0 && { paddingBottom: space.xxl + 24 },
+        ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
@@ -166,7 +200,11 @@ export function RoomScreen({
         <View style={styles.statusRow}>
           <StatusDot tone={tone} />
           <Text style={[styles.status, { color: colors.muted }]}>
-            {connected ? `Connected to ${peerName ?? 'the other device'}` : statusLabel(status)}
+            {connected
+              ? peerCount > 1
+                ? `Group link · ${peerCount} devices connected`
+                : `Connected to ${peerName ?? 'the other device'}`
+              : statusLabel(status)}
           </Text>
         </View>
 
@@ -264,6 +302,7 @@ export function RoomScreen({
             editable={connected}
             maxLength={4000}
             returnKeyType="send"
+            onFocus={() => setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120)}
             onSubmitEditing={handleSendChat}
             style={[
               styles.chatInput,

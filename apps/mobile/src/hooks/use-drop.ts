@@ -60,6 +60,9 @@ interface UseDropResult {
   error: string | null;
   notice: string | null;
   peerName: string | null;
+  peerCount: number;
+  pendingGroupCount: number;
+  respondGroupRequest: (allow: boolean) => void;
   incomingOffer: OfferMessage | null;
   transfers: TransferView[];
   messages: SessionChatMessage[];
@@ -93,6 +96,8 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [peerName, setPeerName] = useState<string | null>(null);
+  const [peerCount, setPeerCount] = useState(0);
+  const [pendingGroupCount, setPendingGroupCount] = useState(0);
   const [incomingOffer, setIncomingOffer] = useState<OfferMessage | null>(null);
   const [transfers, setTransfers] = useState<TransferView[]>([]);
   const [messages, setMessages] = useState<SessionChatMessage[]>([]);
@@ -280,6 +285,8 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
       setError(null);
       setNotice(null);
       setPeerName(null);
+      setPeerCount(0);
+      setPendingGroupCount(0);
       setRole(nextRole);
       setCode(nextCode);
       setPhase('room');
@@ -306,6 +313,13 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
         onError: (sessionError) => {
           setError(sessionError.message);
         },
+        onGroupRequest: (count) => {
+          Vibration.vibrate([0, 90, 50, 90]);
+          setPendingGroupCount(count);
+        },
+        onPeersChange: (count) => {
+          setPeerCount(count);
+        },
       });
 
       sessionRef.current = session;
@@ -324,6 +338,8 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
     setReceivedFiles({});
     setStatus('idle');
     setPeerName(null);
+    setPeerCount(0);
+    setPendingGroupCount(0);
     setError(null);
     setNotice(null);
     setCode('');
@@ -552,6 +568,12 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
     void Share.share({ message }).catch(() => undefined);
   }, [code]);
 
+  const respondGroupRequest = useCallback((allow: boolean) => {
+    sessionRef.current?.allowGroup(allow);
+    setPendingGroupCount(0);
+    if (allow) setNotice('Group link enabled — multiple devices can receive & chat here.');
+  }, []);
+
   const reportError = useCallback((message: string) => {
     setError(message);
   }, []);
@@ -584,6 +606,9 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
     error,
     notice,
     peerName,
+    peerCount,
+    pendingGroupCount,
+    respondGroupRequest,
     incomingOffer,
     transfers,
     messages,

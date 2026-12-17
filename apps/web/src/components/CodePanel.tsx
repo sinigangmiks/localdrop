@@ -7,13 +7,21 @@ interface CodePanelProps {
   code: string;
   connected: boolean;
   peerName: string | null;
+  peerCount?: number;
   role: 'host' | 'guest';
   autoCopy?: boolean;
 }
 
 type Copied = 'code' | 'link' | null;
 
-export function CodePanel({ code, connected, peerName, role, autoCopy = false }: CodePanelProps) {
+export function CodePanel({
+  code,
+  connected,
+  peerName,
+  peerCount = 1,
+  role,
+  autoCopy = false,
+}: CodePanelProps) {
   const [copied, setCopied] = useState<Copied>(null);
   const autoCopiedRef = useRef<string>('');
   const joinUrl = roomJoinUrl(window.location.origin, code);
@@ -83,7 +91,9 @@ export function CodePanel({ code, connected, peerName, role, autoCopy = false }:
         {connected ? (
           <>
             <span className="dot dot-live" aria-hidden />
-            Connected to {peerName ?? 'the other device'}
+            {peerCount > 1
+              ? `Group link · ${peerCount} devices connected`
+              : `Connected to ${peerName ?? 'the other device'}`}
           </>
         ) : (
           <>

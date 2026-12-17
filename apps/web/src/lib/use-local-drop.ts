@@ -52,6 +52,9 @@ export interface LocalDropController {
   status: SessionStatus;
   error: string | null;
   peerName: string | null;
+  peerCount: number;
+  pendingGroupCount: number;
+  respondGroupRequest: (allow: boolean) => void;
   incomingOffer: OfferMessage | null;
   transfers: TransferView[];
   messages: SessionChatMessage[];
@@ -81,6 +84,8 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [peerName, setPeerName] = useState<string | null>(null);
+  const [peerCount, setPeerCount] = useState(0);
+  const [pendingGroupCount, setPendingGroupCount] = useState(0);
   const [incomingOffer, setIncomingOffer] = useState<OfferMessage | null>(null);
   const [transfers, setTransfers] = useState<TransferView[]>([]);
   const [messages, setMessages] = useState<SessionChatMessage[]>([]);
@@ -248,7 +253,10 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
       setTransfers([]);
       setMessages([]);
       setError(null);
+      setNotice(null);
       setPeerName(null);
+      setPeerCount(0);
+      setPendingGroupCount(0);
       setRole(nextRole);
       setCode(nextCode);
       setPhase('room');
@@ -271,6 +279,12 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
         onBinary: handleBinary,
         onError: (sessionError) => {
           setError(sessionError.message);
+        },
+        onGroupRequest: (count) => {
+          setPendingGroupCount(count);
+        },
+        onPeersChange: (count) => {
+          setPeerCount(count);
         },
       });
 
@@ -298,6 +312,8 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
     setMessages([]);
     setStatus('idle');
     setPeerName(null);
+    setPeerCount(0);
+    setPendingGroupCount(0);
     setError(null);
     setCode('');
     setPhase('home');
@@ -498,6 +514,12 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
     [],
   );
 
+  const respondGroupRequest = useCallback((allow: boolean) => {
+    sessionRef.current?.allowGroup(allow);
+    setPendingGroupCount(0);
+    if (allow) setNotice('Group link enabled — multiple devices can receive & chat here.');
+  }, []);
+
   const dismissError = useCallback(() => {
     setError(null);
   }, []);
@@ -540,6 +562,9 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
     status,
     error,
     peerName,
+    peerCount,
+    pendingGroupCount,
+    respondGroupRequest,
     incomingOffer,
     transfers,
     messages,

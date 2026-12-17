@@ -1,11 +1,14 @@
 import type { SessionStatus } from '@localdrop/core';
 import { parseRoomFromUrl } from '@localdrop/core';
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { BrandIcon, CustomizeModal } from './components/CustomizeModal';
 import { Home } from './components/Home';
 import { IncomingOffer } from './components/IncomingOffer';
 import { Room } from './components/Room';
-import { ScannerModal } from './components/ScannerModal';
+
+const ScannerModal = lazy(() =>
+  import('./components/ScannerModal').then((m) => ({ default: m.ScannerModal })),
+);
 import {
   canNotify,
   notificationPermission,
@@ -154,7 +157,13 @@ export default function App() {
         <div className="hero-pill">
           <span className={`dot ${nearby.visible ? 'dot-live dot-pulse' : 'dot-off'}`} aria-hidden />
           {drop.phase === 'room'
-            ? `Room ${drop.code.toUpperCase()} · ${connected ? 'Connected' : 'Waiting for device'}`
+            ? `Room ${drop.code.toUpperCase()} · ${
+                connected
+                  ? drop.peerCount > 1
+                    ? `Group (${drop.peerCount})`
+                    : 'Connected'
+                  : 'Waiting for device'
+              }`
             : nearby.visible
               ? `${nearby.peers.length} nearby device${nearby.peers.length === 1 ? '' : 's'} · Direct P2P`
               : 'Radar paused · Direct P2P'}
@@ -244,6 +253,7 @@ export default function App() {
                 role={drop.role}
                 status={drop.status}
                 peerName={drop.peerName}
+                peerCount={drop.peerCount}
                 transfers={drop.transfers}
                 messages={drop.messages}
                 connected={connected}
@@ -326,11 +336,46 @@ export default function App() {
         onClose={() => setCustomizeOpen(false)}
       />
 
-      <ScannerModal
-        open={scannerOpen}
-        onClose={() => setScannerOpen(false)}
-        onScanned={handleScanned}
-      />
+      {drop.pendingGroupCount > 0 && (
+        <div className="overlay fade-in" role="dialog" aria-modal="true" aria-labelledby="group-req-title">
+          <div className="sheet">
+            <span className="eyebrow">Group link</span>
+            <h2 id="group-req-title">
+              {drop.pendingGroupCount === 1
+                ? 'Another device wants to join this drop'
+                : `${drop.pendingGroupCount} more devices want to join`}
+            </h2>
+            <p className="sheet-note" style={{ marginTop: 10 }}>
+              Allowing group link lets multiple devices connect to this room for shared file drops
+              and temporary chat.
+            </p>
+            <div className="sheet-actions">
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => drop.respondGroupRequest(true)}
+              >
+                Allow group link
+              </button>
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => drop.respondGroupRequest(false)}
+              >
+                Keep 1-on-1
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <Suspense fallback={null}>
+        <ScannerModal
+          open={scannerOpen}
+          onClose={() => setScannerOpen(false)}
+          onScanned={handleScanned}
+        />
+      </Suspense>
     </div>
   );
 }

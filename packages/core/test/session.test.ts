@@ -252,4 +252,52 @@ describe('LocalDropSession', () => {
     expect(host.status).toBe('connected');
     expect(host.connected).toBe(true);
   });
+
+  it('prompts for group link when a second guest joins and admits them when allowed', async () => {
+    let groupPrompts = 0;
+    const hostControls: ControlMessage[] = [];
+    const guest1Controls: ControlMessage[] = [];
+    const guest2Controls: ControlMessage[] = [];
+
+    const host = new LocalDropSession({
+      Peer,
+      role: 'host',
+      code: 'grp001',
+      onGroupRequest: (count) => {
+        groupPrompts = count;
+      },
+      onControl: (msg) => hostControls.push(msg),
+    });
+    const guest1 = new LocalDropSession({
+      Peer,
+      role: 'guest',
+      code: 'grp001',
+      onControl: (msg) => guest1Controls.push(msg),
+    });
+    const guest2 = new LocalDropSession({
+      Peer,
+      role: 'guest',
+      code: 'grp001',
+      onControl: (msg) => guest2Controls.push(msg),
+    });
+
+    host.start();
+    guest1.start();
+    await settle();
+    expect(host.peerCount).toBe(1);
+
+    guest2.start();
+    await settle();
+    expect(groupPrompts).toBe(1);
+    expect(host.peerCount).toBe(1);
+
+    host.allowGroup(true);
+    await settle();
+    expect(host.peerCount).toBe(2);
+
+    host.sendControl(createHello('Host', 'web'));
+    await settle();
+    expect(guest1Controls).toHaveLength(1);
+    expect(guest2Controls).toHaveLength(1);
+  });
 });

@@ -1,5 +1,5 @@
 import { formatBytes, formatPercent } from '@localdrop/core';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { TransferStatus, TransferView } from '../lib/types';
 import { radius, space } from '../theme';
@@ -21,7 +21,7 @@ interface TransferRowProps {
   onShare?: () => void;
 }
 
-export function TransferRow({ transfer, onCancel, onSave, onShare }: TransferRowProps) {
+export const TransferRow = memo(function TransferRow({ transfer, onCancel, onSave, onShare }: TransferRowProps) {
   const { colors } = useTheme();
   const percent = transfer.totalBytes > 0 ? (transfer.bytes / transfer.totalBytes) * 100 : 0;
   const title =
@@ -159,7 +159,7 @@ export function TransferRow({ transfer, onCancel, onSave, onShare }: TransferRow
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   row: {

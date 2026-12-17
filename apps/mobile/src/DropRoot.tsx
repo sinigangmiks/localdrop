@@ -232,7 +232,13 @@ export function DropRoot() {
               <StatusDot tone={radar.visible ? (radar.status === 'online' ? 'live' : 'wait') : 'bad'} />
               <Text style={styles.heroPillText}>
                 {drop.phase === 'room'
-                  ? `Room ${drop.code.toUpperCase()} · ${connected ? 'Connected' : 'Waiting'}`
+                  ? `Room ${drop.code.toUpperCase()} · ${
+                      connected
+                        ? drop.peerCount > 1
+                          ? `Group (${drop.peerCount})`
+                          : 'Connected'
+                        : 'Waiting'
+                    }`
                   : radar.visible
                     ? `${radar.peers.length} nearby · Direct P2P`
                     : 'Radar paused · Direct P2P'}
@@ -329,6 +335,7 @@ export function DropRoot() {
                 role={drop.role}
                 status={drop.status}
                 peerName={drop.peerName}
+                peerCount={drop.peerCount}
                 transfers={drop.transfers}
                 messages={drop.messages}
                 connected={connected}
@@ -390,6 +397,47 @@ export function DropRoot() {
               <View style={styles.reqActions}>
                 <Button label="Accept & join" variant="primary" onPress={handleAcceptRequest} style={styles.reqBtn} />
                 <Button label="Dismiss" variant="ghost" onPress={radar.dismissRequest} style={styles.reqBtn} />
+              </View>
+            </View>
+          </View>
+        </Modal>
+
+        <Modal
+          visible={drop.pendingGroupCount > 0}
+          transparent
+          animationType="fade"
+          onRequestClose={() => drop.respondGroupRequest(false)}
+        >
+          <View style={[styles.reqBackdrop, { backgroundColor: activeColors.overlay }]}>
+            <View
+              style={[
+                styles.reqSheet,
+                { borderColor: activeColors.borderStrong, backgroundColor: activeColors.sheetBg },
+              ]}
+            >
+              <Eyebrow>Group link</Eyebrow>
+              <Text style={[styles.reqTitle, { color: activeColors.text }]}>
+                {drop.pendingGroupCount === 1
+                  ? 'Another device wants to join'
+                  : `${drop.pendingGroupCount} more devices want to join`}
+              </Text>
+              <Text style={[styles.reqNote, { color: activeColors.muted }]}>
+                Allowing group link lets multiple devices connect to this room for shared file drops
+                and temporary chat.
+              </Text>
+              <View style={styles.reqActions}>
+                <Button
+                  label="Allow group link"
+                  variant="primary"
+                  onPress={() => drop.respondGroupRequest(true)}
+                  style={styles.reqBtn}
+                />
+                <Button
+                  label="Keep 1-on-1"
+                  variant="ghost"
+                  onPress={() => drop.respondGroupRequest(false)}
+                  style={styles.reqBtn}
+                />
               </View>
             </View>
           </View>

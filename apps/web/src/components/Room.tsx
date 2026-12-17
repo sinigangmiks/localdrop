@@ -13,6 +13,7 @@ interface RoomProps {
   role: 'host' | 'guest';
   status: SessionStatus;
   peerName: string | null;
+  peerCount: number;
   transfers: TransferView[];
   messages: SessionChatMessage[];
   connected: boolean;
@@ -32,6 +33,7 @@ export function Room({
   role,
   status,
   peerName,
+  peerCount,
   transfers,
   messages,
   connected,
@@ -115,6 +117,7 @@ export function Room({
             code={code}
             connected={connected}
             peerName={peerName}
+            peerCount={peerCount}
             role={role}
             autoCopy={autoCopyCode}
           />

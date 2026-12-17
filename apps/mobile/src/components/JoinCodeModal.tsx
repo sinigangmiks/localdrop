@@ -1,6 +1,6 @@
 import { sanitizeRoomInput } from '@localdrop/core';
 import { useEffect, useState } from 'react';
-import { Modal, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { radius, space } from '../theme';
 import { Button, Eyebrow, useTheme } from './ui';
 
@@ -23,7 +23,10 @@ export function JoinCodeModal({ visible, error, onClose, onJoin }: JoinCodeModal
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={[styles.backdrop, { backgroundColor: colors.overlay }]}>
+      <KeyboardAvoidingView
+        style={[styles.backdrop, { backgroundColor: colors.overlay }]}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
         <View
           style={[
             styles.sheet,
@@ -64,7 +67,7 @@ export function JoinCodeModal({ visible, error, onClose, onJoin }: JoinCodeModal
             <Button label="Cancel" variant="ghost" onPress={onClose} style={styles.action} />
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

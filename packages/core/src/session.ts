@@ -63,6 +63,10 @@ export interface SessionOptions {
   onControl?: (message: ControlMessage) => void;
   onBinary?: (payload: ArrayBuffer) => void;
   onError?: (error: SessionError) => void;
+  /** Fires on the host when an additional peer tries to join an active 1:1 room. */
+  onGroupRequest?: (pendingCount: number) => void;
+  /** Fires whenever the number of connected peers changes. */
+  onPeersChange?: (count: number) => void;
 }
 
 export function defaultPeerOptions(
@@ -110,7 +114,9 @@ export class LocalDropSession {
   readonly roomId: string;
   private readonly options: SessionOptions;
   private peer: PeerLike | null = null;
-  private connection: PeerDataConnectionLike | null = null;
+  private connections = new Set<PeerDataConnectionLike>();
+  private pendingGroupPeers: PeerDataConnectionLike[] = [];
+  private groupAllowed = false;
   private statusValue: SessionStatus = 'idle';
   private closed = false;
   private keepAliveTimer: ReturnType<typeof setInterval> | null = null;
@@ -127,7 +133,11 @@ export class LocalDropSession {
   }
 
   get connected(): boolean {
-    return this.statusValue === 'connected' && this.connection !== null;
+    return this.statusValue === 'connected' && this.connections.size > 0;
+  }
+
+  get peerCount(): number {
+    return this.connections.size;
   }
 
   start(): void {
@@ -147,10 +157,10 @@ export class LocalDropSession {
       if (this.closed) return;
       this.reconnectAttempts = 0;
       if (role === 'host') {
-        if (!this.connection) this.setStatus('waiting');
+        if (this.connections.size === 0) this.setStatus('waiting');
         return;
       }
-      if (!this.connection) this.connectAsGuest();
+      if (this.connections.size === 0) this.connectAsGuest();
     });
 
     peer.on('connection', (connection) => {
@@ -176,7 +186,34 @@ export class LocalDropSession {
   }
 
   bufferedAmount(): number {
-    return this.connection?.dataChannel?.bufferedAmount ?? 0;
+    let max = 0;
+    for (const conn of this.connections) {
+      const amount = conn.dataChannel?.bufferedAmount ?? 0;
+      if (amount > max) max = amount;
+    }
+    return max;
+  }
+
+  /**
+   * Approves or declines waiting peers who tried to join an active 1:1 room.
+   * Approving enables group mode for the rest of this room session.
+   */
+  allowGroup(allow: boolean): void {
+    const waiting = this.pendingGroupPeers.splice(0);
+    if (!allow) {
+      for (const conn of waiting) {
+        try {
+          conn.close();
+        } catch {
+          // Ignore.
+        }
+      }
+      return;
+    }
+    this.groupAllowed = true;
+    for (const conn of waiting) {
+      this.activateConnection(conn);
+    }
   }
 
   /**
@@ -193,15 +230,19 @@ export class LocalDropSession {
         // Error handler handles reconnect failures.
       }
     }
-    if (this.connection?.open) {
-      try {
-        this.connection.send(encodeControl({ t: 'ping', ts: Date.now() }));
-      } catch {
-        // Ignore; close listener will trigger below if dead.
+    if (this.connections.size > 0) {
+      for (const conn of this.connections) {
+        if (conn.open) {
+          try {
+            conn.send(encodeControl({ t: 'ping', ts: Date.now() }));
+          } catch {
+            // Ignore; close listener will trigger if dead.
+          }
+        }
       }
       return;
     }
-    if (this.options.role === 'guest' && this.peer.open !== false && !this.connection) {
+    if (this.options.role === 'guest' && this.peer.open !== false) {
       this.connectAsGuest();
     }
   }
@@ -214,12 +255,16 @@ export class LocalDropSession {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
-    try {
-      this.connection?.close();
-    } catch {
-      // Ignore teardown races.
+    for (const conn of [...this.connections, ...this.pendingGroupPeers]) {
+      try {
+        conn.close();
+      } catch {
+        // Ignore teardown races.
+      }
     }
-    this.connection = null;
+    this.connections.clear();
+    this.pendingGroupPeers = [];
+    this.options.onPeersChange?.(0);
     try {
       this.peer?.destroy();
     } catch {
@@ -247,17 +292,28 @@ export class LocalDropSession {
   }
 
   private attach(connection: PeerDataConnectionLike): void {
-    if (this.connection) {
-      // One peer per session; politely drop extra connections.
-      try {
-        connection.close();
-      } catch {
-        // Ignore.
+    if (this.options.role === 'host' && this.connections.size >= 1 && !this.groupAllowed) {
+      if (this.pendingGroupPeers.length >= 7) {
+        try {
+          connection.close();
+        } catch {
+          // Ignore.
+        }
+        return;
       }
+      this.pendingGroupPeers.push(connection);
+      connection.on('close', () => {
+        this.pendingGroupPeers = this.pendingGroupPeers.filter((c) => c !== connection);
+      });
+      this.options.onGroupRequest?.(this.pendingGroupPeers.length);
       return;
     }
 
-    this.connection = connection;
+    this.activateConnection(connection);
+  }
+
+  private activateConnection(connection: PeerDataConnectionLike): void {
+    this.connections.add(connection);
     try {
       if (connection.dataChannel) {
         connection.dataChannel.binaryType = 'arraybuffer';
@@ -266,20 +322,28 @@ export class LocalDropSession {
       // Some transports expose a read-only DataChannel shim.
     }
 
-    connection.on('open', () => {
-      if (this.closed || this.connection !== connection) return;
+    const markOpen = () => {
+      if (this.closed || !this.connections.has(connection)) return;
       this.setStatus('connected');
+      this.options.onPeersChange?.(this.connections.size);
       this.startKeepAlive();
-    });
+    };
+
+    if (connection.open) {
+      markOpen();
+    }
+    connection.on('open', markOpen);
 
     connection.on('data', (data) => {
       void this.handleData(data);
     });
 
     connection.on('close', () => {
-      if (this.connection !== connection) return;
+      if (!this.connections.delete(connection)) return;
+      this.options.onPeersChange?.(this.connections.size);
+      if (this.connections.size > 0) return;
+
       this.stopKeepAlive();
-      this.connection = null;
       if (this.closed) return;
       if (this.options.role === 'host') {
         this.setStatus('waiting');
@@ -291,7 +355,7 @@ export class LocalDropSession {
         this.setStatus('reconnecting');
         this.reconnectTimer = setTimeout(() => {
           this.reconnectTimer = null;
-          if (!this.closed && !this.connection) {
+          if (!this.closed && this.connections.size === 0) {
             this.connectAsGuest();
           }
         }, 1000);
@@ -316,15 +380,16 @@ export class LocalDropSession {
   }
 
   private sendRaw(data: string | ArrayBuffer): void {
-    const connection = this.connection;
-    if (!connection) {
+    if (this.connections.size === 0) {
       this.emitError('not-connected', 'No device is connected yet.');
       return;
     }
-    try {
-      connection.send(data);
-    } catch (error) {
-      this.emitError('connection-lost', 'The connection dropped while sending.', error);
+    for (const connection of this.connections) {
+      try {
+        connection.send(data);
+      } catch (error) {
+        this.emitError('connection-lost', 'The connection dropped while sending.', error);
+      }
     }
   }
 
@@ -376,10 +441,12 @@ export class LocalDropSession {
     this.stopKeepAlive();
     this.keepAliveTimer = setInterval(() => {
       if (this.closed || !this.connected) return;
-      try {
-        this.connection?.send(encodeControl({ t: 'ping', ts: Date.now() }));
-      } catch {
-        // Ignore transient keepalive failures; channel close/error handles drops.
+      for (const connection of this.connections) {
+        try {
+          connection.send(encodeControl({ t: 'ping', ts: Date.now() }));
+        } catch {
+          // Ignore transient keepalive failures; channel close/error handles drops.
+        }
       }
     }, KEEPALIVE_INTERVAL_MS);
   }
