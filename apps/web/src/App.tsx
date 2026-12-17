@@ -107,8 +107,11 @@ export default function App() {
       });
     } else {
       nearby.setActiveRoom(undefined);
+      if (nearby.incomingRequest?.kind === 'join') {
+        nearby.dismissRequest();
+      }
     }
-  }, [drop.code, drop.peerCount, drop.phase, drop.role, nearby.setActiveRoom]);
+  }, [drop.code, drop.peerCount, drop.phase, drop.role, nearby]);
 
   useEffect(() => {
     if (nearby.incomingRequest) {

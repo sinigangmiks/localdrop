@@ -118,6 +118,7 @@ export function useNearby(customServer?: string, avatar?: string) {
   const [incomingRequest, setIncomingRequest] = useState<DropRequest | null>(null);
   const [sentNotice, setSentNotice] = useState<string | null>(null);
   const activeRoomRef = useRef<RadarRoomInfo | undefined>(undefined);
+  const recentlyLeftCodesRef = useRef<Map<string, number>>(new Map());
   const nameDebounceRef = useRef<number | null>(null);
 
   const bcSupported = typeof BroadcastChannel !== 'undefined';
@@ -188,6 +189,12 @@ export function useNearby(customServer?: string, avatar?: string) {
 
   const setActiveRoom = useCallback(
     (room?: RadarRoomInfo) => {
+      const prevCode = activeRoomRef.current?.code?.toUpperCase();
+      if (!room && prevCode) {
+        recentlyLeftCodesRef.current.set(prevCode, Date.now() + 20_000);
+      } else if (room?.code) {
+        recentlyLeftCodesRef.current.delete(room.code.toUpperCase());
+      }
       activeRoomRef.current = room;
       radarRef.current?.updateRoom(room);
       announceLocal();
@@ -221,6 +228,13 @@ export function useNearby(customServer?: string, avatar?: string) {
       } else if (data.type === 'leave') {
         setLocalPeers((current) => current.filter((p) => p.id !== data.id));
       } else if (data.type === 'request-drop' && data.targetId === selfIdRef.current) {
+        const reqCode = data.code.toUpperCase();
+        if (data.kind === 'join') {
+          const leftExpiry = recentlyLeftCodesRef.current.get(reqCode) ?? 0;
+          if (leftExpiry > Date.now() || activeRoomRef.current?.code.toUpperCase() !== reqCode) {
+            return;
+          }
+        }
         setIncomingRequest({
           id: data.id,
           fromId: data.fromId,
@@ -286,7 +300,16 @@ export function useNearby(customServer?: string, avatar?: string) {
       peerOptions: getPeerOptions(customServer),
       iceServers,
       onPeers: (next) => setRemotePeers(next),
-      onRequest: (req) => setIncomingRequest(req),
+      onRequest: (req) => {
+        if (req.kind === 'join') {
+          const reqCode = req.code.toUpperCase();
+          const leftExpiry = recentlyLeftCodesRef.current.get(reqCode) ?? 0;
+          if (leftExpiry > Date.now() || activeRoomRef.current?.code.toUpperCase() !== reqCode) {
+            return;
+          }
+        }
+        setIncomingRequest(req);
+      },
       onStatus: (next) => setRadarStatus(next),
     });
     radarRef.current = client;

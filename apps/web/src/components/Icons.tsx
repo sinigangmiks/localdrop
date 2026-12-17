@@ -115,8 +115,23 @@ export function BrandIcon({ size = 38 }: { style?: string; size?: number }) {
         </linearGradient>
       </defs>
       <rect width="64" height="64" rx="18" fill="url(#brand-gradient)" />
-      <path d="M18 25h20l-5-5 4-4 12 13-12 13-4-4 5-5H18z" fill="#ffffff" />
-      <path d="M46 41H26l5 5-4 4-12-13 12-13 4 4-5 5h20z" fill="#ffffff" opacity="0.58" />
+      <path
+        d="M32 16v20m0 0-8-8m8 8 8-8"
+        fill="none"
+        stroke="#ffffff"
+        strokeWidth="5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M17 38v7a3 3 0 0 0 3 3h24a3 3 0 0 0 3-3v-7"
+        fill="none"
+        stroke="#ffffff"
+        strokeWidth="5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        opacity="0.9"
+      />
     </svg>
   );
 }

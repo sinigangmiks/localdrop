@@ -310,8 +310,8 @@ export function CustomizeModal({
 
               <div className="pref-group">
                 <div className="pref-label-row">
-                  <span className="pref-label">App theme &amp; icon</span>
-                  <span className="pref-sub-note">Updates theme &amp; app icon</span>
+                  <span className="pref-label">App theme</span>
+                  <span className="pref-sub-note">Applies across the app</span>
                 </div>
                 <div className="theme-grid">
                   {ACCENTS.map((item) => {

@@ -1,5 +1,3 @@
-import { supportsAlternateIcons } from 'expo-alternate-app-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import {
   Image,
@@ -20,7 +18,6 @@ import {
   radius,
   space,
   type AccentPreset,
-  type LauncherIconKey,
 } from '../theme';
 import { Button, Eyebrow, useTheme } from './ui';
 import { DiceIcon } from './Icons';
@@ -41,8 +38,6 @@ interface SettingsModalProps {
   onAutoUpdateChange: (value: boolean) => void;
   customServer: string;
   onCustomServerChange: (value: string) => void;
-  launcherIcon: LauncherIconKey;
-  onLauncherIconChange: (key: LauncherIconKey) => void;
   onClearCache: () => void;
   cacheStatus: string | null;
   updateState: UpdateState;
@@ -66,20 +61,6 @@ const ACCENTS: AccentPreset[] = [
   'sunset',
 ];
 
-const ICON_PREVIEWS: {
-  key: LauncherIconKey;
-  label: string;
-  gradient: readonly [string, string];
-  ink: string;
-}[] = [
-  { key: 'match', label: 'Auto (theme)', gradient: ['#ff6b1a', '#dc2626'], ink: '#ffffff' },
-  { key: 'default', label: 'Ember', gradient: ['#ff6b1a', '#dc2626'], ink: '#ffffff' },
-  { key: 'Monochrome', label: 'Mono', gradient: ['#fafafa', '#e4e4e7'], ink: '#111111' },
-  { key: 'Glass', label: 'Glass', gradient: ['#38bdf8', '#4f46e5'], ink: '#ffffff' },
-  { key: 'Crimson', label: 'Crimson', gradient: ['#ef4444', '#7f1009'], ink: '#ffffff' },
-  { key: 'Solar', label: 'Solar', gradient: ['#fb923c', '#c2410c'], ink: '#ffffff' },
-];
-
 export function SettingsModal({
   visible,
   deviceName,
@@ -96,8 +77,6 @@ export function SettingsModal({
   onAutoUpdateChange,
   customServer,
   onCustomServerChange,
-  launcherIcon,
-  onLauncherIconChange,
   onClearCache,
   cacheStatus,
   updateState,
@@ -252,63 +231,6 @@ export function SettingsModal({
 
             {tab === 'appearance' ? (
               <>
-                {/* Visual App Icon Strip inspired by Apple / iOS icon picker */}
-                <View style={styles.group}>
-                  <Text style={[styles.label, { color: colors.muted }]}>
-                    App icon {supportsAlternateIcons ? '' : '(APK build)'}
-                  </Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.iconStrip}
-              >
-                {ICON_PREVIEWS.map((item) => {
-                  const selected = launcherIcon === item.key;
-                  const grad: readonly [string, string] =
-                    item.key === 'match'
-                      ? [ACCENT_HEX[accent].primary, ACCENT_HEX[accent].secondary]
-                      : item.gradient;
-                  const ink = item.key === 'match' ? ACCENT_HEX[accent].onAccent : item.ink;
-                  return (
-                    <Pressable
-                      key={item.key}
-                      onPress={() => onLauncherIconChange(item.key)}
-                      style={styles.iconPreviewItem}
-                    >
-                      <View
-                        style={[
-                          styles.iconPreviewRing,
-                          {
-                            borderColor: selected ? colors.orange : 'transparent',
-                          },
-                        ]}
-                      >
-                        <LinearGradient
-                          colors={[grad[0], grad[1]]}
-                          start={{ x: 0, y: 0 }}
-                          end={{ x: 1, y: 1 }}
-                          style={styles.iconPreviewTile}
-                        >
-                          <Text style={[styles.iconPreviewGlyph, { color: ink }]}>⇄</Text>
-                        </LinearGradient>
-                      </View>
-                      <Text
-                        style={[
-                          styles.iconPreviewLabel,
-                          {
-                            color: selected ? colors.text : colors.muted,
-                            fontWeight: selected ? '700' : '500',
-                          },
-                        ]}
-                      >
-                        {item.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            </View>
-
             <View style={styles.group}>
               <Text style={[styles.label, { color: colors.muted }]}>Appearance mode</Text>
               <View style={styles.segRow}>
@@ -340,7 +262,7 @@ export function SettingsModal({
             </View>
 
             <View style={styles.group}>
-              <Text style={[styles.label, { color: colors.muted }]}>App theme &amp; APK icon</Text>
+              <Text style={[styles.label, { color: colors.muted }]}>App theme</Text>
               <View style={styles.segRow}>
                 {ACCENTS.map((key) => {
                   const selected = accent === key;

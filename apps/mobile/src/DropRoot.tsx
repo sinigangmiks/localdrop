@@ -4,7 +4,6 @@ import {
   parseRoomFromUrl,
   type RadarPeer,
 } from '@localdrop/core';
-import { setAlternateAppIcon, supportsAlternateIcons } from 'expo-alternate-app-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useShareIntent } from 'expo-share-intent';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -35,12 +34,10 @@ import {
 import {
   ICON_GLYPHS,
   buildColors,
-  launcherIconForAccent,
   radius,
   space,
   type AccentPreset,
   type IconStyle,
-  type LauncherIconKey,
   type ThemeMode,
 } from './theme';
 
@@ -48,7 +45,6 @@ export function DropRoot() {
   const [mode, setMode] = useState<ThemeMode>('dark');
   const [accent, setAccent] = useState<AccentPreset>('ember');
   const [icon, setIcon] = useState<IconStyle>('arrows');
-  const [launcherIcon, setLauncherIcon] = useState<LauncherIconKey>('match');
   const [avatarUri, setAvatarUri] = useState<string | null>(() => getStoredAvatarUri());
   const avatarDataUrl = useMemo(() => getStoredAvatarDataUrl(), [avatarUri]);
   const [autoAccept, setAutoAccept] = useState(false);
@@ -84,42 +80,9 @@ export function DropRoot() {
   const [joining, setJoining] = useState(false);
   const autoSentOfferRef = useRef<string | null>(null);
 
-  // Sync Android/iOS launcher icon when user picks a theme or icon option.
-  const applyLauncherIcon = useCallback(
-    async (key: LauncherIconKey, currentAccent: AccentPreset) => {
-      if (!supportsAlternateIcons) return;
-      const targetName =
-        key === 'match'
-          ? launcherIconForAccent(currentAccent)
-          : key === 'default'
-            ? null
-            : key;
-      try {
-        await setAlternateAppIcon(targetName);
-      } catch {
-        // Ignore on unsupported launchers or dev clients.
-      }
-    },
-    [],
-  );
-
-  const handleAccentChange = useCallback(
-    (next: AccentPreset) => {
-      setAccent(next);
-      if (launcherIcon === 'match') {
-        void applyLauncherIcon('match', next);
-      }
-    },
-    [applyLauncherIcon, launcherIcon],
-  );
-
-  const handleLauncherIconChange = useCallback(
-    (key: LauncherIconKey) => {
-      setLauncherIcon(key);
-      void applyLauncherIcon(key, accent);
-    },
-    [accent, applyLauncherIcon],
-  );
+  const handleAccentChange = useCallback((next: AccentPreset) => {
+    setAccent(next);
+  }, []);
 
   // Auto-accept incoming offers when enabled in Settings.
   useEffect(() => {
@@ -187,8 +150,11 @@ export function DropRoot() {
       });
     } else {
       radar.setActiveRoom(undefined);
+      if (radar.incomingRequest?.kind === 'join') {
+        radar.dismissRequest();
+      }
     }
-  }, [drop.code, drop.peerCount, drop.phase, drop.role, radar.setActiveRoom]);
+  }, [drop.code, drop.peerCount, drop.phase, drop.role, radar]);
 
   const handleAcceptRequest = useCallback(() => {
     if (!radar.incomingRequest) return;
@@ -619,8 +585,6 @@ export function DropRoot() {
           onAutoUpdateChange={setAutoUpdate}
           customServer={customServer}
           onCustomServerChange={setCustomServer}
-          launcherIcon={launcherIcon}
-          onLauncherIconChange={handleLauncherIconChange}
           onClearCache={handleClearCache}
           cacheStatus={cacheStatus}
           updateState={updates.state}

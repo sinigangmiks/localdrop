@@ -108,7 +108,7 @@ export function usePreferences() {
     if (meta) meta.setAttribute('content', prefs.theme === 'light' ? '#fff7f2' : '#0f0a09');
 
     const [c1, c2] = ACCENT_FAVICON_COLORS[prefs.accent];
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs><rect width="64" height="64" rx="18" fill="url(#g)"/><path d="M18 25h20l-5-5 4-4 12 13-12 13-4-4 5-5H18z" fill="#fff"/><path d="M46 41H26l5 5-4 4-12-13 12-13 4 4-5 5h20z" fill="#fff" opacity=".58"/></svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs><rect width="64" height="64" rx="18" fill="url(#g)"/><path d="M32 16v20m0 0-8-8m8 8 8-8M17 38v7a3 3 0 0 0 3 3h24a3 3 0 0 0 3-3v-7" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (link) {
       link.href = `data:image/svg+xml,${encodeURIComponent(svg)}`;

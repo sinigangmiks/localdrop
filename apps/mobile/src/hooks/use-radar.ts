@@ -18,6 +18,7 @@ export function useMobileRadar(deviceName: string, customServer?: string, avatar
   const selfIdRef = useRef<string>(createTransferId());
   const radarRef = useRef<RadarClient | null>(null);
   const activeRoomRef = useRef<RadarRoomInfo | undefined>(undefined);
+  const recentlyLeftCodesRef = useRef<Map<string, number>>(new Map());
   const avatarRef = useRef<string | undefined>(avatar);
   avatarRef.current = avatar;
   const nameDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -46,6 +47,13 @@ export function useMobileRadar(deviceName: string, customServer?: string, avatar
       iceServers,
       onPeers: (next) => setPeers(next),
       onRequest: (req) => {
+        if (req.kind === 'join') {
+          const reqCode = req.code.toUpperCase();
+          const leftExpiry = recentlyLeftCodesRef.current.get(reqCode) ?? 0;
+          if (leftExpiry > Date.now() || activeRoomRef.current?.code.toUpperCase() !== reqCode) {
+            return;
+          }
+        }
         Vibration.vibrate([0, 120, 80, 120]);
         setIncomingRequest(req);
       },
@@ -82,6 +90,12 @@ export function useMobileRadar(deviceName: string, customServer?: string, avatar
   }, [avatar]);
 
   const setActiveRoom = useCallback((room?: RadarRoomInfo) => {
+    const prevCode = activeRoomRef.current?.code?.toUpperCase();
+    if (!room && prevCode) {
+      recentlyLeftCodesRef.current.set(prevCode, Date.now() + 20_000);
+    } else if (room?.code) {
+      recentlyLeftCodesRef.current.delete(room.code.toUpperCase());
+    }
     activeRoomRef.current = room;
     radarRef.current?.updateRoom(room);
   }, []);
