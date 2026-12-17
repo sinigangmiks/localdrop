@@ -345,6 +345,7 @@ export function useLocalDrop(
         onStatus: (next) => {
           setStatus(next);
           if (next === 'connected') {
+            setError(null);
             const label = displayNameRef.current?.trim() || 'Web browser';
             session.sendControl(createHello(label, 'web', session.selfId, avatarRef.current || undefined));
           }

@@ -500,6 +500,9 @@ export class LocalDropSession {
     });
 
     connection.on('error', (error) => {
+      if (this.closed || !this.connections.has(connection)) return;
+      if (this.connections.size > 1) return;
+      if (this.roleValue === 'guest' && this.reconnectAttempts < 2) return;
       this.emitError('peer-error', 'The data channel reported an error.', error);
     });
   }
@@ -783,7 +786,33 @@ export class LocalDropSession {
       );
       return;
     }
-    this.emitError('peer-error', 'The signaling server reported an error.', error);
+    if (
+      type === 'network' ||
+      type === 'socket-error' ||
+      type === 'socket-closed' ||
+      type === 'server-error' ||
+      type === 'disconnected'
+    ) {
+      if (this.statusValue === 'connected') {
+        return;
+      }
+      if (this.peer?.reconnect && this.reconnectAttempts < 3) {
+        this.handleDisconnect();
+        return;
+      }
+      this.setStatus('error');
+      this.emitError(
+        'peer-error',
+        `Could not reach the signaling server (${type}). Check your connection or custom server.`,
+        error,
+      );
+      return;
+    }
+    this.emitError(
+      'peer-error',
+      type ? `Signaling error (${type}).` : 'The signaling server reported an error.',
+      error,
+    );
   }
 
   private handleDisconnect(): void {
