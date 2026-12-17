@@ -2359,3 +2359,123 @@ main {
   background: linear-gradient(125deg, rgba(56, 189, 248, 0.85), rgba(99, 102, 241, 0.85));
   color: #ffffff;
 }
+
+/* =========================================================
+   Peak Moving Button Animations & Tactile Element Upgrades
+   ========================================================= */
+@keyframes buttonSheen {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  100% {
+    transform: translateX(240%) skewX(-22deg);
+  }
+}
+
+@keyframes gradientDrift {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes floatIcon {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.btn,
+.pill-action-btn,
+.pill-action-swap,
+.glass-circle,
+.theme-toggle,
+.seg-btn {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.24s ease;
+}
+
+.btn::after,
+.pill-action-btn::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.28),
+    transparent
+  );
+  transform: translateX(-140%) skewX(-22deg);
+  pointer-events: none;
+}
+
+.btn:hover:not(:disabled)::after,
+.pill-action-btn:hover:not(:disabled)::after {
+  animation: buttonSheen 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn:hover:not(:disabled),
+.pill-action-btn:hover:not(:disabled) {
+  transform: translateY(-2px) scale(1.012);
+}
+
+.btn:active:not(:disabled),
+.pill-action-btn:active:not(:disabled),
+.pill-action-swap:active,
+.glass-circle:active {
+  transform: scale(0.955);
+}
+
+.btn.primary,
+.pill-action-btn.primary {
+  background-size: 180% 180%;
+  animation: gradientDrift 5s ease infinite;
+}
+
+.dropzone:hover:not(.is-disabled) .dropzone-icon {
+  animation: floatIcon 1.4s ease-in-out infinite;
+}
+
+.card,
+.guide-step,
+.transfer,
+.chat-bubble {
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.2s ease,
+    box-shadow 0.22s ease;
+}
+
+.transfer:hover {
+  transform: translateY(-1px);
+  border-color: var(--line-strong);
+}
+
+.step-dot {
+  transition:
+    transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.step-active .step-dot {
+  transform: scale(1.12);
+}

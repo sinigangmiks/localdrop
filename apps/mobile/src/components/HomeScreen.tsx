@@ -1,6 +1,7 @@
 import type { RadarPeer, RadarStatus } from '@localdrop/core';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useRef, useState } from 'react';
+import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { radius, space } from '../theme';
 import { RadarCard } from './RadarCard';
 import { Button, Card, Eyebrow, useTheme } from './ui';
@@ -36,6 +37,13 @@ export function HomeScreen({
 }: HomeScreenProps) {
   const { colors } = useTheme();
   const [showGuide, setShowGuide] = useState(true);
+  const hostScale = useRef(new Animated.Value(1)).current;
+  const scanScale = useRef(new Animated.Value(1)).current;
+  const joinScale = useRef(new Animated.Value(1)).current;
+
+  const bounce = (val: Animated.Value, to: number) => {
+    Animated.spring(val, { toValue: to, friction: 6, tension: 260, useNativeDriver: true }).start();
+  };
 
   return (
     <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
@@ -54,45 +62,60 @@ export function HomeScreen({
       ) : null}
 
       <View style={styles.pillRow}>
-        <Pressable
-          onPress={onHost}
-          style={({ pressed }) => [
-            styles.pillAction,
-            { backgroundColor: colors.orange, opacity: pressed ? 0.88 : 1 },
-          ]}
-        >
-          <Text style={[styles.pillActionPrimaryText, { color: colors.onAccent }]}>
-            ↗ Create drop code
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={onScan}
-          style={({ pressed }) => [
-            styles.pillSwap,
-            {
-              borderColor: colors.borderStrong,
-              backgroundColor: colors.panel,
-              opacity: pressed ? 0.82 : 1,
-            },
-          ]}
-          accessibilityLabel="Scan QR code"
-        >
-          <Text style={[styles.pillSwapText, { color: colors.text }]}>⌖</Text>
-        </Pressable>
-        <Pressable
-          onPress={onJoinCode}
-          style={({ pressed }) => [
-            styles.pillAction,
-            {
-              borderColor: colors.borderStrong,
-              backgroundColor: colors.panel,
-              borderWidth: 1,
-              opacity: pressed ? 0.82 : 1,
-            },
-          ]}
-        >
-          <Text style={[styles.pillActionText, { color: colors.text }]}>↘ Join with code</Text>
-        </Pressable>
+        <Animated.View style={[styles.pillFlex, { transform: [{ scale: hostScale }] }]}>
+          <Pressable
+            onPress={onHost}
+            onPressIn={() => bounce(hostScale, 0.955)}
+            onPressOut={() => bounce(hostScale, 1)}
+            style={styles.pillAction}
+          >
+            <LinearGradient
+              colors={[colors.orange, colors.red]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <Text style={[styles.pillActionPrimaryText, { color: colors.onAccent }]}>
+              ↗ Create drop code
+            </Text>
+          </Pressable>
+        </Animated.View>
+
+        <Animated.View style={{ transform: [{ scale: scanScale }] }}>
+          <Pressable
+            onPress={onScan}
+            onPressIn={() => bounce(scanScale, 0.92)}
+            onPressOut={() => bounce(scanScale, 1)}
+            style={[
+              styles.pillSwap,
+              {
+                borderColor: colors.borderStrong,
+                backgroundColor: colors.panel,
+              },
+            ]}
+            accessibilityLabel="Scan QR code"
+          >
+            <Text style={[styles.pillSwapText, { color: colors.text }]}>⌖</Text>
+          </Pressable>
+        </Animated.View>
+
+        <Animated.View style={[styles.pillFlex, { transform: [{ scale: joinScale }] }]}>
+          <Pressable
+            onPress={onJoinCode}
+            onPressIn={() => bounce(joinScale, 0.955)}
+            onPressOut={() => bounce(joinScale, 1)}
+            style={[
+              styles.pillAction,
+              {
+                borderColor: colors.borderStrong,
+                backgroundColor: colors.panel,
+                borderWidth: 1,
+              },
+            ]}
+          >
+            <Text style={[styles.pillActionText, { color: colors.text }]}>↘ Join with code</Text>
+          </Pressable>
+        </Animated.View>
       </View>
 
       <RadarCard
@@ -163,13 +186,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.sm,
   },
-  pillAction: {
+  pillFlex: {
     flex: 1,
+  },
+  pillAction: {
     minHeight: 46,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: space.md,
+    overflow: 'hidden',
   },
   pillActionPrimaryText: {
     color: '#ffffff',

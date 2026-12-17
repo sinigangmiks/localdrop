@@ -1,3 +1,4 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -64,41 +65,101 @@ export function Button({
 }: ButtonProps) {
   const { colors } = useTheme();
   const isDisabled = disabled || loading;
+  const scale = useRef(new Animated.Value(1)).current;
+  const sheen = useRef(new Animated.Value(-1)).current;
+
+  useEffect(() => {
+    if (variant !== 'primary' || isDisabled) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.delay(2400),
+        Animated.timing(sheen, { toValue: 1, duration: 850, useNativeDriver: true }),
+        Animated.timing(sheen, { toValue: -1, duration: 0, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [isDisabled, sheen, variant]);
+
+  const pressIn = () => {
+    if (isDisabled) return;
+    Animated.spring(scale, {
+      toValue: 0.955,
+      friction: 6,
+      tension: 280,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const pressOut = () => {
+    Animated.spring(scale, {
+      toValue: 1,
+      friction: 5,
+      tension: 240,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const sheenX = sheen.interpolate({
+    inputRange: [-1, 1],
+    outputRange: [-220, 320],
+  });
+
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: isDisabled }}
-      onPress={onPress}
-      disabled={isDisabled}
-      style={({ pressed }) => [
-        styles.button,
-        {
-          borderColor: variant === 'primary' ? 'transparent' : colors.borderStrong,
-          backgroundColor:
-            variant === 'primary'
-              ? colors.orange
-              : variant === 'ghost'
-                ? 'transparent'
-                : colors.panelStrong,
-        },
-        pressed && !isDisabled && styles.buttonPressed,
-        isDisabled && styles.buttonDisabled,
-        style,
-      ]}
-    >
-      {loading ? (
-        <ActivityIndicator color={variant === 'primary' ? colors.onAccent : colors.text} />
-      ) : (
-        <Text
-          style={[
-            styles.buttonLabel,
-            { color: variant === 'primary' ? colors.onAccent : colors.text },
-          ]}
-        >
-          {label}
-        </Text>
-      )}
-    </Pressable>
+    <Animated.View style={[{ transform: [{ scale }] }, isDisabled && styles.buttonDisabled, style]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ disabled: isDisabled }}
+        onPress={onPress}
+        onPressIn={pressIn}
+        onPressOut={pressOut}
+        disabled={isDisabled}
+        style={[
+          styles.button,
+          {
+            borderColor: variant === 'primary' ? 'transparent' : colors.borderStrong,
+            backgroundColor:
+              variant === 'primary'
+                ? colors.orange
+                : variant === 'ghost'
+                  ? 'transparent'
+                  : colors.panelStrong,
+          },
+        ]}
+      >
+        {variant === 'primary' ? (
+          <LinearGradient
+            colors={[colors.orange, colors.red]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+        ) : null}
+
+        {variant === 'primary' && !isDisabled ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.sheen,
+              { transform: [{ translateX: sheenX }, { skewX: '-20deg' }] },
+            ]}
+          />
+        ) : null}
+
+        {loading ? (
+          <ActivityIndicator color={variant === 'primary' ? colors.onAccent : colors.text} />
+        ) : (
+          <Text
+            style={[
+              styles.buttonLabel,
+              { color: variant === 'primary' ? colors.onAccent : colors.text },
+            ]}
+          >
+            {label}
+          </Text>
+        )}
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -154,10 +215,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
-  buttonPressed: {
-    opacity: 0.86,
-    transform: [{ scale: 0.985 }],
+  sheen: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: 64,
+    backgroundColor: 'rgba(255, 255, 255, 0.24)',
   },
   buttonDisabled: {
     opacity: 0.45,
