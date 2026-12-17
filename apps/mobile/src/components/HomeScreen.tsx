@@ -12,6 +12,7 @@ interface HomeScreenProps {
   radarVisible: boolean;
   radarStatus: RadarStatus;
   radarPeers: RadarPeer[];
+  avatarUri?: string | null;
   onToggleRadar: () => void;
   onRequestDrop: (peer: RadarPeer) => void;
   onHost: () => void;
@@ -30,6 +31,7 @@ export function HomeScreen({
   radarVisible,
   radarStatus,
   radarPeers,
+  avatarUri,
   onToggleRadar,
   onRequestDrop,
   onHost,
@@ -129,6 +131,7 @@ export function HomeScreen({
         visible={radarVisible}
         status={radarStatus}
         peers={radarPeers}
+        avatarUri={avatarUri}
         onToggleVisible={onToggleRadar}
         onRequestDrop={onRequestDrop}
       />

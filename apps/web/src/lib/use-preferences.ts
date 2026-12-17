@@ -11,6 +11,7 @@ export interface UserPreferences {
   autoCopyCode: boolean;
   guideDismissed: boolean;
   customServer: string;
+  avatarDataUrl: string;
 }
 
 const STORAGE_KEY = 'localdrop.prefs.v1';
@@ -30,6 +31,7 @@ function loadPreferences(): UserPreferences {
     autoCopyCode: false,
     guideDismissed: false,
     customServer: '',
+    avatarDataUrl: '',
   };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -55,6 +57,10 @@ function loadPreferences(): UserPreferences {
       autoCopyCode: Boolean(parsed.autoCopyCode),
       guideDismissed: Boolean(parsed.guideDismissed),
       customServer: typeof parsed.customServer === 'string' ? parsed.customServer.slice(0, 120) : '',
+      avatarDataUrl:
+        typeof parsed.avatarDataUrl === 'string' && parsed.avatarDataUrl.startsWith('data:image/')
+          ? parsed.avatarDataUrl.slice(0, 150_000)
+          : '',
     };
   } catch {
     return fallback;
@@ -85,5 +91,17 @@ export function usePreferences() {
     setPrefs((current) => ({ ...current, theme: current.theme === 'dark' ? 'light' : 'dark' }));
   }, []);
 
-  return { prefs, update, toggleTheme };
+  const reset = useCallback(() => {
+    setPrefs({
+      theme: detectTheme(),
+      accent: 'ember',
+      icon: 'arrows',
+      autoCopyCode: false,
+      guideDismissed: false,
+      customServer: '',
+      avatarDataUrl: '',
+    });
+  }, []);
+
+  return { prefs, update, toggleTheme, reset };
 }

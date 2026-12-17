@@ -6,6 +6,7 @@ import { RadarIcon, UsersIcon } from './Icons';
 interface NearbyPanelProps {
   deviceName: string;
   onDeviceNameChange: (value: string) => void;
+  avatarDataUrl?: string;
   visible: boolean;
   onVisibleChange: (value: boolean) => void;
   radarStatus?: RadarStatus;
@@ -32,6 +33,7 @@ function peerPosition(id: string, index: number, total: number): { x: number; y:
 export function NearbyPanel({
   deviceName,
   onDeviceNameChange,
+  avatarDataUrl,
   visible,
   onVisibleChange,
   radarStatus = 'online',
@@ -79,8 +81,10 @@ export function NearbyPanel({
           className={`switch ${visible ? 'is-on' : ''}`}
           onClick={() => onVisibleChange(!visible)}
         >
-          <span className="switch-thumb" />
           <span className="switch-label">{visible ? 'Visible' : 'Hidden'}</span>
+          <span className="switch-track">
+            <span className="switch-thumb" />
+          </span>
         </button>
       </div>
 
@@ -122,7 +126,11 @@ export function NearbyPanel({
           )}
 
           <div className="radar-self" title={deviceName || 'You'}>
-            <span className="radar-self-dot" />
+            {avatarDataUrl ? (
+              <img src={avatarDataUrl} alt="You" className="radar-self-avatar" />
+            ) : (
+              <span className="radar-self-dot" />
+            )}
             <span className="radar-self-label">You</span>
           </div>
 

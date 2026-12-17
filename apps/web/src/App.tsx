@@ -51,7 +51,7 @@ function StatusPill({ status, visible }: { status: SessionStatus; visible: boole
 }
 
 export default function App() {
-  const { prefs, update, toggleTheme } = usePreferences();
+  const { prefs, update, toggleTheme, reset } = usePreferences();
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [notifPerm, setNotifPerm] = useState(notificationPermission);
@@ -139,7 +139,11 @@ export default function App() {
         <div className="app-container">
           <header className="site-header">
             <div className="brand">
-              <BrandIcon style={prefs.icon} size={38} />
+              {prefs.avatarDataUrl ? (
+                <img src={prefs.avatarDataUrl} alt="Your profile" className="header-avatar" />
+              ) : (
+                <BrandIcon style={prefs.icon} size={38} />
+              )}
               <div className="brand-text">
                 <span className="brand-name">LocalDrop</span>
                 <span className="brand-tag">{nearby.deviceName || 'Direct file sharing'}</span>
@@ -265,6 +269,7 @@ export default function App() {
                 onOpenScanner={() => setScannerOpen(true)}
                 deviceName={nearby.deviceName}
                 onDeviceNameChange={nearby.setDeviceName}
+                avatarDataUrl={prefs.avatarDataUrl}
                 visible={nearby.visible}
                 onVisibleChange={nearby.setVisible}
                 radarStatus={nearby.radarStatus}
@@ -361,7 +366,13 @@ export default function App() {
         prefs={prefs}
         deviceName={nearby.deviceName}
         onDeviceNameChange={nearby.setDeviceName}
+        visible={nearby.visible}
+        onVisibleChange={nearby.setVisible}
+        canNotify={canNotify()}
+        notifPermission={notifPerm}
+        onEnableAlerts={() => void enableAlerts()}
         onUpdate={update}
+        onReset={reset}
         onClose={() => setCustomizeOpen(false)}
       />
 

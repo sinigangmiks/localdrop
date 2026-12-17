@@ -244,3 +244,42 @@ export function clearLocalDropCache(): number {
   }
   return removed;
 }
+
+const AVATAR_FILENAME = 'localdrop-avatar.img';
+
+export function getStoredAvatarUri(): string | null {
+  try {
+    const file = new File(Paths.document, AVATAR_FILENAME);
+    return file.exists ? `${file.uri}?t=${Date.now()}` : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function pickAndStoreAvatar(): Promise<string | null> {
+  const result = await DocumentPicker.getDocumentAsync({
+    type: 'image/*',
+    multiple: false,
+    copyToCacheDirectory: true,
+  });
+  if (result.canceled || !result.assets?.[0]) return null;
+
+  const src = new File(result.assets[0].uri);
+  const dest = new File(Paths.document, AVATAR_FILENAME);
+  try {
+    if (dest.exists) dest.delete();
+  } catch {
+    // Ignore delete failure.
+  }
+  src.copy(dest);
+  return `${dest.uri}?t=${Date.now()}`;
+}
+
+export function clearStoredAvatar(): void {
+  try {
+    const file = new File(Paths.document, AVATAR_FILENAME);
+    if (file.exists) file.delete();
+  } catch {
+    // Ignore delete failure.
+  }
+}

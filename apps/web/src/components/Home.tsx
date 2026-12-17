@@ -10,6 +10,7 @@ interface HomeProps {
   onOpenScanner: () => void;
   deviceName: string;
   onDeviceNameChange: (value: string) => void;
+  avatarDataUrl?: string;
   visible: boolean;
   onVisibleChange: (value: boolean) => void;
   radarStatus: RadarStatus;
@@ -27,6 +28,7 @@ export function Home({
   onOpenScanner,
   deviceName,
   onDeviceNameChange,
+  avatarDataUrl,
   visible,
   onVisibleChange,
   radarStatus,
@@ -50,6 +52,7 @@ export function Home({
       <NearbyPanel
         deviceName={deviceName}
         onDeviceNameChange={onDeviceNameChange}
+        avatarDataUrl={avatarDataUrl}
         visible={visible}
         onVisibleChange={onVisibleChange}
         radarStatus={radarStatus}

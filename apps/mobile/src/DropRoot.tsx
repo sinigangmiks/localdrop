@@ -3,7 +3,7 @@ import { setAlternateAppIcon, supportsAlternateIcons } from 'expo-alternate-app-
 import { LinearGradient } from 'expo-linear-gradient';
 import { useShareIntent } from 'expo-share-intent';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { HomeScreen } from './components/HomeScreen';
 import { GearIcon, MoonIcon, SunIcon } from './components/Icons';
@@ -17,7 +17,7 @@ import { useDrop } from './hooks/use-drop';
 import { useMobileRadar } from './hooks/use-radar';
 import { useAppUpdates } from './hooks/use-updates';
 import { platform } from './lib/env';
-import { clearLocalDropCache } from './lib/files';
+import { clearLocalDropCache, clearStoredAvatar, getStoredAvatarUri, pickAndStoreAvatar } from './lib/files';
 import {
   ICON_GLYPHS,
   buildColors,
@@ -35,6 +35,7 @@ export function DropRoot() {
   const [accent, setAccent] = useState<AccentPreset>('ember');
   const [icon, setIcon] = useState<IconStyle>('arrows');
   const [launcherIcon, setLauncherIcon] = useState<LauncherIconKey>('match');
+  const [avatarUri, setAvatarUri] = useState<string | null>(() => getStoredAvatarUri());
   const [autoAccept, setAutoAccept] = useState(false);
   const [customServer, setCustomServer] = useState('');
   const [cacheStatus, setCacheStatus] = useState<string | null>(null);
@@ -175,6 +176,17 @@ export function DropRoot() {
     );
   }, []);
 
+  const handlePickAvatar = useCallback(() => {
+    void pickAndStoreAvatar().then((uri) => {
+      if (uri) setAvatarUri(uri);
+    });
+  }, []);
+
+  const handleRemoveAvatar = useCallback(() => {
+    clearStoredAvatar();
+    setAvatarUri(null);
+  }, []);
+
   const connected = drop.status === 'connected';
   const tone = connected
     ? 'live'
@@ -208,7 +220,11 @@ export function DropRoot() {
           <View style={styles.header}>
             <View style={styles.brandRow}>
               <View style={styles.brandBadge}>
-                <Text style={styles.brandArrow}>{ICON_GLYPHS[icon].glyph}</Text>
+                {avatarUri ? (
+                  <Image source={{ uri: avatarUri }} style={styles.brandAvatar} />
+                ) : (
+                  <Text style={styles.brandArrow}>{ICON_GLYPHS[icon].glyph}</Text>
+                )}
               </View>
               <View>
                 <Text style={styles.brand}>LocalDrop</Text>
@@ -340,6 +356,7 @@ export function DropRoot() {
                 radarVisible={radar.visible}
                 radarStatus={radar.status}
                 radarPeers={radar.peers}
+                avatarUri={avatarUri}
                 onToggleRadar={() => radar.setVisible((v) => !v)}
                 onRequestDrop={handleRequestDrop}
                 onHost={drop.startHosting}
@@ -468,6 +485,9 @@ export function DropRoot() {
           visible={settingsOpen}
           deviceName={deviceName}
           onDeviceNameChange={setDeviceName}
+          avatarUri={avatarUri}
+          onPickAvatar={handlePickAvatar}
+          onRemoveAvatar={handleRemoveAvatar}
           radarVisible={radar.visible}
           onRadarVisibleChange={radar.setVisible}
           autoAccept={autoAccept}
@@ -524,6 +544,11 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  brandAvatar: {
+    width: 34,
+    height: 34,
   },
   brandArrow: {
     color: '#ffffff',

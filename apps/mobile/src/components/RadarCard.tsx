@@ -1,15 +1,16 @@
 import type { RadarPeer, RadarStatus } from '@localdrop/core';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { radius, space } from '../theme';
 import { UsersIcon } from './Icons';
-import { Button, Card, Eyebrow, StatusDot, useTheme } from './ui';
+import { Button, Card, Eyebrow, useTheme } from './ui';
 
 interface RadarCardProps {
   visible: boolean;
   status: RadarStatus;
   peers: RadarPeer[];
+  avatarUri?: string | null;
   onToggleVisible: () => void;
   onRequestDrop: (peer: RadarPeer) => void;
 }
@@ -18,6 +19,7 @@ export function RadarCard({
   visible,
   status,
   peers,
+  avatarUri,
   onToggleVisible,
   onRequestDrop,
 }: RadarCardProps) {
@@ -27,6 +29,17 @@ export function RadarCard({
   const ringOpacity = useRef(new Animated.Value(0.75)).current;
   const ring2Scale = useRef(new Animated.Value(0.25)).current;
   const ring2Opacity = useRef(new Animated.Value(0.55)).current;
+  const thumbAnim = useRef(new Animated.Value(visible ? 1 : 0)).current;
+  const toggleScale = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    Animated.spring(thumbAnim, {
+      toValue: visible ? 1 : 0,
+      friction: 7,
+      tension: 240,
+      useNativeDriver: true,
+    }).start();
+  }, [thumbAnim, visible]);
 
   useEffect(() => {
     if (peers.length === 0) {
@@ -89,21 +102,50 @@ export function RadarCard({
               : 'Radar paused'}
           </Text>
         </View>
-        <Pressable
-          onPress={onToggleVisible}
-          style={[
-            styles.toggle,
-            {
-              borderColor: visible ? colors.orange : colors.borderStrong,
-              backgroundColor: visible ? 'rgba(255,107,26,0.16)' : colors.inputBg,
-            },
-          ]}
-        >
-          <StatusDot tone={visible ? (status === 'online' ? 'live' : 'wait') : 'bad'} />
-          <Text style={[styles.toggleText, { color: colors.text }]}>
-            {visible ? 'Visible' : 'Hidden'}
-          </Text>
-        </Pressable>
+        <Animated.View style={{ transform: [{ scale: toggleScale }] }}>
+          <Pressable
+            onPress={onToggleVisible}
+            onPressIn={() =>
+              Animated.spring(toggleScale, { toValue: 0.94, friction: 6, tension: 260, useNativeDriver: true }).start()
+            }
+            onPressOut={() =>
+              Animated.spring(toggleScale, { toValue: 1, friction: 6, tension: 260, useNativeDriver: true }).start()
+            }
+            style={[
+              styles.toggle,
+              {
+                borderColor: visible ? colors.orange : colors.borderStrong,
+                backgroundColor: colors.panel,
+              },
+            ]}
+          >
+            <Text style={[styles.toggleText, { color: colors.text }]}>
+              {visible ? 'Visible' : 'Hidden'}
+            </Text>
+            <View
+              style={[
+                styles.switchTrack,
+                { backgroundColor: visible ? colors.orange : colors.borderStrong },
+              ]}
+            >
+              <Animated.View
+                style={[
+                  styles.switchThumb,
+                  {
+                    transform: [
+                      {
+                        translateX: thumbAnim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [0, 16],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              />
+            </View>
+          </Pressable>
+        </Animated.View>
       </View>
 
       <LinearGradient
@@ -140,7 +182,11 @@ export function RadarCard({
         ) : null}
 
         <View style={styles.selfDotWrap}>
-          <View style={[styles.selfDot, { backgroundColor: colors.orange }]} />
+          {avatarUri ? (
+            <Image source={{ uri: avatarUri }} style={styles.selfAvatar} />
+          ) : (
+            <View style={[styles.selfDot, { backgroundColor: colors.orange }]} />
+          )}
           <Text style={styles.selfLabel}>You</Text>
         </View>
 
@@ -261,15 +307,36 @@ const styles = StyleSheet.create({
   toggle: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    gap: 8,
+    paddingLeft: 12,
+    paddingRight: 4,
+    paddingVertical: 4,
     borderRadius: radius.pill,
     borderWidth: 1,
   },
   toggleText: {
     fontSize: 12.5,
     fontWeight: '600',
+  },
+  switchTrack: {
+    width: 38,
+    height: 22,
+    borderRadius: 11,
+    padding: 3,
+    justifyContent: 'center',
+  },
+  switchThumb: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#ffffff',
+  },
+  selfAvatar: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 2,
+    borderColor: '#ffffff',
   },
   map: {
     minHeight: 184,

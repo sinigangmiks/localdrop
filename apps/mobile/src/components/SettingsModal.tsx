@@ -2,6 +2,7 @@ import { supportsAlternateIcons } from 'expo-alternate-app-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import {
+  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -29,6 +30,9 @@ interface SettingsModalProps {
   visible: boolean;
   deviceName: string;
   onDeviceNameChange: (name: string) => void;
+  avatarUri: string | null;
+  onPickAvatar: () => void;
+  onRemoveAvatar: () => void;
   radarVisible: boolean;
   onRadarVisibleChange: (value: boolean) => void;
   autoAccept: boolean;
@@ -70,6 +74,9 @@ export function SettingsModal({
   visible,
   deviceName,
   onDeviceNameChange,
+  avatarUri,
+  onPickAvatar,
+  onRemoveAvatar,
   radarVisible,
   onRadarVisibleChange,
   autoAccept,
@@ -90,6 +97,7 @@ export function SettingsModal({
   onClose,
 }: SettingsModalProps) {
   const { mode, accent, icon, colors, toggle, setAccent, setIcon } = useTheme();
+  const [tab, setTab] = useState<'profile' | 'appearance' | 'discovery' | 'network'>('profile');
   const [serverDraft, setServerDraft] = useState(customServer);
   const serverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -125,16 +133,100 @@ export function SettingsModal({
             </Pressable>
           </View>
 
+          <View style={[styles.tabBar, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
+            {(['profile', 'appearance', 'discovery', 'network'] as const).map((item) => {
+              const active = tab === item;
+              return (
+                <Pressable
+                  key={item}
+                  onPress={() => setTab(item)}
+                  style={[
+                    styles.tabBtn,
+                    active && { backgroundColor: colors.orange },
+                  ]}
+                >
+                  <Text style={[styles.tabText, { color: active ? colors.onAccent : colors.muted }]}>
+                    {item === 'profile'
+                      ? 'Profile'
+                      : item === 'appearance'
+                        ? 'Theme'
+                        : item === 'discovery'
+                          ? 'Radar'
+                          : 'Network'}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
           <ScrollView
             contentContainerStyle={styles.stack}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
-            {/* Visual App Icon Strip inspired by Apple / iOS icon picker */}
-            <View style={styles.group}>
-              <Text style={[styles.label, { color: colors.muted }]}>
-                App icon {supportsAlternateIcons ? '' : '(APK build)'}
-              </Text>
+            {tab === 'profile' ? (
+              <>
+                <View style={[styles.avatarCard, { borderColor: colors.border, backgroundColor: colors.panel }]}>
+                  <View style={[styles.avatarPreview, { borderColor: colors.orange, backgroundColor: colors.orange }]}>
+                    {avatarUri ? (
+                      <Image source={{ uri: avatarUri }} style={styles.avatarPreviewImg} />
+                    ) : (
+                      <Text style={styles.avatarPreviewText}>
+                        {(deviceName || 'Y').slice(0, 1).toUpperCase()}
+                      </Text>
+                    )}
+                  </View>
+                  <View style={styles.avatarMeta}>
+                    <Text style={[styles.toggleTitle, { color: colors.text }]}>Profile picture</Text>
+                    <Text style={[styles.toggleSub, { color: colors.muted }]}>
+                      Stored on this device and shown on your radar dot.
+                    </Text>
+                    <View style={styles.avatarBtns}>
+                      <Button
+                        label={avatarUri ? 'Change photo' : 'Upload photo'}
+                        variant="ghost"
+                        onPress={onPickAvatar}
+                        style={styles.avatarBtn}
+                      />
+                      {avatarUri ? (
+                        <Button
+                          label="Remove"
+                          variant="ghost"
+                          onPress={onRemoveAvatar}
+                          style={styles.avatarBtn}
+                        />
+                      ) : null}
+                    </View>
+                  </View>
+                </View>
+
+                <View style={styles.group}>
+                  <Text style={[styles.label, { color: colors.muted }]}>Device username</Text>
+                  <TextInput
+                    value={deviceName}
+                    onChangeText={(text) => onDeviceNameChange(text.slice(0, 32))}
+                    placeholder="My phone"
+                    placeholderTextColor={colors.dim}
+                    style={[
+                      styles.input,
+                      {
+                        borderColor: colors.borderStrong,
+                        backgroundColor: colors.inputBg,
+                        color: colors.text,
+                      },
+                    ]}
+                  />
+                </View>
+              </>
+            ) : null}
+
+            {tab === 'appearance' ? (
+              <>
+                {/* Visual App Icon Strip inspired by Apple / iOS icon picker */}
+                <View style={styles.group}>
+                  <Text style={[styles.label, { color: colors.muted }]}>
+                    App icon {supportsAlternateIcons ? '' : '(APK build)'}
+                  </Text>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -271,130 +363,120 @@ export function SettingsModal({
                 })}
               </View>
             </View>
+              </>
+            ) : null}
 
-            <View style={styles.group}>
-              <Text style={[styles.label, { color: colors.muted }]}>Device username</Text>
-              <TextInput
-                value={deviceName}
-                onChangeText={(text) => onDeviceNameChange(text.slice(0, 32))}
-                placeholder="My phone"
-                placeholderTextColor={colors.dim}
-                style={[
-                  styles.input,
-                  {
-                    borderColor: colors.borderStrong,
-                    backgroundColor: colors.inputBg,
-                    color: colors.text,
-                  },
-                ]}
-              />
-            </View>
-
-            <View style={styles.group}>
-              <Text style={[styles.label, { color: colors.muted }]}>
-                Offline / LAN signaling server (optional)
-              </Text>
-              <TextInput
-                value={serverDraft}
-                onChangeText={(next) => {
-                  setServerDraft(next);
-                  if (serverTimerRef.current) clearTimeout(serverTimerRef.current);
-                  serverTimerRef.current = setTimeout(() => {
-                    onCustomServerChange(next);
-                  }, 700);
-                }}
-                onBlur={() => {
-                  if (serverTimerRef.current) {
-                    clearTimeout(serverTimerRef.current);
-                    serverTimerRef.current = null;
-                  }
-                  if (serverDraft !== customServer) {
-                    onCustomServerChange(serverDraft);
-                  }
-                }}
-                placeholder="Leave blank for default, or enter 192.168.1.20:9000"
-                placeholderTextColor={colors.dim}
-                autoCapitalize="none"
-                autoCorrect={false}
-                style={[
-                  styles.input,
-                  {
-                    borderColor: colors.borderStrong,
-                    backgroundColor: colors.inputBg,
-                    color: colors.text,
-                  },
-                ]}
-              />
-            </View>
-
-            <View style={[styles.toggleCard, { borderColor: colors.border, backgroundColor: colors.panel }]}>
-              <View style={styles.toggleRow}>
-                <View style={styles.toggleTextWrap}>
-                  <Text style={[styles.toggleTitle, { color: colors.text }]}>Visible on nearby radar</Text>
-                  <Text style={[styles.toggleSub, { color: colors.muted }]}>
-                    Allow other LocalDrop users to find you and request drops.
-                  </Text>
+            {tab === 'discovery' ? (
+              <View style={[styles.toggleCard, { borderColor: colors.border, backgroundColor: colors.panel }]}>
+                <View style={styles.toggleRow}>
+                  <View style={styles.toggleTextWrap}>
+                    <Text style={[styles.toggleTitle, { color: colors.text }]}>Visible on nearby radar</Text>
+                    <Text style={[styles.toggleSub, { color: colors.muted }]}>
+                      Allow other LocalDrop users to find you and request drops.
+                    </Text>
+                  </View>
+                  <Switch
+                    value={radarVisible}
+                    onValueChange={onRadarVisibleChange}
+                    trackColor={{ false: colors.borderStrong, true: colors.orange }}
+                    thumbColor="#ffffff"
+                  />
                 </View>
-                <Switch
-                  value={radarVisible}
-                  onValueChange={onRadarVisibleChange}
-                  trackColor={{ false: colors.borderStrong, true: colors.orange }}
-                  thumbColor="#ffffff"
-                />
-              </View>
 
-              <View style={[styles.divider, { backgroundColor: colors.border }]} />
+                <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
-              <View style={styles.toggleRow}>
-                <View style={styles.toggleTextWrap}>
-                  <Text style={[styles.toggleTitle, { color: colors.text }]}>Auto-accept from paired device</Text>
-                  <Text style={[styles.toggleSub, { color: colors.muted }]}>
-                    Start receiving files immediately once paired in a room.
-                  </Text>
+                <View style={styles.toggleRow}>
+                  <View style={styles.toggleTextWrap}>
+                    <Text style={[styles.toggleTitle, { color: colors.text }]}>Auto-accept from paired device</Text>
+                    <Text style={[styles.toggleSub, { color: colors.muted }]}>
+                      Start receiving files immediately once paired in a room.
+                    </Text>
+                  </View>
+                  <Switch
+                    value={autoAccept}
+                    onValueChange={onAutoAcceptChange}
+                    trackColor={{ false: colors.borderStrong, true: colors.orange }}
+                    thumbColor="#ffffff"
+                  />
                 </View>
-                <Switch
-                  value={autoAccept}
-                  onValueChange={onAutoAcceptChange}
-                  trackColor={{ false: colors.borderStrong, true: colors.orange }}
-                  thumbColor="#ffffff"
-                />
               </View>
-            </View>
+            ) : null}
 
-            <View style={[styles.updateBox, { borderColor: colors.border, backgroundColor: colors.panel }]}>
-              <Text style={[styles.updateTitle, { color: colors.text }]}>Storage &amp; cache</Text>
-              <Text style={[styles.updateMeta, { color: colors.muted }]}>
-                {cacheStatus ?? 'Temporary received files are cleaned automatically when a session ends.'}
-              </Text>
-              <Button label="Clear temp cache" variant="ghost" onPress={onClearCache} />
-            </View>
+            {tab === 'network' ? (
+              <>
+                <View style={styles.group}>
+                  <Text style={[styles.label, { color: colors.muted }]}>
+                    Offline / LAN signaling server (optional)
+                  </Text>
+                  <TextInput
+                    value={serverDraft}
+                    onChangeText={(next) => {
+                      setServerDraft(next);
+                      if (serverTimerRef.current) clearTimeout(serverTimerRef.current);
+                      serverTimerRef.current = setTimeout(() => {
+                        onCustomServerChange(next);
+                      }, 700);
+                    }}
+                    onBlur={() => {
+                      if (serverTimerRef.current) {
+                        clearTimeout(serverTimerRef.current);
+                        serverTimerRef.current = null;
+                      }
+                      if (serverDraft !== customServer) {
+                        onCustomServerChange(serverDraft);
+                      }
+                    }}
+                    placeholder="Leave blank for default, or enter 192.168.1.20:9000"
+                    placeholderTextColor={colors.dim}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    style={[
+                      styles.input,
+                      {
+                        borderColor: colors.borderStrong,
+                        backgroundColor: colors.inputBg,
+                        color: colors.text,
+                      },
+                    ]}
+                  />
+                </View>
 
-            <View style={[styles.updateBox, { borderColor: colors.border, backgroundColor: colors.panel }]}>
-              <Text style={[styles.updateTitle, { color: colors.text }]}>App updates</Text>
-              <Text style={[styles.updateMeta, { color: colors.muted }]}>
-                Channel: {channel} · Runtime: {runtimeVersion}
-                {lastChecked ? ` · Checked ${lastChecked}` : ''}
-              </Text>
-              {updateMessage ? (
-                <Text style={[styles.updateMsg, { color: colors.orange }]}>{updateMessage}</Text>
-              ) : null}
+                <View style={[styles.updateBox, { borderColor: colors.border, backgroundColor: colors.panel }]}>
+                  <Text style={[styles.updateTitle, { color: colors.text }]}>Storage &amp; cache</Text>
+                  <Text style={[styles.updateMeta, { color: colors.muted }]}>
+                    {cacheStatus ?? 'Temporary received files are cleaned automatically when a session ends.'}
+                  </Text>
+                  <Button label="Clear temp cache" variant="ghost" onPress={onClearCache} />
+                </View>
 
-              {updateState === 'ready' ? (
-                <Button label="Restart & apply update" variant="primary" onPress={onApplyUpdate} />
-              ) : (
-                <Button
-                  label={
-                    updateState === 'checking'
-                      ? 'Checking…'
-                      : updateState === 'downloading'
-                        ? 'Downloading update…'
-                        : 'Check for updates'
-                  }
-                  loading={updateState === 'checking' || updateState === 'downloading'}
-                  onPress={onCheckUpdate}
-                />
-              )}
-            </View>
+                <View style={[styles.updateBox, { borderColor: colors.border, backgroundColor: colors.panel }]}>
+                  <Text style={[styles.updateTitle, { color: colors.text }]}>App updates</Text>
+                  <Text style={[styles.updateMeta, { color: colors.muted }]}>
+                    Channel: {channel} · Runtime: {runtimeVersion}
+                    {lastChecked ? ` · Checked ${lastChecked}` : ''}
+                  </Text>
+                  {updateMessage ? (
+                    <Text style={[styles.updateMsg, { color: colors.orange }]}>{updateMessage}</Text>
+                  ) : null}
+
+                  {updateState === 'ready' ? (
+                    <Button label="Restart & apply update" variant="primary" onPress={onApplyUpdate} />
+                  ) : (
+                    <Button
+                      label={
+                        updateState === 'checking'
+                          ? 'Checking…'
+                          : updateState === 'downloading'
+                            ? 'Downloading update…'
+                            : 'Check for updates'
+                      }
+                      loading={updateState === 'checking' || updateState === 'downloading'}
+                      onPress={onCheckUpdate}
+                    />
+                  )}
+                </View>
+              </>
+            ) : null}
           </ScrollView>
         </View>
       </KeyboardAvoidingView>
@@ -543,5 +625,64 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '600',
     lineHeight: 18,
+  },
+  tabBar: {
+    flexDirection: 'row',
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 4,
+    gap: 4,
+  },
+  tabBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: radius.md - 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  avatarCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    padding: space.md,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  avatarPreview: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarPreviewImg: {
+    width: 60,
+    height: 60,
+  },
+  avatarPreviewText: {
+    color: '#ffffff',
+    fontSize: 22,
+    fontWeight: '700',
+  },
+  avatarMeta: {
+    flex: 1,
+    gap: 4,
+  },
+  avatarBtns: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 4,
+  },
+  avatarBtn: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    minHeight: 34,
   },
 });
