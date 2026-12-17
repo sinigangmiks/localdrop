@@ -1612,3 +1612,9 @@ main {
     height: 230px;
   }
 }
+
+.transfer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

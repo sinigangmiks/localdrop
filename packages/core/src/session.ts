@@ -1,4 +1,4 @@
-import { DEFAULT_ICE_SERVERS } from './constants';
+import { DEFAULT_ICE_SERVERS, KEEPALIVE_INTERVAL_MS } from './constants';
 import { encodeControl, parseControl, type ControlMessage } from './protocol';
 import { peerIdForRoom } from './room';
 
@@ -72,6 +72,7 @@ export function defaultPeerOptions(
     debug: 0,
     config: {
       iceServers: iceServers.map((urls) => ({ urls })),
+      iceCandidatePoolSize: 4,
     },
   };
 }
@@ -112,6 +113,9 @@ export class LocalDropSession {
   private connection: PeerDataConnectionLike | null = null;
   private statusValue: SessionStatus = 'idle';
   private closed = false;
+  private keepAliveTimer: ReturnType<typeof setInterval> | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectAttempts = 0;
 
   constructor(options: SessionOptions) {
     this.options = options;
@@ -141,11 +145,12 @@ export class LocalDropSession {
 
     peer.on('open', () => {
       if (this.closed) return;
+      this.reconnectAttempts = 0;
       if (role === 'host') {
-        this.setStatus('waiting');
+        if (!this.connection) this.setStatus('waiting');
         return;
       }
-      this.connectAsGuest();
+      if (!this.connection) this.connectAsGuest();
     });
 
     peer.on('connection', (connection) => {
@@ -177,6 +182,11 @@ export class LocalDropSession {
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    this.stopKeepAlive();
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     try {
       this.connection?.close();
     } catch {
@@ -232,6 +242,7 @@ export class LocalDropSession {
     connection.on('open', () => {
       if (this.closed || this.connection !== connection) return;
       this.setStatus('connected');
+      this.startKeepAlive();
     });
 
     connection.on('data', (data) => {
@@ -240,6 +251,7 @@ export class LocalDropSession {
 
     connection.on('close', () => {
       if (this.connection !== connection) return;
+      this.stopKeepAlive();
       this.connection = null;
       if (this.closed) return;
       this.setStatus(this.options.role === 'host' ? 'waiting' : 'closed');
@@ -299,18 +311,41 @@ export class LocalDropSession {
       this.setStatus('reconnecting');
     }
     const peer = this.peer;
-    if (!peer?.reconnect) {
+    if (!peer?.reconnect || this.reconnectAttempts >= 3) {
       if (this.statusValue !== 'connected') this.setStatus('error');
       return;
     }
-    setTimeout(() => {
+    if (this.reconnectTimer) return;
+    const delay = 1200 * Math.pow(2, this.reconnectAttempts);
+    this.reconnectAttempts += 1;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
       if (this.closed) return;
       try {
         peer.reconnect?.();
       } catch {
         // The normal error path reports the failure.
       }
-    }, 1200);
+    }, delay);
+  }
+
+  private startKeepAlive(): void {
+    this.stopKeepAlive();
+    this.keepAliveTimer = setInterval(() => {
+      if (this.closed || !this.connected) return;
+      try {
+        this.connection?.send(encodeControl({ t: 'ping', ts: Date.now() }));
+      } catch {
+        // Ignore transient keepalive failures; channel close/error handles drops.
+      }
+    }, KEEPALIVE_INTERVAL_MS);
+  }
+
+  private stopKeepAlive(): void {
+    if (this.keepAliveTimer) {
+      clearInterval(this.keepAliveTimer);
+      this.keepAliveTimer = null;
+    }
   }
 
   private setStatus(status: SessionStatus, detail?: string): void {

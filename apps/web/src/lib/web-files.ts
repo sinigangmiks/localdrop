@@ -81,6 +81,24 @@ export async function saveFileBlobs(files: readonly SavedFileBlob[]): Promise<vo
   }
 }
 
+export async function shareFileBlobs(files: readonly SavedFileBlob[]): Promise<boolean> {
+  if (files.length === 0 || typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
+    return false;
+  }
+  const shareFiles = files.map(
+    (entry) => new File([entry.blob], entry.name, { type: entry.blob.type || 'application/octet-stream' }),
+  );
+  if (typeof navigator.canShare === 'function' && !navigator.canShare({ files: shareFiles })) {
+    return false;
+  }
+  try {
+    await navigator.share({ files: shareFiles, title: 'LocalDrop' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function triggerDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');

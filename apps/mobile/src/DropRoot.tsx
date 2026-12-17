@@ -156,9 +156,13 @@ export function DropRoot() {
               transfers={drop.transfers}
               connected={connected}
               error={drop.error}
+              notice={drop.notice}
+              onDismissNotice={drop.dismissNotice}
               onChooseFiles={drop.chooseAndSend}
+              onRequestFiles={drop.requestFiles}
               onCancelTransfer={drop.cancelTransfer}
               onSaveTransfer={drop.saveReceived}
+              onShareTransfer={drop.shareReceived}
               onShareCode={drop.shareCode}
               onLeave={drop.leave}
             />

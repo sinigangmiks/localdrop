@@ -18,6 +18,7 @@ interface RoomProps {
   onRequestFiles: () => void;
   onCancel: (id: string) => void;
   onSave: (id: string) => void;
+  onShare: (id: string) => void;
   canSave: (id: string) => boolean;
   onLeave: () => void;
 }
@@ -34,6 +35,7 @@ export function Room({
   onRequestFiles,
   onCancel,
   onSave,
+  onShare,
   canSave,
   onLeave,
 }: RoomProps) {
@@ -130,7 +132,13 @@ export function Room({
           <div className="list-head">
             <span className="eyebrow">Activity</span>
           </div>
-          <TransferList transfers={transfers} onCancel={onCancel} onSave={onSave} canSave={canSave} />
+          <TransferList
+            transfers={transfers}
+            onCancel={onCancel}
+            onSave={onSave}
+            onShare={onShare}
+            canSave={canSave}
+          />
         </div>
       </div>
 

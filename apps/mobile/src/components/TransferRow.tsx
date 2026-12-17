@@ -1,5 +1,5 @@
 import { formatBytes, formatPercent } from '@localdrop/core';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { TransferStatus, TransferView } from '../lib/types';
 import { radius, space } from '../theme';
@@ -18,9 +18,10 @@ interface TransferRowProps {
   transfer: TransferView;
   onCancel: (id: string) => void;
   onSave?: () => void;
+  onShare?: () => void;
 }
 
-export function TransferRow({ transfer, onCancel, onSave }: TransferRowProps) {
+export function TransferRow({ transfer, onCancel, onSave, onShare }: TransferRowProps) {
   const { colors } = useTheme();
   const percent = transfer.totalBytes > 0 ? (transfer.bytes / transfer.totalBytes) * 100 : 0;
   const title =
@@ -30,6 +31,24 @@ export function TransferRow({ transfer, onCancel, onSave }: TransferRowProps) {
     transfer.status === 'failed' ||
     transfer.status === 'cancelled' ||
     transfer.status === 'declined';
+
+  const startedAtRef = useRef<number | null>(null);
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    if (transfer.status !== 'active') return;
+    if (!startedAtRef.current) startedAtRef.current = Date.now();
+    const timer = setInterval(() => setTick((t) => t + 1), 1000);
+    return () => clearInterval(timer);
+  }, [transfer.status]);
+
+  const elapsedSec = startedAtRef.current
+    ? Math.max(0.4, (Date.now() - startedAtRef.current) / 1000)
+    : 0;
+  const speedBps =
+    transfer.status === 'active' && elapsedSec > 0 && transfer.bytes > 0
+      ? transfer.bytes / elapsedSec
+      : 0;
 
   const shimmer = useRef(new Animated.Value(1)).current;
   useEffect(() => {
@@ -102,23 +121,40 @@ export function TransferRow({ transfer, onCancel, onSave }: TransferRowProps) {
           <Text style={[styles.meta, { color: colors.muted }]} numberOfLines={2}>
             {STATUS_TEXT[transfer.status]}
             {transfer.status === 'active'
-              ? ` · ${formatBytes(transfer.bytes)} of ${formatBytes(transfer.totalBytes)} (${formatPercent(percent)})`
+              ? ` · ${formatBytes(transfer.bytes)} / ${formatBytes(transfer.totalBytes)} (${formatPercent(percent)})${
+                  speedBps > 0 ? ` · ${formatBytes(speedBps)}/s` : ''
+                }`
               : ''}
             {transfer.error ? ` · ${transfer.error}` : ''}
           </Text>
-          {active ? (
-            <Pressable onPress={() => onCancel(transfer.id)} hitSlop={8}>
-              <Text style={[styles.actionText, { color: colors.orange }]}>Cancel</Text>
-            </Pressable>
-          ) : onSave ? (
-            <Pressable
-              onPress={onSave}
-              hitSlop={8}
-              style={[styles.saveBtn, { backgroundColor: colors.orange }]}
-            >
-              <Text style={styles.saveBtnText}>Save file</Text>
-            </Pressable>
-          ) : null}
+          <View style={styles.rowActions}>
+            {active ? (
+              <Pressable onPress={() => onCancel(transfer.id)} hitSlop={8}>
+                <Text style={[styles.actionText, { color: colors.orange }]}>Cancel</Text>
+              </Pressable>
+            ) : (
+              <>
+                {onShare ? (
+                  <Pressable
+                    onPress={onShare}
+                    hitSlop={8}
+                    style={[styles.shareBtn, { borderColor: colors.borderStrong }]}
+                  >
+                    <Text style={[styles.actionText, { color: colors.text }]}>Share</Text>
+                  </Pressable>
+                ) : null}
+                {onSave ? (
+                  <Pressable
+                    onPress={onSave}
+                    hitSlop={8}
+                    style={[styles.saveBtn, { backgroundColor: colors.orange }]}
+                  >
+                    <Text style={styles.saveBtnText}>Save file</Text>
+                  </Pressable>
+                ) : null}
+              </>
+            )}
+          </View>
         </View>
       </View>
     </View>
@@ -163,7 +199,7 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   track: {
-    height: 7,
+    height: 8,
     borderRadius: radius.pill,
     overflow: 'hidden',
   },
@@ -173,9 +209,9 @@ const styles = StyleSheet.create({
   },
   metaRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    gap: space.md,
+    gap: space.sm,
   },
   meta: {
     flex: 1,
@@ -183,9 +219,20 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     fontVariant: ['tabular-nums'],
   },
+  rowActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   actionText: {
     fontSize: 12.5,
     fontWeight: '600',
+  },
+  shareBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   saveBtn: {
     paddingHorizontal: 12,

@@ -22,6 +22,7 @@ import {
   createBrowserOutgoingFile,
   createDownloadSink,
   saveFileBlobs,
+  shareFileBlobs,
   type SavedFileBlob,
 } from './web-files';
 
@@ -55,6 +56,7 @@ export interface LocalDropController {
   declineOffer: () => void;
   cancelTransfer: (id: string) => void;
   saveTransfer: (id: string) => void;
+  shareTransfer: (id: string) => void;
   hasSavedFiles: (id: string) => boolean;
   dismissError: () => void;
   notice: string | null;
@@ -427,6 +429,14 @@ export function useLocalDrop(displayName?: string): LocalDropController {
     void saveFileBlobs(files);
   }, []);
 
+  const shareTransfer = useCallback((id: string) => {
+    const files = savedBlobsRef.current[id];
+    if (!files || files.length === 0) return;
+    void shareFileBlobs(files).then((shared) => {
+      if (!shared) setNotice('Sharing files directly is not supported by this browser — use Save file.');
+    });
+  }, []);
+
   const hasSavedFiles = useCallback(
     (id: string) => (savedBlobsRef.current[id]?.length ?? 0) > 0,
     [],
@@ -455,6 +465,7 @@ export function useLocalDrop(displayName?: string): LocalDropController {
   useEffect(() => {
     return () => {
       sessionRef.current?.close();
+      savedBlobsRef.current = {};
     };
   }, []);
 
@@ -477,6 +488,7 @@ export function useLocalDrop(displayName?: string): LocalDropController {
     declineOffer,
     cancelTransfer,
     saveTransfer,
+    shareTransfer,
     hasSavedFiles,
     dismissError,
     notice,

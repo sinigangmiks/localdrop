@@ -23,7 +23,10 @@ export const MAX_FILES = 65_535;
 export const DEFAULT_ICE_SERVERS = [
   'stun:stun.l.google.com:19302',
   'stun:stun1.l.google.com:19302',
+  'stun:stun2.l.google.com:19302',
 ] as const;
+
+export const KEEPALIVE_INTERVAL_MS = 15_000;
 
 /** PeerJS public broker. Self-host and override for offline/LAN-only use. */
 export const PEERJS_CLOUD = {

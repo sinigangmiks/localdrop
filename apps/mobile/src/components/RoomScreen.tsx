@@ -1,7 +1,9 @@
-import { formatRoomCode, type SessionStatus } from '@localdrop/core';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { formatRoomCode, roomJoinUrl, type SessionStatus } from '@localdrop/core';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { webAppUrl } from '../lib/env';
 import type { TransferView } from '../lib/types';
 import { radius, space } from '../theme';
+import { QrMatrix } from './QrMatrix';
 import { TransferRow } from './TransferRow';
 import { Button, Card, Eyebrow, StatusDot, useTheme } from './ui';
 
@@ -13,9 +15,13 @@ interface RoomScreenProps {
   transfers: TransferView[];
   connected: boolean;
   error: string | null;
+  notice: string | null;
+  onDismissNotice: () => void;
   onChooseFiles: () => void;
+  onRequestFiles: () => void;
   onCancelTransfer: (id: string) => void;
   onSaveTransfer: (id: string) => void;
+  onShareTransfer: (id: string) => void;
   onShareCode: () => Promise<void> | void;
   onLeave: () => void;
 }
@@ -47,9 +53,13 @@ export function RoomScreen({
   transfers,
   connected,
   error,
+  notice,
+  onDismissNotice,
   onChooseFiles,
+  onRequestFiles,
   onCancelTransfer,
   onSaveTransfer,
+  onShareTransfer,
   onShareCode,
   onLeave,
 }: RoomScreenProps) {
@@ -118,6 +128,10 @@ export function RoomScreen({
         <Eyebrow>{role === 'host' ? 'Your code' : 'Joined with'}</Eyebrow>
         <Text style={[styles.code, { color: colors.orange }]}>{formatRoomCode(code)}</Text>
 
+        {!connected ? (
+          <QrMatrix value={webAppUrl ? roomJoinUrl(webAppUrl, code) : code} />
+        ) : null}
+
         <View style={styles.statusRow}>
           <StatusDot tone={tone} />
           <Text style={[styles.status, { color: colors.muted }]}>
@@ -133,8 +147,24 @@ export function RoomScreen({
         {error ? <Text style={[styles.error, { color: colors.red }]}>{error}</Text> : null}
       </Card>
 
+      {notice ? (
+        <View style={[styles.noticeBar, { borderColor: colors.orange, backgroundColor: colors.panel }]}>
+          <Text style={[styles.noticeText, { color: colors.text }]}>{notice}</Text>
+          <Pressable onPress={onDismissNotice} hitSlop={8}>
+            <Text style={[styles.noticeDismiss, { color: colors.orange }]}>Dismiss</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
       <Card style={styles.section}>
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>Send files</Text>
+        <View style={styles.sectionHeadRow}>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>Send files</Text>
+          {connected ? (
+            <Pressable onPress={onRequestFiles} hitSlop={8}>
+              <Text style={[styles.requestLink, { color: colors.orange }]}>Request files</Text>
+            </Pressable>
+          ) : null}
+        </View>
         <Text style={[styles.sectionHint, { color: colors.muted }]}>
           {connected
             ? 'Pick anything from this device — photos, video, documents.'
@@ -164,6 +194,11 @@ export function RoomScreen({
                 onSave={
                   transfer.direction === 'receive' && transfer.status === 'done'
                     ? () => onSaveTransfer(transfer.id)
+                    : undefined
+                }
+                onShare={
+                  transfer.direction === 'receive' && transfer.status === 'done'
+                    ? () => onShareTransfer(transfer.id)
                     : undefined
                 }
               />
@@ -241,6 +276,33 @@ const styles = StyleSheet.create({
   },
   section: {
     gap: space.md,
+  },
+  sectionHeadRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  requestLink: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  noticeBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.sm,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm + 2,
+    borderRadius: radius.md,
+    borderWidth: 1,
+  },
+  noticeText: {
+    flex: 1,
+    fontSize: 13,
+  },
+  noticeDismiss: {
+    fontSize: 12.5,
+    fontWeight: '700',
   },
   sectionTitle: {
     fontSize: 16,

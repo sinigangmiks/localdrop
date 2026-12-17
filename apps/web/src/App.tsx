@@ -117,6 +117,7 @@ export default function App() {
             onRequestFiles={drop.requestFiles}
             onCancel={drop.cancelTransfer}
             onSave={drop.saveTransfer}
+            onShare={drop.shareTransfer}
             canSave={drop.hasSavedFiles}
             onLeave={drop.leave}
           />

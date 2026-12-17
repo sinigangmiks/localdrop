@@ -20,7 +20,14 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Share } from 'react-native';
 import { iceServers, peerOptions, platform, webAppUrl } from '../lib/env';
-import { createReceiveSink, pickFiles, shareFiles } from '../lib/files';
+import {
+  cleanupCachedFiles,
+  createReceiveSink,
+  pickFiles,
+  saveFilesToDevice,
+  shareFiles,
+  type ReceivedFileRecord,
+} from '../lib/files';
 import { PeerImpl } from '../lib/peer';
 import type { TransferView } from '../lib/types';
 
@@ -41,6 +48,7 @@ interface UseDropResult {
   code: string;
   status: SessionStatus;
   error: string | null;
+  notice: string | null;
   peerName: string | null;
   incomingOffer: OfferMessage | null;
   transfers: TransferView[];
@@ -49,13 +57,16 @@ interface UseDropResult {
   join: (code: string) => void;
   leave: () => void;
   chooseAndSend: () => void;
+  requestFiles: () => void;
   acceptOffer: () => void;
   declineOffer: () => void;
   cancelTransfer: (id: string) => void;
   saveReceived: (id: string) => void;
+  shareReceived: (id: string) => void;
   shareCode: () => void;
   reportError: (message: string) => void;
   dismissError: () => void;
+  dismissNotice: () => void;
 }
 
 export function useDrop(displayName?: string): UseDropResult {
@@ -64,6 +75,7 @@ export function useDrop(displayName?: string): UseDropResult {
   const [code, setCode] = useState('');
   const [status, setStatus] = useState<SessionStatus>('idle');
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [peerName, setPeerName] = useState<string | null>(null);
   const [incomingOffer, setIncomingOffer] = useState<OfferMessage | null>(null);
   const [transfers, setTransfers] = useState<TransferView[]>([]);
@@ -74,9 +86,25 @@ export function useDrop(displayName?: string): UseDropResult {
   const outgoingOffersRef = useRef<Map<string, OutgoingOffer>>(new Map());
   const receiverRef = useRef<ActiveReceiver | null>(null);
   const incomingRef = useRef<OfferMessage | null>(null);
-  const receivedUrisRef = useRef<Record<string, string[]>>({});
+  const receivedRecordsRef = useRef<Record<string, ReceivedFileRecord[]>>({});
   const displayNameRef = useRef(displayName);
   displayNameRef.current = displayName;
+
+  const cleanupSessionResources = useCallback(() => {
+    sessionRef.current?.close();
+    senderRef.current?.cancel();
+    receiverRef.current?.receiver.dispose();
+
+    sessionRef.current = null;
+    senderRef.current = null;
+    receiverRef.current = null;
+    outgoingOffersRef.current.forEach((offer) => offer.files.forEach((f) => f.dispose?.()));
+    outgoingOffersRef.current.clear();
+    incomingRef.current = null;
+
+    Object.values(receivedRecordsRef.current).forEach((records) => cleanupCachedFiles(records));
+    receivedRecordsRef.current = {};
+  }, []);
 
   const patchTransfer = useCallback((id: string, patch: Partial<TransferView>) => {
     setTransfers((current) =>
@@ -191,6 +219,10 @@ export function useDrop(displayName?: string): UseDropResult {
         case 'progress':
         case 'ping':
           break;
+
+        case 'request-drop':
+          setNotice(`${message.fromName} requested you to send a file.`);
+          break;
       }
     },
     [patchTransfer, startSender],
@@ -198,22 +230,13 @@ export function useDrop(displayName?: string): UseDropResult {
 
   const connect = useCallback(
     (nextRole: 'host' | 'guest', nextCode: string) => {
-      sessionRef.current?.close();
-      senderRef.current?.cancel();
-      receiverRef.current?.receiver.dispose();
-
-      sessionRef.current = null;
-      senderRef.current = null;
-      receiverRef.current = null;
-      outgoingOffersRef.current.forEach((offer) => offer.files.forEach((f) => f.dispose?.()));
-      outgoingOffersRef.current.clear();
-      incomingRef.current = null;
-      receivedUrisRef.current = {};
+      cleanupSessionResources();
 
       setIncomingOffer(null);
       setTransfers([]);
       setReceivedFiles({});
       setError(null);
+      setNotice(null);
       setPeerName(null);
       setRole(nextRole);
       setCode(nextCode);
@@ -245,21 +268,11 @@ export function useDrop(displayName?: string): UseDropResult {
       sessionRef.current = session;
       session.start();
     },
-    [handleBinary, handleControl],
+    [cleanupSessionResources, handleBinary, handleControl],
   );
 
   const leave = useCallback(() => {
-    sessionRef.current?.close();
-    senderRef.current?.cancel();
-    receiverRef.current?.receiver.dispose();
-
-    sessionRef.current = null;
-    senderRef.current = null;
-    receiverRef.current = null;
-    outgoingOffersRef.current.forEach((offer) => offer.files.forEach((f) => f.dispose?.()));
-    outgoingOffersRef.current.clear();
-    incomingRef.current = null;
-    receivedUrisRef.current = {};
+    cleanupSessionResources();
 
     setIncomingOffer(null);
     setTransfers([]);
@@ -267,9 +280,10 @@ export function useDrop(displayName?: string): UseDropResult {
     setStatus('idle');
     setPeerName(null);
     setError(null);
+    setNotice(null);
     setCode('');
     setPhase('home');
-  }, []);
+  }, [cleanupSessionResources]);
 
   const startHosting = useCallback(() => {
     connect('host', generateRoomCode());
@@ -325,6 +339,16 @@ export function useDrop(displayName?: string): UseDropResult {
     })();
   }, [addTransfer]);
 
+  const requestFiles = useCallback(() => {
+    const session = sessionRef.current;
+    if (!session) return;
+    const fallback =
+      platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android phone' : 'Mobile device';
+    const label = displayNameRef.current?.trim() || fallback;
+    session.sendControl({ t: 'request-drop', fromName: label });
+    setNotice('Sent a file request to the other device.');
+  }, []);
+
   const acceptOffer = useCallback(() => {
     const offer = incomingRef.current;
     const session = sessionRef.current;
@@ -332,21 +356,21 @@ export function useDrop(displayName?: string): UseDropResult {
 
     receiverRef.current?.receiver.dispose(new Error('superseded'));
     receiverRef.current = null;
-    receivedUrisRef.current[offer.transferId] = [];
+    receivedRecordsRef.current[offer.transferId] = [];
 
     const receiver = new TransferReceiver({
       createSink: (meta) =>
-        createReceiveSink(meta, (uri) => {
-          const list = receivedUrisRef.current[offer.transferId] ?? [];
-          list.push(uri);
-          receivedUrisRef.current[offer.transferId] = list;
+        createReceiveSink(meta, (record) => {
+          const list = receivedRecordsRef.current[offer.transferId] ?? [];
+          list.push(record);
+          receivedRecordsRef.current[offer.transferId] = list;
         }),
       onProgress: (progress) => {
         patchTransfer(offer.transferId, { bytes: progress.totalBytesReceived, status: 'active' });
       },
       onDone: () => {
         receiverRef.current = null;
-        const count = receivedUrisRef.current[offer.transferId]?.length ?? 0;
+        const count = receivedRecordsRef.current[offer.transferId]?.length ?? 0;
         setReceivedFiles((current) => ({ ...current, [offer.transferId]: count }));
         patchTransfer(offer.transferId, { status: 'done' });
       },
@@ -405,8 +429,24 @@ export function useDrop(displayName?: string): UseDropResult {
   );
 
   const saveReceived = useCallback((id: string) => {
-    const uris = receivedUrisRef.current[id] ?? [];
-    void shareFiles(uris).catch(() => {
+    const records = receivedRecordsRef.current[id] ?? [];
+    void saveFilesToDevice(records)
+      .then((res) => {
+        if (res.canceled) return;
+        setNotice(
+          res.savedCount === 1
+            ? `Saved "${records[0]?.name ?? 'file'}" to your chosen folder.`
+            : `Saved ${res.savedCount} files to your chosen folder.`,
+        );
+      })
+      .catch((cause) => {
+        setError(cause instanceof Error ? cause.message : 'Could not save the received files.');
+      });
+  }, []);
+
+  const shareReceived = useCallback((id: string) => {
+    const records = receivedRecordsRef.current[id] ?? [];
+    void shareFiles(records).catch(() => {
       setError('Could not open the share sheet for the received files.');
     });
   }, []);
@@ -427,11 +467,15 @@ export function useDrop(displayName?: string): UseDropResult {
     setError(null);
   }, []);
 
+  const dismissNotice = useCallback(() => {
+    setNotice(null);
+  }, []);
+
   useEffect(() => {
     return () => {
-      sessionRef.current?.close();
+      cleanupSessionResources();
     };
-  }, []);
+  }, [cleanupSessionResources]);
 
   return {
     phase,
@@ -439,6 +483,7 @@ export function useDrop(displayName?: string): UseDropResult {
     code,
     status,
     error,
+    notice,
     peerName,
     incomingOffer,
     transfers,
@@ -447,12 +492,15 @@ export function useDrop(displayName?: string): UseDropResult {
     join,
     leave,
     chooseAndSend,
+    requestFiles,
     acceptOffer,
     declineOffer,
     cancelTransfer,
     saveReceived,
+    shareReceived,
     shareCode,
     reportError,
     dismissError,
+    dismissNotice,
   };
 }

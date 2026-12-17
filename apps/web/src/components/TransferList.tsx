@@ -15,10 +15,11 @@ interface TransferListProps {
   transfers: TransferView[];
   onCancel: (id: string) => void;
   onSave?: (id: string) => void;
+  onShare?: (id: string) => void;
   canSave?: (id: string) => boolean;
 }
 
-export function TransferList({ transfers, onCancel, onSave, canSave }: TransferListProps) {
+export function TransferList({ transfers, onCancel, onSave, onShare, canSave }: TransferListProps) {
   const startedAtRef = useRef<Record<string, number>>({});
   const [, setTick] = useState(0);
 
@@ -104,15 +105,27 @@ export function TransferList({ transfers, onCancel, onSave, canSave }: TransferL
                 {!active &&
                   transfer.direction === 'receive' &&
                   transfer.status === 'done' &&
-                  onSave &&
                   (!canSave || canSave(transfer.id)) && (
-                    <button
-                      type="button"
-                      className="btn primary btn-xs"
-                      onClick={() => onSave(transfer.id)}
-                    >
-                      Save file
-                    </button>
+                    <span className="transfer-actions">
+                      {onShare && typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+                        <button
+                          type="button"
+                          className="btn ghost btn-xs"
+                          onClick={() => onShare(transfer.id)}
+                        >
+                          Share
+                        </button>
+                      )}
+                      {onSave && (
+                        <button
+                          type="button"
+                          className="btn primary btn-xs"
+                          onClick={() => onSave(transfer.id)}
+                        >
+                          Save file
+                        </button>
+                      )}
+                    </span>
                   )}
               </div>
             </div>

@@ -1,11 +1,17 @@
 import type { FileMeta, FileSink, OutgoingFile } from '@localdrop/core';
 import * as DocumentPicker from 'expo-document-picker';
-import { File, FileMode, Paths, type FileHandle } from 'expo-file-system';
+import { Directory, File, FileMode, Paths, type FileHandle } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
 export interface PickedFile {
   meta: FileMeta;
   outgoing: OutgoingFile;
+}
+
+export interface ReceivedFileRecord {
+  uri: string;
+  name: string;
+  mime: string;
 }
 
 function safeFilename(name: string): string {
@@ -91,11 +97,11 @@ export async function pickFiles(startId: number): Promise<PickedFile[]> {
 
 /**
  * Streams incoming chunks straight to a cache file, so memory use stays flat
- * regardless of file size. The URI is handed back once the file is complete.
+ * regardless of file size. The record is handed back once the file is complete.
  */
 export async function createReceiveSink(
   meta: FileMeta,
-  onReady: (uri: string) => void,
+  onReady: (record: ReceivedFileRecord) => void,
 ): Promise<FileSink> {
   const file = new File(Paths.cache, `localdrop-${Date.now()}-${safeFilename(meta.name)}`);
   try {
@@ -117,7 +123,11 @@ export async function createReceiveSink(
       if (closed) return;
       closed = true;
       handle.close();
-      onReady(file.uri);
+      onReady({
+        uri: file.uri,
+        name: safeFilename(meta.name),
+        mime: meta.mime || 'application/octet-stream',
+      });
     },
     abort: () => {
       if (closed) return;
@@ -136,10 +146,56 @@ export async function createReceiveSink(
   };
 }
 
-export async function shareFiles(uris: readonly string[]): Promise<void> {
-  if (uris.length === 0) return;
+/**
+ * Saves received files directly to a user-chosen folder (e.g. Downloads)
+ * instead of opening the system share sheet.
+ */
+export async function saveFilesToDevice(
+  records: readonly ReceivedFileRecord[],
+): Promise<{ savedCount: number; canceled: boolean }> {
+  if (records.length === 0) return { savedCount: 0, canceled: false };
+
+  let directory: Directory;
+  try {
+    directory = await Directory.pickDirectoryAsync();
+  } catch (error) {
+    const msg = error instanceof Error ? error.message.toLowerCase() : '';
+    if (msg.includes('cancel') || msg.includes('abort')) {
+      return { savedCount: 0, canceled: true };
+    }
+    throw error;
+  }
+
+  let savedCount = 0;
+  for (const record of records) {
+    const source = new File(record.uri);
+    const target = directory.createFile(record.name, record.mime || 'application/octet-stream');
+    try {
+      source.copy(target);
+    } catch {
+      await source.readableStream().pipeTo(target.writableStream());
+    }
+    savedCount += 1;
+  }
+
+  return { savedCount, canceled: false };
+}
+
+export async function shareFiles(records: readonly ReceivedFileRecord[]): Promise<void> {
+  if (records.length === 0) return;
   if (!(await Sharing.isAvailableAsync())) return;
-  for (const uri of uris) {
-    await Sharing.shareAsync(uri, { dialogTitle: 'Save received file' });
+  for (const record of records) {
+    await Sharing.shareAsync(record.uri, { dialogTitle: `Share ${record.name}` });
+  }
+}
+
+export function cleanupCachedFiles(records: readonly ReceivedFileRecord[]): void {
+  for (const record of records) {
+    try {
+      const file = new File(record.uri);
+      if (file.exists) file.delete();
+    } catch {
+      // Best-effort cleanup of temp cache files.
+    }
   }
 }
