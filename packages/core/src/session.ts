@@ -179,6 +179,33 @@ export class LocalDropSession {
     return this.connection?.dataChannel?.bufferedAmount ?? 0;
   }
 
+  /**
+   * Called when an app returns from background (e.g. Android AppState -> active).
+   * Reconnects the signaling socket and, for guests, re-dials the host if the
+   * OS dropped the DataChannel while suspended.
+   */
+  ensureAlive(): void {
+    if (this.closed || !this.peer) return;
+    if (this.peer.open === false && this.peer.reconnect) {
+      try {
+        this.peer.reconnect();
+      } catch {
+        // Error handler handles reconnect failures.
+      }
+    }
+    if (this.connection?.open) {
+      try {
+        this.connection.send(encodeControl({ t: 'ping', ts: Date.now() }));
+      } catch {
+        // Ignore; close listener will trigger below if dead.
+      }
+      return;
+    }
+    if (this.options.role === 'guest' && this.peer.open !== false && !this.connection) {
+      this.connectAsGuest();
+    }
+  }
+
   close(): void {
     if (this.closed) return;
     this.closed = true;
@@ -254,7 +281,23 @@ export class LocalDropSession {
       this.stopKeepAlive();
       this.connection = null;
       if (this.closed) return;
-      this.setStatus(this.options.role === 'host' ? 'waiting' : 'closed');
+      if (this.options.role === 'host') {
+        this.setStatus('waiting');
+        return;
+      }
+      // If a guest DataChannel drops unexpectedly, attempt a quick re-dial before closing.
+      if (this.peer && this.peer.open !== false && this.reconnectAttempts < 2) {
+        this.reconnectAttempts += 1;
+        this.setStatus('reconnecting');
+        this.reconnectTimer = setTimeout(() => {
+          this.reconnectTimer = null;
+          if (!this.closed && !this.connection) {
+            this.connectAsGuest();
+          }
+        }, 1000);
+        return;
+      }
+      this.setStatus('closed');
     });
 
     connection.on('error', (error) => {

@@ -1,5 +1,6 @@
 import {
   DEFAULT_CHUNK_SIZE,
+  IDLE_TIMEOUT_MS,
   LocalDropSession,
   PROTOCOL_VERSION,
   TransferReceiver,
@@ -18,7 +19,7 @@ import {
   type SessionStatus,
 } from '@localdrop/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Share, Vibration } from 'react-native';
+import { AppState, Share, Vibration } from 'react-native';
 import { getPeerOptions, iceServers, platform, webAppUrl } from '../lib/env';
 import {
   buildOutgoingFromUris,
@@ -105,8 +106,18 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
   const receivedRecordsRef = useRef<Record<string, ReceivedFileRecord[]>>({});
   const displayNameRef = useRef(displayName);
   displayNameRef.current = displayName;
+  const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const touchActivityRef = useRef<() => void>(() => undefined);
+
+  const clearIdleTimer = useCallback(() => {
+    if (idleTimerRef.current) {
+      clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = null;
+    }
+  }, []);
 
   const cleanupSessionResources = useCallback(() => {
+    clearIdleTimer();
     sessionRef.current?.close();
     senderRef.current?.cancel();
     receiverRef.current?.receiver.dispose();
@@ -184,6 +195,7 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
           break;
 
         case 'offer':
+          touchActivityRef.current();
           if (incomingRef.current && sessionRef.current) {
             sessionRef.current.sendControl({
               t: 'reject',
@@ -197,6 +209,7 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
           break;
 
         case 'accept':
+          touchActivityRef.current();
           void startSender(message.transferId);
           break;
 
@@ -238,11 +251,13 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
           break;
 
         case 'request-drop':
+          touchActivityRef.current();
           Vibration.vibrate([0, 100, 60, 100]);
           setNotice(`${message.fromName} requested you to send a file.`);
           break;
 
         case 'chat':
+          touchActivityRef.current();
           Vibration.vibrate(40);
           setMessages((current) => [
             ...current,
@@ -279,6 +294,7 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
         onStatus: (next) => {
           setStatus(next);
           if (next === 'connected') {
+            touchActivityRef.current();
             const fallback =
               platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android phone' : 'Mobile device';
             const label = displayNameRef.current?.trim() || fallback;
@@ -294,6 +310,7 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
 
       sessionRef.current = session;
       session.start();
+      touchActivityRef.current();
     },
     [cleanupSessionResources, customServer, handleBinary, handleControl],
   );
@@ -312,6 +329,17 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
     setCode('');
     setPhase('home');
   }, [cleanupSessionResources]);
+
+  const touchActivity = useCallback(() => {
+    clearIdleTimer();
+    if (!sessionRef.current) return;
+    idleTimerRef.current = setTimeout(() => {
+      if (!sessionRef.current) return;
+      leave();
+      setNotice('Room closed after 5 minutes of inactivity.');
+    }, IDLE_TIMEOUT_MS);
+  }, [clearIdleTimer, leave]);
+  touchActivityRef.current = touchActivity;
 
   const startHosting = useCallback(() => {
     connect('host', generateRoomCode());
@@ -349,6 +377,7 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
       const totalBytes = metas.reduce((total, meta) => total + meta.size, 0);
 
       outgoingOffersRef.current.set(transferId, { transferId, files, totalBytes });
+      touchActivity();
       addTransfer({
         id: transferId,
         direction: 'send',
@@ -399,7 +428,8 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
     const ts = Date.now();
     session.sendControl({ t: 'chat', id, text, ts });
     setMessages((current) => [...current, { id, sender: 'me', text, ts }]);
-  }, []);
+    touchActivity();
+  }, [touchActivity]);
 
   const requestFiles = useCallback(() => {
     const session = sessionRef.current;
@@ -409,7 +439,8 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
     const label = displayNameRef.current?.trim() || fallback;
     session.sendControl({ t: 'request-drop', fromName: label });
     setNotice('Sent a file request to the other device.');
-  }, []);
+    touchActivity();
+  }, [touchActivity]);
 
   const acceptOffer = useCallback(() => {
     const offer = incomingRef.current;
@@ -534,7 +565,13 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
   }, []);
 
   useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        sessionRef.current?.ensureAlive();
+      }
+    });
     return () => {
+      sub.remove();
       cleanupSessionResources();
     };
   }, [cleanupSessionResources]);

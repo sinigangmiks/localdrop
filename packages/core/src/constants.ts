@@ -28,6 +28,9 @@ export const DEFAULT_ICE_SERVERS = [
 
 export const KEEPALIVE_INTERVAL_MS = 15_000;
 
+/** Automatically close idle rooms after 5 minutes without chats or file transfers. */
+export const IDLE_TIMEOUT_MS = 5 * 60 * 1000;
+
 /** PeerJS public broker. Self-host and override for offline/LAN-only use. */
 export const PEERJS_CLOUD = {
   host: '0.peerjs.com',

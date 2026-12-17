@@ -1,5 +1,6 @@
 import {
   DEFAULT_CHUNK_SIZE,
+  IDLE_TIMEOUT_MS,
   LocalDropSession,
   PROTOCOL_VERSION,
   TransferReceiver,
@@ -86,6 +87,14 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
 
   const displayNameRef = useRef(displayName);
   displayNameRef.current = displayName;
+  const idleTimerRef = useRef<number | null>(null);
+
+  const clearIdleTimer = useCallback(() => {
+    if (idleTimerRef.current) {
+      window.clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = null;
+    }
+  }, []);
 
   const sessionRef = useRef<LocalDropSession | null>(null);
   const senderRef = useRef<TransferSender | null>(null);
@@ -157,6 +166,7 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
           break;
 
         case 'offer':
+          touchActivity();
           if (incomingRef.current && sessionRef.current) {
             sessionRef.current.sendControl({
               t: 'reject',
@@ -169,6 +179,7 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
           break;
 
         case 'accept':
+          touchActivity();
           void startSender(message.transferId);
           break;
 
@@ -204,10 +215,12 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
           break;
 
         case 'request-drop':
+          touchActivity();
           setNotice(`${message.fromName} requested you to send a file.`);
           break;
 
         case 'chat':
+          touchActivity();
           setMessages((current) => [
             ...current,
             { id: message.id, sender: 'peer', text: message.text, ts: message.ts },
@@ -268,6 +281,7 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
   );
 
   const leave = useCallback(() => {
+    clearIdleTimer();
     sessionRef.current?.close();
     senderRef.current?.cancel();
     receiverRef.current?.receiver.dispose();
@@ -288,6 +302,16 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
     setCode('');
     setPhase('home');
   }, []);
+
+  const touchActivity = useCallback(() => {
+    clearIdleTimer();
+    if (!sessionRef.current) return;
+    idleTimerRef.current = window.setTimeout(() => {
+      if (!sessionRef.current) return;
+      leave();
+      setNotice('Room closed after 5 minutes of inactivity.');
+    }, IDLE_TIMEOUT_MS);
+  }, [clearIdleTimer, leave]);
 
   const startHosting = useCallback(() => {
     connect('host', generateRoomCode());
@@ -310,7 +334,8 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
     const ts = Date.now();
     session.sendControl({ t: 'chat', id, text, ts });
     setMessages((current) => [...current, { id, sender: 'me', text, ts }]);
-  }, []);
+    touchActivity();
+  }, [touchActivity]);
 
   const requestFiles = useCallback(() => {
     const session = sessionRef.current;
@@ -318,7 +343,8 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
     const label = displayNameRef.current?.trim() || 'Web browser';
     session.sendControl({ t: 'request-drop', fromName: label });
     setNotice('Sent a file request to the other device.');
-  }, []);
+    touchActivity();
+  }, [touchActivity]);
 
   const join = useCallback(
     (raw: string) => {
@@ -354,6 +380,7 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
 
       const totalBytes = metas.reduce((total, meta) => total + meta.size, 0);
       outgoingOffersRef.current.set(transferId, { transferId, files: outgoingFiles, totalBytes });
+      touchActivity();
 
       addTransfer({
         id: transferId,
@@ -492,11 +519,19 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
   }, [connect]);
 
   useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        sessionRef.current?.ensureAlive();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      clearIdleTimer();
       sessionRef.current?.close();
       savedBlobsRef.current = {};
     };
-  }, []);
+  }, [clearIdleTimer]);
 
   return {
     phase,
