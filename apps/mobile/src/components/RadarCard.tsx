@@ -78,7 +78,8 @@ export function RadarCard({
         </Pressable>
       </View>
 
-      <View style={[styles.map, { borderColor: colors.border, backgroundColor: colors.inputBg }]}>
+      <View style={[styles.map, { borderColor: 'rgba(255,255,255,0.22)', backgroundColor: colors.orange }]}>
+        <View style={[styles.mapDeepGlow, { backgroundColor: colors.red }]} />
         {visible ? (
           <Animated.View
             style={[
@@ -108,15 +109,23 @@ export function RadarCard({
                   style={[
                     styles.nodeChip,
                     {
-                      borderColor: isSelected ? colors.orange : colors.borderStrong,
-                      backgroundColor: isSelected ? 'rgba(255,107,26,0.18)' : colors.panel,
+                      borderColor: isSelected ? '#ffffff' : 'rgba(255, 255, 255, 0.45)',
+                      backgroundColor: isSelected ? '#ffffff' : 'rgba(255, 255, 255, 0.2)',
                     },
                   ]}
                 >
-                  <View style={[styles.avatar, { backgroundColor: colors.orange }]}>
+                  <View
+                    style={[
+                      styles.avatar,
+                      { backgroundColor: isSelected ? colors.red : 'rgba(255, 255, 255, 0.28)' },
+                    ]}
+                  >
                     <Text style={styles.avatarText}>{peer.name.slice(0, 1).toUpperCase()}</Text>
                   </View>
-                  <Text style={[styles.nodeName, { color: colors.text }]} numberOfLines={1}>
+                  <Text
+                    style={[styles.nodeName, { color: isSelected ? colors.red : '#ffffff' }]}
+                    numberOfLines={1}
+                  >
                     {peer.name}
                   </Text>
                 </Pressable>
@@ -184,14 +193,23 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   map: {
-    minHeight: 136,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
+    minHeight: 148,
+    borderRadius: 20,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     padding: space.md,
     gap: space.md,
     overflow: 'hidden',
+  },
+  mapDeepGlow: {
+    position: 'absolute',
+    top: -40,
+    left: -30,
+    width: 180,
+    height: 180,
+    borderRadius: 90,
+    opacity: 0.55,
   },
   ring: {
     position: 'absolute',

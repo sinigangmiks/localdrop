@@ -88,88 +88,165 @@ export default function App() {
   const activeNotice = drop.notice ?? nearby.sentNotice;
 
   return (
-    <div className="app">
-      <header className="site-header">
-        <div className="brand">
-          <BrandIcon style={prefs.icon} size={38} />
-          <div className="brand-text">
-            <span className="brand-name">LocalDrop</span>
-            <span className="brand-tag">{nearby.deviceName || 'Direct file sharing'}</span>
+    <div className="app-shell">
+      <div className="hero-stage">
+        <div className="app-container">
+          <header className="site-header">
+            <div className="brand">
+              <BrandIcon style={prefs.icon} size={38} />
+              <div className="brand-text">
+                <span className="brand-name">LocalDrop</span>
+                <span className="brand-tag">{nearby.deviceName || 'Direct file sharing'}</span>
+              </div>
+            </div>
+
+            <div className="header-actions">
+              <StatusPill status={drop.status} visible={drop.phase === 'room'} />
+              {canNotify() && notifPerm !== 'granted' && (
+                <button
+                  type="button"
+                  className="glass-circle"
+                  onClick={() => void enableAlerts()}
+                  aria-label="Enable notifications"
+                  title="Enable notifications for incoming drops"
+                >
+                  🔔
+                </button>
+              )}
+              <button
+                type="button"
+                className="glass-circle"
+                onClick={toggleTheme}
+                aria-label={`Switch to ${prefs.theme === 'dark' ? 'light' : 'dark'} theme`}
+                title={`Switch to ${prefs.theme === 'dark' ? 'light' : 'dark'} theme`}
+              >
+                {prefs.theme === 'dark' ? '☀' : '☾'}
+              </button>
+              <button
+                type="button"
+                className="glass-circle"
+                onClick={() => setCustomizeOpen(true)}
+                aria-label="Customize appearance and preferences"
+                title="Customize appearance and preferences"
+              >
+                ⚙
+              </button>
+            </div>
+          </header>
+
+          <div className="hero-summary">
+            <div className="hero-pill">
+              <span className={`dot ${nearby.visible ? 'dot-live dot-pulse' : 'dot-off'}`} aria-hidden />
+              {drop.phase === 'room'
+                ? `Room ${drop.code.toUpperCase()} · ${connected ? 'Connected' : 'Waiting'}`
+                : nearby.visible
+                  ? `${nearby.peers.length} nearby device${nearby.peers.length === 1 ? '' : 's'} · Direct P2P`
+                  : 'Radar paused · Direct P2P'}
+            </div>
+
+            <h1 className="hero-figure">
+              {drop.phase === 'room' ? (
+                <>
+                  {drop.transfers.length}
+                  <span className="hero-figure-dim">
+                    {drop.transfers.length === 1 ? ' transfer' : ' transfers'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  Share<span className="hero-figure-dim">.direct</span>
+                </>
+              )}
+            </h1>
+            <p className="hero-sub">
+              {drop.phase === 'room'
+                ? connected
+                  ? `Paired with ${drop.peerName ?? 'your other device'} — drop files anytime.`
+                  : 'Share your 6-character code or QR to open the encrypted channel.'
+                : 'Pair with a nearby bubble or a 6-character code. Nothing is uploaded.'}
+            </p>
+          </div>
+
+          <div className="deck-stack" aria-hidden>
+            <div className="deck-layer deck-layer-2" />
+            <div className="deck-layer deck-layer-1" />
           </div>
         </div>
+      </div>
 
-        <div className="header-actions">
-          <StatusPill status={drop.status} visible={drop.phase === 'room'} />
-          {canNotify() && notifPerm !== 'granted' && (
-            <button
-              type="button"
-              className="theme-toggle"
-              onClick={() => void enableAlerts()}
-              title="Enable desktop/mobile browser notifications for incoming drops"
-            >
-              <span aria-hidden>🔔</span>
-              <span>Alerts</span>
-            </button>
+      <div className="content-sheet">
+        <div className="app-container">
+          {drop.phase === 'home' && (
+            <div className="pill-action-bar">
+              <button type="button" className="pill-action-btn primary" onClick={drop.startHosting}>
+                <span>↗</span> Create drop
+              </button>
+              <button
+                type="button"
+                className="pill-action-swap"
+                onClick={() => nearby.setVisible(!nearby.visible)}
+                title={nearby.visible ? 'Pause radar' : 'Enable radar'}
+                aria-label="Toggle radar visibility"
+              >
+                ⇅
+              </button>
+              <button
+                type="button"
+                className="pill-action-btn"
+                onClick={() => {
+                  const input = document.querySelector<HTMLInputElement>('.join-card input');
+                  input?.focus();
+                  input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }}
+              >
+                <span>↘</span> Join code
+              </button>
+            </div>
           )}
-          <button
-            type="button"
-            className="theme-toggle"
-            onClick={toggleTheme}
-            aria-label={`Switch to ${prefs.theme === 'dark' ? 'light' : 'dark'} theme`}
-            title={`Switch to ${prefs.theme === 'dark' ? 'light' : 'dark'} theme`}
-          >
-            <span aria-hidden>{prefs.theme === 'dark' ? '☀' : '☾'}</span>
-            <span>{prefs.theme === 'dark' ? 'Light' : 'Dark'}</span>
-          </button>
-          <button
-            type="button"
-            className="theme-toggle"
-            onClick={() => setCustomizeOpen(true)}
-            aria-label="Customize appearance and preferences"
-            title="Customize appearance and preferences"
-          >
-            <span aria-hidden>⚙</span>
-            <span>Customize</span>
-          </button>
-        </div>
-      </header>
 
-      <main>
-        {drop.phase === 'home' ? (
-          <Home
-            error={drop.error}
-            onDismissError={drop.dismissError}
-            onHost={drop.startHosting}
-            onJoin={drop.join}
-            deviceName={nearby.deviceName}
-            onDeviceNameChange={nearby.setDeviceName}
-            visible={nearby.visible}
-            onVisibleChange={nearby.setVisible}
-            peers={nearby.peers}
-            onRequestDrop={handleRequestDrop}
-            nearbySupported={nearby.supported}
-            guideDismissed={prefs.guideDismissed}
-            onDismissGuide={() => update({ guideDismissed: true })}
-          />
-        ) : (
-          <Room
-            code={drop.code}
-            role={drop.role}
-            status={drop.status}
-            peerName={drop.peerName}
-            transfers={drop.transfers}
-            connected={connected}
-            autoCopyCode={prefs.autoCopyCode}
-            onSendFiles={drop.sendFiles}
-            onRequestFiles={drop.requestFiles}
-            onCancel={drop.cancelTransfer}
-            onSave={drop.saveTransfer}
-            onShare={drop.shareTransfer}
-            canSave={drop.hasSavedFiles}
-            onLeave={drop.leave}
-          />
-        )}
-      </main>
+          <main>
+            {drop.phase === 'home' ? (
+              <Home
+                error={drop.error}
+                onDismissError={drop.dismissError}
+                onHost={drop.startHosting}
+                onJoin={drop.join}
+                deviceName={nearby.deviceName}
+                onDeviceNameChange={nearby.setDeviceName}
+                visible={nearby.visible}
+                onVisibleChange={nearby.setVisible}
+                peers={nearby.peers}
+                onRequestDrop={handleRequestDrop}
+                nearbySupported={nearby.supported}
+                guideDismissed={prefs.guideDismissed}
+                onDismissGuide={() => update({ guideDismissed: true })}
+              />
+            ) : (
+              <Room
+                code={drop.code}
+                role={drop.role}
+                status={drop.status}
+                peerName={drop.peerName}
+                transfers={drop.transfers}
+                connected={connected}
+                autoCopyCode={prefs.autoCopyCode}
+                onSendFiles={drop.sendFiles}
+                onRequestFiles={drop.requestFiles}
+                onCancel={drop.cancelTransfer}
+                onSave={drop.saveTransfer}
+                onShare={drop.shareTransfer}
+                canSave={drop.hasSavedFiles}
+                onLeave={drop.leave}
+              />
+            )}
+          </main>
+
+          <footer className="site-footer">
+            <span>Peer-to-peer · DTLS encrypted</span>
+            <span>No accounts · No uploads</span>
+          </footer>
+        </div>
+      </div>
 
       {drop.phase === 'room' && drop.error && (
         <div className="banner floating fade-in" role="alert">
@@ -191,11 +268,6 @@ export default function App() {
           )}
         </div>
       )}
-
-      <footer className="site-footer">
-        <span>Peer-to-peer · DTLS encrypted</span>
-        <span>No accounts · No uploads</span>
-      </footer>
 
       {drop.incomingOffer && (
         <IncomingOffer

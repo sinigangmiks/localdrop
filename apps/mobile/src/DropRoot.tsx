@@ -80,121 +80,140 @@ export function DropRoot() {
     <ThemeProvider
       value={{ mode, accent, icon, colors: activeColors, toggle: toggleTheme, setAccent, setIcon }}
     >
-      <SafeAreaView style={[styles.safe, { backgroundColor: activeColors.bg }]} edges={['top', 'bottom']}>
-        <View
-          style={[
-            styles.header,
-            { backgroundColor: activeColors.panel, borderColor: activeColors.border },
-          ]}
-        >
-          <View style={styles.brandRow}>
-            <View style={[styles.brandBadge, { backgroundColor: activeColors.orange }]}>
-              <Text style={styles.brandArrow}>{ICON_GLYPHS[icon].glyph}</Text>
+      <SafeAreaView style={[styles.safe, { backgroundColor: activeColors.red }]} edges={['top']}>
+        <View style={[styles.heroStage, { backgroundColor: activeColors.red }]}>
+          <View style={[styles.heroWarmGlow, { backgroundColor: activeColors.orange }]} />
+          <View style={styles.header}>
+            <View style={styles.brandRow}>
+              <View style={styles.brandBadge}>
+                <Text style={styles.brandArrow}>{ICON_GLYPHS[icon].glyph}</Text>
+              </View>
+              <View>
+                <Text style={styles.brand}>LocalDrop</Text>
+                <Text style={styles.brandTag}>{deviceName || 'Direct sharing'}</Text>
+              </View>
             </View>
-            <View>
-              <Text style={[styles.brand, { color: activeColors.text }]}>LocalDrop</Text>
-              <Text style={[styles.brandTag, { color: activeColors.muted }]}>{deviceName || 'Direct sharing'}</Text>
+
+            <View style={styles.headerActions}>
+              {drop.phase === 'room' ? (
+                <View style={styles.pill}>
+                  <StatusDot tone={tone} />
+                  <Text style={styles.pillText}>{connected ? 'Connected' : 'Waiting'}</Text>
+                </View>
+              ) : null}
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Switch to ${mode === 'dark' ? 'light' : 'dark'} theme`}
+                onPress={toggleTheme}
+                style={styles.iconBtn}
+              >
+                <Text style={styles.iconBtnText}>{mode === 'dark' ? '☀' : '☾'}</Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Customize and check updates"
+                onPress={() => setSettingsOpen(true)}
+                style={styles.iconBtn}
+              >
+                <Text style={styles.iconBtnText}>⚙</Text>
+              </Pressable>
             </View>
           </View>
 
-          <View style={styles.headerActions}>
-            {drop.phase === 'room' ? (
-              <View
-                style={[
-                  styles.pill,
-                  { borderColor: activeColors.border, backgroundColor: activeColors.panelStrong },
-                ]}
-              >
-                <StatusDot tone={tone} />
-                <Text style={[styles.pillText, { color: activeColors.text }]}>
-                  {connected ? 'Connected' : 'Waiting'}
-                </Text>
-              </View>
-            ) : null}
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Switch to ${mode === 'dark' ? 'light' : 'dark'} theme`}
-              onPress={toggleTheme}
-              style={[
-                styles.iconBtn,
-                { borderColor: activeColors.borderStrong, backgroundColor: activeColors.panelStrong },
-              ]}
-            >
-              <Text style={[styles.iconBtnText, { color: activeColors.text }]}>
-                {mode === 'dark' ? '☀' : '☾'}
+          <View style={styles.heroSummary}>
+            <View style={styles.heroPill}>
+              <StatusDot tone={radar.visible ? (radar.status === 'online' ? 'live' : 'wait') : 'bad'} />
+              <Text style={styles.heroPillText}>
+                {drop.phase === 'room'
+                  ? `Room ${drop.code.toUpperCase()} · ${connected ? 'Connected' : 'Waiting'}`
+                  : radar.visible
+                    ? `${radar.peers.length} nearby · Direct P2P`
+                    : 'Radar paused · Direct P2P'}
               </Text>
-            </Pressable>
+            </View>
+            <Text style={styles.heroFigure}>
+              {drop.phase === 'room' ? (
+                <>
+                  {drop.transfers.length}
+                  <Text style={styles.heroFigureDim}>
+                    {drop.transfers.length === 1 ? ' transfer' : ' transfers'}
+                  </Text>
+                </>
+              ) : (
+                <>
+                  Share<Text style={styles.heroFigureDim}>.direct</Text>
+                </>
+              )}
+            </Text>
+          </View>
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Customize and check updates"
-              onPress={() => setSettingsOpen(true)}
-              style={[
-                styles.iconBtn,
-                { borderColor: activeColors.borderStrong, backgroundColor: activeColors.panelStrong },
-              ]}
-            >
-              <Text style={[styles.iconBtnText, { color: activeColors.text }]}>⚙</Text>
-            </Pressable>
+          <View style={styles.deckStack}>
+            <View style={styles.deckLayerBack} />
+            <View style={styles.deckLayerFront} />
           </View>
         </View>
 
-        {updates.state === 'ready' || updates.state === 'downloading' || (updates.message && updates.state !== 'idle') ? (
-          <View
-            style={[
-              styles.updateBanner,
-              { borderColor: activeColors.orange, backgroundColor: activeColors.panel },
-            ]}
-          >
-            <Text style={[styles.updateBannerText, { color: activeColors.text }]}>
-              {updates.state === 'ready'
-                ? 'Update downloaded and ready'
-                : updates.state === 'downloading'
-                  ? 'Downloading app update…'
-                  : updates.message}
-            </Text>
-            {updates.state === 'ready' ? (
-              <Pressable onPress={updates.applyUpdate} hitSlop={8}>
-                <Text style={[styles.updateBannerCta, { color: activeColors.orange }]}>Restart</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
+        <View style={[styles.sheetBody, { backgroundColor: activeColors.bg }]}>
+          {updates.state === 'ready' ||
+          updates.state === 'downloading' ||
+          (updates.message && updates.state !== 'idle') ? (
+            <View
+              style={[
+                styles.updateBanner,
+                { borderColor: activeColors.orange, backgroundColor: activeColors.panel },
+              ]}
+            >
+              <Text style={[styles.updateBannerText, { color: activeColors.text }]}>
+                {updates.state === 'ready'
+                  ? 'Update downloaded and ready'
+                  : updates.state === 'downloading'
+                    ? 'Downloading app update…'
+                    : updates.message}
+              </Text>
+              {updates.state === 'ready' ? (
+                <Pressable onPress={updates.applyUpdate} hitSlop={8}>
+                  <Text style={[styles.updateBannerCta, { color: activeColors.orange }]}>Restart</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
 
-        <View style={styles.body}>
-          {drop.phase === 'home' ? (
-            <HomeScreen
-              error={drop.error}
-              radarVisible={radar.visible}
-              radarStatus={radar.status}
-              radarPeers={radar.peers}
-              onToggleRadar={() => radar.setVisible((v) => !v)}
-              onRequestDrop={handleRequestDrop}
-              onHost={drop.startHosting}
-              onScan={() => setScanning(true)}
-              onJoinCode={() => setJoining(true)}
-            />
-          ) : (
-            <RoomScreen
-              code={drop.code}
-              role={drop.role}
-              status={drop.status}
-              peerName={drop.peerName}
-              transfers={drop.transfers}
-              connected={connected}
-              error={drop.error}
-              notice={drop.notice}
-              onDismissNotice={drop.dismissNotice}
-              onChooseFiles={drop.chooseAndSend}
-              onRequestFiles={drop.requestFiles}
-              onCancelTransfer={drop.cancelTransfer}
-              onSaveTransfer={drop.saveReceived}
-              onShareTransfer={drop.shareReceived}
-              onShareCode={drop.shareCode}
-              onLeave={drop.leave}
-            />
-          )}
+          <View style={styles.body}>
+            {drop.phase === 'home' ? (
+              <HomeScreen
+                error={drop.error}
+                radarVisible={radar.visible}
+                radarStatus={radar.status}
+                radarPeers={radar.peers}
+                onToggleRadar={() => radar.setVisible((v) => !v)}
+                onRequestDrop={handleRequestDrop}
+                onHost={drop.startHosting}
+                onScan={() => setScanning(true)}
+                onJoinCode={() => setJoining(true)}
+              />
+            ) : (
+              <RoomScreen
+                code={drop.code}
+                role={drop.role}
+                status={drop.status}
+                peerName={drop.peerName}
+                transfers={drop.transfers}
+                connected={connected}
+                error={drop.error}
+                notice={drop.notice}
+                onDismissNotice={drop.dismissNotice}
+                onChooseFiles={drop.chooseAndSend}
+                onRequestFiles={drop.requestFiles}
+                onCancelTransfer={drop.cancelTransfer}
+                onSaveTransfer={drop.saveReceived}
+                onShareTransfer={drop.shareReceived}
+                onShareCode={drop.shareCode}
+                onLeave={drop.leave}
+              />
+            )}
+          </View>
         </View>
 
         <ScannerModal visible={scanning} onClose={() => setScanning(false)} onScanned={handleScan} />
@@ -266,17 +285,30 @@ const styles = StyleSheet.create({
   safe: {
     flex: 1,
   },
+  heroStage: {
+    paddingTop: space.xs,
+    overflow: 'hidden',
+  },
+  heroWarmGlow: {
+    position: 'absolute',
+    left: -40,
+    right: -40,
+    bottom: -30,
+    height: 150,
+    borderRadius: 999,
+    opacity: 0.72,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginHorizontal: space.lg,
-    marginTop: space.sm,
-    marginBottom: space.md,
     paddingHorizontal: space.md,
     paddingVertical: space.sm + 2,
     borderRadius: 18,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
   },
   brandRow: {
     flexDirection: 'row',
@@ -287,6 +319,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -296,11 +329,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   brand: {
+    color: '#ffffff',
     fontSize: 16,
     fontWeight: '700',
     letterSpacing: -0.2,
   },
   brandTag: {
+    color: 'rgba(255, 255, 255, 0.8)',
     fontSize: 11,
   },
   headerActions: {
@@ -315,22 +350,94 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.sm + 2,
     paddingVertical: 6,
     borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
   },
   pillText: {
+    color: '#ffffff',
     fontSize: 11.5,
     fontWeight: '600',
   },
   iconBtn: {
-    width: 34,
-    height: 34,
+    width: 36,
+    height: 36,
     borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.26)',
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   iconBtnText: {
+    color: '#ffffff',
     fontSize: 15,
+  },
+  heroSummary: {
+    alignItems: 'center',
+    paddingTop: space.md,
+    paddingBottom: space.sm,
+    gap: 6,
+  },
+  heroPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  heroPillText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  heroFigure: {
+    color: '#ffffff',
+    fontSize: 34,
+    fontWeight: '800',
+    letterSpacing: -1,
+  },
+  heroFigureDim: {
+    color: 'rgba(255, 255, 255, 0.65)',
+    fontWeight: '600',
+  },
+  deckStack: {
+    height: 22,
+    marginHorizontal: space.xl,
+    marginTop: 4,
+    alignItems: 'center',
+  },
+  deckLayerBack: {
+    width: '86%',
+    height: 22,
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  deckLayerFront: {
+    position: 'absolute',
+    top: 8,
+    width: '95%',
+    height: 18,
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    borderColor: 'rgba(255, 255, 255, 0.28)',
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  sheetBody: {
+    flex: 1,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingTop: space.lg,
   },
   updateBanner: {
     flexDirection: 'row',

@@ -39,17 +39,6 @@ export function HomeScreen({
 
   return (
     <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
-      <View style={styles.hero}>
-        <Eyebrow>Peer to peer · no accounts</Eyebrow>
-        <Text style={[styles.title, { color: colors.text }]}>
-          Share files directly, with zero friction.
-        </Text>
-        <Text style={[styles.lede, { color: colors.muted }]}>
-          Create a code for another device to join, or scan their QR. Bytes travel straight between
-          devices — nothing goes through the cloud.
-        </Text>
-      </View>
-
       {error ? (
         <View
           style={[
@@ -64,6 +53,34 @@ export function HomeScreen({
         </View>
       ) : null}
 
+      <View style={styles.pillRow}>
+        <Pressable
+          onPress={onHost}
+          style={[styles.pillAction, { backgroundColor: colors.orange }]}
+        >
+          <Text style={styles.pillActionPrimaryText}>↗ Create drop</Text>
+        </Pressable>
+        <Pressable
+          onPress={onScan}
+          style={[
+            styles.pillSwap,
+            { borderColor: colors.borderStrong, backgroundColor: colors.panel },
+          ]}
+          accessibilityLabel="Scan QR code"
+        >
+          <Text style={[styles.pillSwapText, { color: colors.text }]}>⌖</Text>
+        </Pressable>
+        <Pressable
+          onPress={onJoinCode}
+          style={[
+            styles.pillAction,
+            { borderColor: colors.borderStrong, backgroundColor: colors.panel, borderWidth: 1 },
+          ]}
+        >
+          <Text style={[styles.pillActionText, { color: colors.text }]}>↘ Join code</Text>
+        </Pressable>
+      </View>
+
       <RadarCard
         visible={radarVisible}
         status={radarStatus}
@@ -71,12 +88,6 @@ export function HomeScreen({
         onToggleVisible={onToggleRadar}
         onRequestDrop={onRequestDrop}
       />
-
-      <Card style={styles.actionsCard}>
-        <Button label="Create a drop" variant="primary" onPress={onHost} />
-        <Button label="Scan a QR code" onPress={onScan} />
-        <Button label="Enter a code instead" variant="ghost" onPress={onJoinCode} />
-      </Card>
 
       {showGuide ? (
         <Card style={styles.guideCard}>
@@ -133,8 +144,39 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     lineHeight: 20,
   },
-  actionsCard: {
-    gap: space.md,
+  pillRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  pillAction: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: space.md,
+  },
+  pillActionPrimaryText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  pillActionText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  pillSwap: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pillSwapText: {
+    fontSize: 18,
+    fontWeight: '700',
   },
   guideCard: {
     gap: space.sm,
