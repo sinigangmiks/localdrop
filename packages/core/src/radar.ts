@@ -330,22 +330,20 @@ export class RadarClient {
       if (
         !this.hostConn ||
         this.hostConn.open === false ||
-        (this.lastHostSeenAt > 0 && Date.now() - this.lastHostSeenAt > 75_000)
+        (this.lastHostSeenAt > 0 && Date.now() - this.lastHostSeenAt > 16_000)
       ) {
         this.connectAsGuest();
         return;
       }
       this.announceSelf();
-    }, 8_000);
+    }, 5_000);
   }
 
   private pruneStaleGuests(): boolean {
-    const now = Date.now();
-    const cutoff = now - 75_000;
-    const closedCutoff = now - 15_000;
+    const cutoff = Date.now() - 16_000;
     let changed = false;
     for (const [conn, meta] of this.guests.entries()) {
-      if (meta.lastSeen < cutoff || (conn.open === false && meta.lastSeen < closedCutoff)) {
+      if (meta.lastSeen < cutoff || conn.open === false) {
         this.guests.delete(conn);
         try {
           conn.close();
@@ -375,9 +373,9 @@ export class RadarClient {
         this.connectTimeoutTimer = setTimeout(() => {
           this.connectTimeoutTimer = null;
           if (!this.stopped && this.hostConn === conn && conn.open === false) {
-            this.scheduleRetry(() => this.connectAsGuest(), 250);
+            this.scheduleRetry(() => this.connectAsGuest(), 200);
           }
-        }, 9_000);
+        }, 4_500);
 
         conn.on('open', () => {
           if (this.stopped || this.hostConn !== conn) return;

@@ -12,17 +12,6 @@ export type AccentPreset =
   | 'sunset';
 export type IconStyle = 'arrows' | 'bolt' | 'orb' | 'pulse';
 
-const ACCENT_FAVICON_COLORS: Record<AccentPreset, [string, string]> = {
-  ember: ['#ff6b1a', '#dc2626'],
-  solar: ['#fb923c', '#c2410c'],
-  crimson: ['#ef4444', '#7f1009'],
-  glass: ['#38bdf8', '#4f46e5'],
-  monochrome: ['#fafafa', '#27272a'],
-  aurora: ['#10b981', '#0284c7'],
-  cyber: ['#ec4899', '#7c3aed'],
-  sunset: ['#fb7185', '#e11d48'],
-};
-
 export interface UserPreferences {
   theme: ThemeMode;
   accent: AccentPreset;
@@ -106,14 +95,6 @@ export function usePreferences() {
     }
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', prefs.theme === 'light' ? '#fff7f2' : '#0f0a09');
-
-    const [c1, c2] = ACCENT_FAVICON_COLORS[prefs.accent];
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs><rect width="64" height="64" rx="18" fill="url(#g)"/><path d="M32 16v20m0 0-8-8m8 8 8-8M17 38v7a3 3 0 0 0 3 3h24a3 3 0 0 0 3-3v-7" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-    const links = document.querySelectorAll<HTMLLinkElement>('link[rel="icon"]');
-    const dataUrl = `data:image/svg+xml,${encodeURIComponent(svg)}`;
-    links.forEach((link) => {
-      link.href = dataUrl;
-    });
   }, [prefs]);
 
   const update = useCallback((patch: Partial<UserPreferences>) => {

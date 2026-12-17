@@ -304,9 +304,12 @@ export class LocalDropSession {
    */
   ensureAlive(): void {
     if (this.closed || !this.peer) return;
-    if (this.peer.open === false && !this.connected) {
-      this.restartSignaling();
-      return;
+    if (this.peer.open === false && this.peer.reconnect) {
+      try {
+        this.peer.reconnect();
+      } catch {
+        // Error handler handles reconnect failures.
+      }
     }
     if (this.connections.size > 0) {
       for (const conn of this.connections) {
@@ -408,9 +411,6 @@ export class LocalDropSession {
       this.pendingGroupPeers.push(connection);
       connection.on('close', () => {
         this.pendingGroupPeers = this.pendingGroupPeers.filter((c) => c !== connection);
-        if (!this.closed) {
-          this.options.onGroupRequest?.(this.pendingGroupPeers.length);
-        }
       });
       this.options.onGroupRequest?.(this.pendingGroupPeers.length);
       return;
@@ -497,9 +497,6 @@ export class LocalDropSession {
     });
 
     connection.on('error', (error) => {
-      if (this.closed || !this.connections.has(connection)) return;
-      if (this.connections.size > 1) return;
-      if (this.roleValue === 'guest' && this.reconnectAttempts < 2) return;
       this.emitError('peer-error', 'The data channel reported an error.', error);
     });
   }
@@ -783,64 +780,7 @@ export class LocalDropSession {
       );
       return;
     }
-    if (type === 'webrtc') {
-      if (this.statusValue === 'connected') return;
-      this.setStatus('error');
-      this.emitError(
-        'connection-lost',
-        'Could not establish direct peer-to-peer connection. Check Wi-Fi or firewall.',
-        error,
-      );
-      return;
-    }
-    if (
-      type === 'network' ||
-      type === 'socket-error' ||
-      type === 'socket-closed' ||
-      type === 'server-error' ||
-      type === 'disconnected'
-    ) {
-      if (this.statusValue === 'connected') {
-        return;
-      }
-      if (this.reconnectAttempts < 3) {
-        this.restartSignaling();
-        return;
-      }
-      this.setStatus('error');
-      this.emitError(
-        'peer-error',
-        `Could not reach the signaling server (${type}). Check your internet or custom server.`,
-        error,
-      );
-      return;
-    }
-    const detail =
-      error instanceof Error && error.message ? `: ${error.message}` : '';
-    this.emitError(
-      'peer-error',
-      type ? `Signaling error (${type})${detail}` : `The signaling server reported an error${detail}`,
-      error,
-    );
-  }
-
-  private restartSignaling(): void {
-    if (this.closed || this.reconnectTimer) return;
-    const delay = 800 * Math.pow(2, this.reconnectAttempts);
-    this.reconnectAttempts += 1;
-    this.setStatus('reconnecting');
-    try {
-      this.peer?.destroy();
-    } catch {
-      // Ignore.
-    }
-    this.peer = null;
-    this.reconnectTimer = setTimeout(() => {
-      this.reconnectTimer = null;
-      if (!this.closed && this.connections.size === 0) {
-        this.start();
-      }
-    }, delay);
+    this.emitError('peer-error', 'The signaling server reported an error.', error);
   }
 
   private handleDisconnect(): void {

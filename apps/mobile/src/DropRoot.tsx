@@ -79,10 +79,7 @@ export function DropRoot() {
   const [scanning, setScanning] = useState(false);
   const [joining, setJoining] = useState(false);
   const autoSentOfferRef = useRef<string | null>(null);
-
-  const handleAccentChange = useCallback((next: AccentPreset) => {
-    setAccent(next);
-  }, []);
+  const lastRoomCodeRef = useRef<string | null>(null);
 
   // Auto-accept incoming offers when enabled in Settings.
   useEffect(() => {
@@ -143,26 +140,20 @@ export function DropRoot() {
 
   useEffect(() => {
     if (drop.phase === 'room' && drop.role === 'host' && drop.code) {
+      lastRoomCodeRef.current = drop.code;
       radar.setActiveRoom({
         code: drop.code,
         memberCount: Math.max(1, drop.peerCount + 1),
         isGroup: drop.peerCount > 1,
       });
     } else {
-      radar.setActiveRoom(undefined);
-      if (radar.incomingRequest?.kind === 'join') {
-        radar.dismissRequest();
+      if (drop.phase === 'home' && lastRoomCodeRef.current) {
+        radar.suppressRoomCode(lastRoomCodeRef.current);
+        lastRoomCodeRef.current = null;
       }
+      radar.setActiveRoom(undefined);
     }
-  }, [
-    drop.code,
-    drop.peerCount,
-    drop.phase,
-    drop.role,
-    radar.dismissRequest,
-    radar.incomingRequest?.kind,
-    radar.setActiveRoom,
-  ]);
+  }, [drop.code, drop.peerCount, drop.phase, drop.role, radar.setActiveRoom, radar.suppressRoomCode]);
 
   const handleAcceptRequest = useCallback(() => {
     if (!radar.incomingRequest) return;
@@ -220,6 +211,10 @@ export function DropRoot() {
 
   useEffect(() => {
     if (radar.incomingRequest) {
+      if (radar.incomingRequest.kind === 'join' && drop.phase !== 'room') {
+        radar.dismissRequest();
+        return;
+      }
       pushOverNotif({
         title: radar.incomingRequest.kind === 'join' ? 'Group join request' : 'Incoming drop request',
         body:
@@ -229,7 +224,7 @@ export function DropRoot() {
         tone: 'accent',
       });
     }
-  }, [pushOverNotif, radar.incomingRequest]);
+  }, [drop.phase, pushOverNotif, radar.dismissRequest, radar.incomingRequest]);
 
   useEffect(() => {
     if (drop.incomingOffer) {
@@ -296,7 +291,7 @@ export function DropRoot() {
         icon,
         colors: activeColors,
         toggle: toggleTheme,
-        setAccent: handleAccentChange,
+        setAccent,
         setIcon,
       }}
     >
@@ -507,6 +502,7 @@ export function DropRoot() {
         <Modal
           visible={
             radar.incomingRequest !== null &&
+            !(radar.incomingRequest.kind === 'join' && drop.phase !== 'room') &&
             !(drop.phase === 'room' && drop.code === radar.incomingRequest.code)
           }
           transparent

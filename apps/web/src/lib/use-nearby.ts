@@ -3,6 +3,7 @@ import {
   createTransferId,
   generateRandomDeviceName,
   generateRoomCode,
+  normalizeRoomCode,
   type RadarPeer,
   type RadarRoomInfo,
   type RadarStatus,
@@ -56,19 +57,6 @@ const VISIBLE_STORAGE_KEY = 'localdrop.visible';
 const STALE_MS = 7_000;
 const HEARTBEAT_MS = 2_000;
 const NAME_DEBOUNCE_MS = 650;
-const TAB_ID_KEY = 'localdrop.tabId';
-
-function getOrCreateTabId(): string {
-  try {
-    const existing = sessionStorage.getItem(TAB_ID_KEY)?.trim();
-    if (existing) return existing;
-    const next = createTransferId();
-    sessionStorage.setItem(TAB_ID_KEY, next);
-    return next;
-  } catch {
-    return createTransferId();
-  }
-}
 
 function detectDefaultName(): string {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
@@ -118,7 +106,7 @@ function readStoredVisible(): boolean {
 }
 
 export function useNearby(customServer?: string, avatar?: string) {
-  const selfIdRef = useRef<string>(getOrCreateTabId());
+  const selfIdRef = useRef<string>(createTransferId());
   const channelRef = useRef<BroadcastChannel | null>(null);
   const radarRef = useRef<RadarClient | null>(null);
   const avatarRef = useRef<string | undefined>(avatar);
@@ -131,8 +119,28 @@ export function useNearby(customServer?: string, avatar?: string) {
   const [incomingRequest, setIncomingRequest] = useState<DropRequest | null>(null);
   const [sentNotice, setSentNotice] = useState<string | null>(null);
   const activeRoomRef = useRef<RadarRoomInfo | undefined>(undefined);
-  const recentlyLeftCodesRef = useRef<Map<string, number>>(new Map());
   const nameDebounceRef = useRef<number | null>(null);
+  const suppressedCodesRef = useRef<Map<string, number>>(new Map());
+
+  const isCodeSuppressed = useCallback((code: string) => {
+    const key = normalizeRoomCode(code);
+    const until = suppressedCodesRef.current.get(key);
+    if (!until) return false;
+    if (Date.now() > until) {
+      suppressedCodesRef.current.delete(key);
+      return false;
+    }
+    return true;
+  }, []);
+
+  const suppressRoomCode = useCallback((code: string) => {
+    const key = normalizeRoomCode(code);
+    if (!key) return;
+    suppressedCodesRef.current.set(key, Date.now() + 20_000);
+    setIncomingRequest((current) =>
+      current && normalizeRoomCode(current.code) === key ? null : current,
+    );
+  }, []);
 
   const bcSupported = typeof BroadcastChannel !== 'undefined';
 
@@ -202,12 +210,6 @@ export function useNearby(customServer?: string, avatar?: string) {
 
   const setActiveRoom = useCallback(
     (room?: RadarRoomInfo) => {
-      const prevCode = activeRoomRef.current?.code?.toUpperCase();
-      if (!room && prevCode) {
-        recentlyLeftCodesRef.current.set(prevCode, Date.now() + 20_000);
-      } else if (room?.code) {
-        recentlyLeftCodesRef.current.delete(room.code.toUpperCase());
-      }
       activeRoomRef.current = room;
       radarRef.current?.updateRoom(room);
       announceLocal();
@@ -241,13 +243,7 @@ export function useNearby(customServer?: string, avatar?: string) {
       } else if (data.type === 'leave') {
         setLocalPeers((current) => current.filter((p) => p.id !== data.id));
       } else if (data.type === 'request-drop' && data.targetId === selfIdRef.current) {
-        const reqCode = data.code.toUpperCase();
-        if (data.kind === 'join') {
-          const leftExpiry = recentlyLeftCodesRef.current.get(reqCode) ?? 0;
-          if (leftExpiry > Date.now() || activeRoomRef.current?.code.toUpperCase() !== reqCode) {
-            return;
-          }
-        }
+        if (isCodeSuppressed(data.code)) return;
         setIncomingRequest({
           id: data.id,
           fromId: data.fromId,
@@ -314,13 +310,7 @@ export function useNearby(customServer?: string, avatar?: string) {
       iceServers,
       onPeers: (next) => setRemotePeers(next),
       onRequest: (req) => {
-        if (req.kind === 'join') {
-          const reqCode = req.code.toUpperCase();
-          const leftExpiry = recentlyLeftCodesRef.current.get(reqCode) ?? 0;
-          if (leftExpiry > Date.now() || activeRoomRef.current?.code.toUpperCase() !== reqCode) {
-            return;
-          }
-        }
+        if (isCodeSuppressed(req.code)) return;
         setIncomingRequest(req);
       },
       onStatus: (next) => setRadarStatus(next),
@@ -328,16 +318,7 @@ export function useNearby(customServer?: string, avatar?: string) {
     radarRef.current = client;
     client.start();
 
-    const onPageExit = () => {
-      client.stop();
-      channelRef.current?.postMessage({ type: 'leave', id: selfIdRef.current } satisfies DiscoveryPacket);
-    };
-    window.addEventListener('pagehide', onPageExit);
-    window.addEventListener('beforeunload', onPageExit);
-
     return () => {
-      window.removeEventListener('pagehide', onPageExit);
-      window.removeEventListener('beforeunload', onPageExit);
       client.stop();
       if (radarRef.current === client) radarRef.current = null;
     };
@@ -351,7 +332,6 @@ export function useNearby(customServer?: string, avatar?: string) {
   const peers = useMemo(() => {
     const merged = new Map<string, NearbyPeer>();
     for (const p of remotePeers) {
-      if (p.id === selfIdRef.current) continue;
       merged.set(p.id, {
         id: p.id,
         name: p.name,
@@ -362,7 +342,6 @@ export function useNearby(customServer?: string, avatar?: string) {
       });
     }
     for (const p of localPeers) {
-      if (p.id === selfIdRef.current) continue;
       merged.set(p.id, p);
     }
     return [...merged.values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -408,6 +387,7 @@ export function useNearby(customServer?: string, avatar?: string) {
     setDeviceName,
     randomizeName,
     setActiveRoom,
+    suppressRoomCode,
     visible,
     setVisible,
     radarStatus,

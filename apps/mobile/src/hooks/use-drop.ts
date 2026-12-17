@@ -370,7 +370,6 @@ export function useDrop(displayName?: string, customServer?: string, avatar?: st
         onStatus: (next) => {
           setStatus(next);
           if (next === 'connected') {
-            setError(null);
             touchActivityRef.current();
             const fallback =
               platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android phone' : 'Mobile device';

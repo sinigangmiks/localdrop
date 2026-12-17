@@ -231,8 +231,8 @@ export function SettingsModal({
 
             {tab === 'appearance' ? (
               <>
-            <View style={styles.group}>
-              <Text style={[styles.label, { color: colors.muted }]}>Appearance mode</Text>
+                <View style={styles.group}>
+                  <Text style={[styles.label, { color: colors.muted }]}>Appearance mode</Text>
               <View style={styles.segRow}>
                 <Pressable
                   onPress={() => mode !== 'dark' && toggle()}

@@ -109,29 +109,15 @@ export function BrandIcon({ size = 38 }: { style?: string; size?: number }) {
   return (
     <svg className="brand-mark" viewBox="0 0 64 64" width={size} height={size} aria-hidden>
       <defs>
-        <linearGradient id="brand-gradient" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id="brand-gradient" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="var(--orange)" />
           <stop offset="1" stopColor="var(--red)" />
         </linearGradient>
       </defs>
-      <rect width="64" height="64" rx="18" fill="url(#brand-gradient)" />
-      <path
-        d="M32 16v20m0 0-8-8m8 8 8-8"
-        fill="none"
-        stroke="#ffffff"
-        strokeWidth="5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M17 38v7a3 3 0 0 0 3 3h24a3 3 0 0 0 3-3v-7"
-        fill="none"
-        stroke="#ffffff"
-        strokeWidth="5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        opacity="0.9"
-      />
+      <rect width="64" height="64" rx="16" fill="url(#brand-gradient)" />
+      <rect x="13" y="13" width="18" height="23" rx="4" fill="none" stroke="#ffffff" strokeWidth="3.5" opacity="0.92" />
+      <rect x="33" y="28" width="18" height="23" rx="4" fill="#ffffff" />
+      <path d="M23 26l14 13m0-7v7h-7" fill="none" stroke="#ffffff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

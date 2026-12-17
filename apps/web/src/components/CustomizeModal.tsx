@@ -309,10 +309,7 @@ export function CustomizeModal({
               </div>
 
               <div className="pref-group">
-                <div className="pref-label-row">
-                  <span className="pref-label">App theme</span>
-                  <span className="pref-sub-note">Applies across the app</span>
-                </div>
+                <span className="pref-label">App theme</span>
                 <div className="theme-grid">
                   {ACCENTS.map((item) => {
                     const active = prefs.accent === item.id;

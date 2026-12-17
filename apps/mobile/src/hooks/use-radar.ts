@@ -2,6 +2,7 @@ import {
   RadarClient,
   createTransferId,
   generateRoomCode,
+  normalizeRoomCode,
   type RadarDropRequest,
   type RadarPeer,
   type RadarRoomInfo,
@@ -18,9 +19,29 @@ export function useMobileRadar(deviceName: string, customServer?: string, avatar
   const selfIdRef = useRef<string>(createTransferId());
   const radarRef = useRef<RadarClient | null>(null);
   const activeRoomRef = useRef<RadarRoomInfo | undefined>(undefined);
-  const recentlyLeftCodesRef = useRef<Map<string, number>>(new Map());
   const avatarRef = useRef<string | undefined>(avatar);
   avatarRef.current = avatar;
+  const suppressedCodesRef = useRef<Map<string, number>>(new Map());
+
+  const isCodeSuppressed = useCallback((code: string) => {
+    const key = normalizeRoomCode(code);
+    const until = suppressedCodesRef.current.get(key);
+    if (!until) return false;
+    if (Date.now() > until) {
+      suppressedCodesRef.current.delete(key);
+      return false;
+    }
+    return true;
+  }, []);
+
+  const suppressRoomCode = useCallback((code: string) => {
+    const key = normalizeRoomCode(code);
+    if (!key) return;
+    suppressedCodesRef.current.set(key, Date.now() + 20_000);
+    setIncomingRequest((current) =>
+      current && normalizeRoomCode(current.code) === key ? null : current,
+    );
+  }, []);
   const nameDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [visible, setVisible] = useState(true);
   const [status, setStatus] = useState<RadarStatus>('off');
@@ -47,13 +68,7 @@ export function useMobileRadar(deviceName: string, customServer?: string, avatar
       iceServers,
       onPeers: (next) => setPeers(next),
       onRequest: (req) => {
-        if (req.kind === 'join') {
-          const reqCode = req.code.toUpperCase();
-          const leftExpiry = recentlyLeftCodesRef.current.get(reqCode) ?? 0;
-          if (leftExpiry > Date.now() || activeRoomRef.current?.code.toUpperCase() !== reqCode) {
-            return;
-          }
-        }
+        if (isCodeSuppressed(req.code)) return;
         Vibration.vibrate([0, 120, 80, 120]);
         setIncomingRequest(req);
       },
@@ -90,12 +105,6 @@ export function useMobileRadar(deviceName: string, customServer?: string, avatar
   }, [avatar]);
 
   const setActiveRoom = useCallback((room?: RadarRoomInfo) => {
-    const prevCode = activeRoomRef.current?.code?.toUpperCase();
-    if (!room && prevCode) {
-      recentlyLeftCodesRef.current.set(prevCode, Date.now() + 20_000);
-    } else if (room?.code) {
-      recentlyLeftCodesRef.current.delete(room.code.toUpperCase());
-    }
     activeRoomRef.current = room;
     radarRef.current?.updateRoom(room);
   }, []);
@@ -115,6 +124,7 @@ export function useMobileRadar(deviceName: string, customServer?: string, avatar
     visible,
     setVisible,
     setActiveRoom,
+    suppressRoomCode,
     status,
     peers,
     incomingRequest,
