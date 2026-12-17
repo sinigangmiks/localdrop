@@ -71,7 +71,7 @@ export function useDrop(displayName?: string): UseDropResult {
 
   const sessionRef = useRef<LocalDropSession | null>(null);
   const senderRef = useRef<TransferSender | null>(null);
-  const outgoingRef = useRef<OutgoingOffer | null>(null);
+  const outgoingOffersRef = useRef<Map<string, OutgoingOffer>>(new Map());
   const receiverRef = useRef<ActiveReceiver | null>(null);
   const incomingRef = useRef<OfferMessage | null>(null);
   const receivedUrisRef = useRef<Record<string, string[]>>({});
@@ -94,9 +94,9 @@ export function useDrop(displayName?: string): UseDropResult {
 
   const startSender = useCallback(
     async (transferId: string) => {
-      const outgoing = outgoingRef.current;
+      const outgoing = outgoingOffersRef.current.get(transferId);
       const session = sessionRef.current;
-      if (!outgoing || !session || outgoing.transferId !== transferId) return;
+      if (!outgoing || !session) return;
 
       const sender = new TransferSender({
         channel: {
@@ -111,12 +111,13 @@ export function useDrop(displayName?: string): UseDropResult {
         onDone: () => {
           session.sendControl({ t: 'complete', transferId });
           senderRef.current = null;
-          outgoingRef.current = null;
+          outgoingOffersRef.current.delete(transferId);
           patchTransfer(transferId, { bytes: outgoing.totalBytes, status: 'done' });
         },
         onError: (cause) => {
           session.sendControl({ t: 'cancel', transferId, reason: 'sender failed' });
           senderRef.current = null;
+          outgoingOffersRef.current.delete(transferId);
           patchTransfer(transferId, {
             status: 'failed',
             error: cause instanceof Error ? cause.message : 'Sending failed.',
@@ -139,6 +140,13 @@ export function useDrop(displayName?: string): UseDropResult {
           break;
 
         case 'offer':
+          if (incomingRef.current && sessionRef.current) {
+            sessionRef.current.sendControl({
+              t: 'reject',
+              transferId: incomingRef.current.transferId,
+              reason: 'superseded',
+            });
+          }
           incomingRef.current = message;
           setIncomingOffer(message);
           break;
@@ -147,12 +155,13 @@ export function useDrop(displayName?: string): UseDropResult {
           void startSender(message.transferId);
           break;
 
-        case 'reject':
-          if (outgoingRef.current?.transferId === message.transferId) {
-            outgoingRef.current = null;
-          }
+        case 'reject': {
+          const rejected = outgoingOffersRef.current.get(message.transferId);
+          rejected?.files.forEach((f) => f.dispose?.());
+          outgoingOffersRef.current.delete(message.transferId);
           patchTransfer(message.transferId, { status: 'declined' });
           break;
+        }
 
         case 'complete': {
           const active = receiverRef.current;
@@ -165,10 +174,12 @@ export function useDrop(displayName?: string): UseDropResult {
         }
 
         case 'cancel':
-          if (outgoingRef.current?.transferId === message.transferId) {
+          if (outgoingOffersRef.current.has(message.transferId)) {
+            const cancelled = outgoingOffersRef.current.get(message.transferId);
+            cancelled?.files.forEach((f) => f.dispose?.());
+            outgoingOffersRef.current.delete(message.transferId);
             senderRef.current?.cancel();
             senderRef.current = null;
-            outgoingRef.current = null;
           }
           if (receiverRef.current?.transferId === message.transferId) {
             receiverRef.current.receiver.dispose(new Error('cancelled by peer'));
@@ -194,7 +205,8 @@ export function useDrop(displayName?: string): UseDropResult {
       sessionRef.current = null;
       senderRef.current = null;
       receiverRef.current = null;
-      outgoingRef.current = null;
+      outgoingOffersRef.current.forEach((offer) => offer.files.forEach((f) => f.dispose?.()));
+      outgoingOffersRef.current.clear();
       incomingRef.current = null;
       receivedUrisRef.current = {};
 
@@ -244,7 +256,8 @@ export function useDrop(displayName?: string): UseDropResult {
     sessionRef.current = null;
     senderRef.current = null;
     receiverRef.current = null;
-    outgoingRef.current = null;
+    outgoingOffersRef.current.forEach((offer) => offer.files.forEach((f) => f.dispose?.()));
+    outgoingOffersRef.current.clear();
     incomingRef.current = null;
     receivedUrisRef.current = {};
 
@@ -288,7 +301,7 @@ export function useDrop(displayName?: string): UseDropResult {
         const metas: FileMeta[] = picked.map((entry) => entry.meta);
         const totalBytes = metas.reduce((total, meta) => total + meta.size, 0);
 
-        outgoingRef.current = { transferId, files, totalBytes };
+        outgoingOffersRef.current.set(transferId, { transferId, files, totalBytes });
         addTransfer({
           id: transferId,
           direction: 'send',
@@ -374,10 +387,12 @@ export function useDrop(displayName?: string): UseDropResult {
 
   const cancelTransfer = useCallback(
     (id: string) => {
-      if (outgoingRef.current?.transferId === id) {
+      if (outgoingOffersRef.current.has(id)) {
+        const cancelled = outgoingOffersRef.current.get(id);
+        cancelled?.files.forEach((f) => f.dispose?.());
+        outgoingOffersRef.current.delete(id);
         senderRef.current?.cancel();
         senderRef.current = null;
-        outgoingRef.current = null;
       }
       if (receiverRef.current?.transferId === id) {
         receiverRef.current.receiver.dispose(new Error('cancelled'));

@@ -78,9 +78,10 @@ export function defaultPeerOptions(
 
 async function toArrayBuffer(data: unknown): Promise<ArrayBuffer | null> {
   if (data instanceof ArrayBuffer) return data;
-  if (data instanceof Uint8Array) {
-    const copy = new Uint8Array(data.byteLength);
-    copy.set(data);
+  if (ArrayBuffer.isView(data)) {
+    const view = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    const copy = new Uint8Array(view.byteLength);
+    copy.set(view);
     return copy.buffer;
   }
   if (typeof Blob !== 'undefined' && data instanceof Blob) {
@@ -293,10 +294,13 @@ export class LocalDropSession {
 
   private handleDisconnect(): void {
     if (this.closed) return;
-    this.setStatus('reconnecting');
+    // Keep active P2P data-channel sessions alive even if the signaling socket idles out.
+    if (this.statusValue !== 'connected') {
+      this.setStatus('reconnecting');
+    }
     const peer = this.peer;
     if (!peer?.reconnect) {
-      this.setStatus('error');
+      if (this.statusValue !== 'connected') this.setStatus('error');
       return;
     }
     setTimeout(() => {

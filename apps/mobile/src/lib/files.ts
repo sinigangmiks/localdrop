@@ -31,7 +31,11 @@ class RangeReader {
     const handle = this.open();
     handle.offset = offset;
     const bytes = await handle.readBytes(length);
-    if (bytes.byteLength === length) return bytes.buffer;
+    if (bytes.byteLength === length) {
+      return bytes.byteOffset === 0 && bytes.buffer.byteLength === bytes.byteLength
+        ? bytes.buffer
+        : bytes.slice().buffer;
+    }
 
     // Short read: pad so the sender's fixed chunk framing stays valid.
     const padded = new Uint8Array(length);

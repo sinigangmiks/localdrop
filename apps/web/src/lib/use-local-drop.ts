@@ -77,7 +77,7 @@ export function useLocalDrop(displayName?: string): LocalDropController {
 
   const sessionRef = useRef<LocalDropSession | null>(null);
   const senderRef = useRef<TransferSender | null>(null);
-  const outgoingRef = useRef<OutgoingOffer | null>(null);
+  const outgoingOffersRef = useRef<Map<string, OutgoingOffer>>(new Map());
   const receiverRef = useRef<ActiveReceiver | null>(null);
   const incomingRef = useRef<OfferMessage | null>(null);
   const autoJoinedRef = useRef(false);
@@ -99,9 +99,9 @@ export function useLocalDrop(displayName?: string): LocalDropController {
 
   const startSender = useCallback(
     async (transferId: string) => {
-      const outgoing = outgoingRef.current;
+      const outgoing = outgoingOffersRef.current.get(transferId);
       const session = sessionRef.current;
-      if (!outgoing || !session || outgoing.transferId !== transferId) return;
+      if (!outgoing || !session) return;
 
       const sender = new TransferSender({
         channel: {
@@ -116,12 +116,13 @@ export function useLocalDrop(displayName?: string): LocalDropController {
         onDone: () => {
           session.sendControl({ t: 'complete', transferId });
           senderRef.current = null;
-          outgoingRef.current = null;
+          outgoingOffersRef.current.delete(transferId);
           patchTransfer(transferId, { bytes: outgoing.totalBytes, status: 'done' });
         },
         onError: (cause) => {
           session.sendControl({ t: 'cancel', transferId, reason: 'sender failed' });
           senderRef.current = null;
+          outgoingOffersRef.current.delete(transferId);
           patchTransfer(transferId, {
             status: 'failed',
             error: cause instanceof Error ? cause.message : 'Sending failed.',
@@ -144,6 +145,13 @@ export function useLocalDrop(displayName?: string): LocalDropController {
           break;
 
         case 'offer':
+          if (incomingRef.current && sessionRef.current) {
+            sessionRef.current.sendControl({
+              t: 'reject',
+              transferId: incomingRef.current.transferId,
+              reason: 'superseded',
+            });
+          }
           incomingRef.current = message;
           setIncomingOffer(message);
           break;
@@ -153,9 +161,7 @@ export function useLocalDrop(displayName?: string): LocalDropController {
           break;
 
         case 'reject':
-          if (outgoingRef.current?.transferId === message.transferId) {
-            outgoingRef.current = null;
-          }
+          outgoingOffersRef.current.delete(message.transferId);
           patchTransfer(message.transferId, { status: 'declined' });
           break;
 
@@ -170,8 +176,7 @@ export function useLocalDrop(displayName?: string): LocalDropController {
         }
 
         case 'cancel':
-          if (outgoingRef.current?.transferId === message.transferId) {
-            outgoingRef.current = null;
+          if (outgoingOffersRef.current.delete(message.transferId)) {
             senderRef.current?.cancel();
             senderRef.current = null;
           }
@@ -203,8 +208,9 @@ export function useLocalDrop(displayName?: string): LocalDropController {
       sessionRef.current = null;
       senderRef.current = null;
       receiverRef.current = null;
-      outgoingRef.current = null;
+      outgoingOffersRef.current.clear();
       incomingRef.current = null;
+      savedBlobsRef.current = {};
 
       setIncomingOffer(null);
       setTransfers([]);
@@ -249,7 +255,7 @@ export function useLocalDrop(displayName?: string): LocalDropController {
     sessionRef.current = null;
     senderRef.current = null;
     receiverRef.current = null;
-    outgoingRef.current = null;
+    outgoingOffersRef.current.clear();
     incomingRef.current = null;
     savedBlobsRef.current = {};
 
@@ -316,7 +322,7 @@ export function useLocalDrop(displayName?: string): LocalDropController {
       });
 
       const totalBytes = metas.reduce((total, meta) => total + meta.size, 0);
-      outgoingRef.current = { transferId, files: outgoingFiles, totalBytes };
+      outgoingOffersRef.current.set(transferId, { transferId, files: outgoingFiles, totalBytes });
 
       addTransfer({
         id: transferId,
@@ -401,10 +407,9 @@ export function useLocalDrop(displayName?: string): LocalDropController {
   const cancelTransfer = useCallback(
     (id: string) => {
       const session = sessionRef.current;
-      if (outgoingRef.current?.transferId === id) {
+      if (outgoingOffersRef.current.delete(id)) {
         senderRef.current?.cancel();
         senderRef.current = null;
-        outgoingRef.current = null;
       }
       if (receiverRef.current?.transferId === id) {
         receiverRef.current.receiver.dispose(new Error('cancelled'));

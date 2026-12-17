@@ -238,4 +238,18 @@ describe('LocalDropSession', () => {
     expect(errors).toEqual(['not-connected']);
     session.close();
   });
+
+  it('keeps connected status if signaling disconnects while data channel is open', async () => {
+    const host = new LocalDropSession({ Peer, role: 'host', code: 'keep01' });
+    const guest = new LocalDropSession({ Peer, role: 'guest', code: 'keep01' });
+    host.start();
+    guest.start();
+    await settle();
+    expect(host.connected).toBe(true);
+
+    FakePeer.registry.get('ld-keep01')?.emit('disconnected');
+    await settle();
+    expect(host.status).toBe('connected');
+    expect(host.connected).toBe(true);
+  });
 });

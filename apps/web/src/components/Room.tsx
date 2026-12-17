@@ -61,10 +61,10 @@ export function Room({
       if (depth === 0) setWindowDragging(false);
     };
     const onDrop = (event: DragEvent) => {
-      if (!event.dataTransfer?.files?.length) return;
-      event.preventDefault();
       depth = 0;
       setWindowDragging(false);
+      if (!event.dataTransfer?.files?.length) return;
+      event.preventDefault();
       onSendFiles(Array.from(event.dataTransfer.files));
     };
 
