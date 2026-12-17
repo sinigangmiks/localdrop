@@ -73,7 +73,7 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (drop.phase === 'room' && drop.code) {
+    if (drop.phase === 'room' && drop.role === 'host' && drop.code) {
       nearby.setActiveRoom({
         code: drop.code,
         memberCount: Math.max(1, drop.peerCount + 1),
@@ -82,7 +82,7 @@ export default function App() {
     } else {
       nearby.setActiveRoom(undefined);
     }
-  }, [drop.code, drop.peerCount, drop.phase, nearby.setActiveRoom]);
+  }, [drop.code, drop.peerCount, drop.phase, drop.role, nearby.setActiveRoom]);
 
   useEffect(() => {
     if (nearby.incomingRequest) {

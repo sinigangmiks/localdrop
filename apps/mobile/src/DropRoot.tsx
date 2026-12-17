@@ -175,7 +175,7 @@ export function DropRoot() {
   );
 
   useEffect(() => {
-    if (drop.phase === 'room' && drop.code) {
+    if (drop.phase === 'room' && drop.role === 'host' && drop.code) {
       radar.setActiveRoom({
         code: drop.code,
         memberCount: Math.max(1, drop.peerCount + 1),
@@ -184,7 +184,7 @@ export function DropRoot() {
     } else {
       radar.setActiveRoom(undefined);
     }
-  }, [drop.code, drop.peerCount, drop.phase, radar.setActiveRoom]);
+  }, [drop.code, drop.peerCount, drop.phase, drop.role, radar.setActiveRoom]);
 
   const handleAcceptRequest = useCallback(() => {
     if (!radar.incomingRequest) return;
