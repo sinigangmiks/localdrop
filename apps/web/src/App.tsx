@@ -269,6 +269,7 @@ export default function App() {
                 onOpenScanner={() => setScannerOpen(true)}
                 deviceName={nearby.deviceName}
                 onDeviceNameChange={nearby.setDeviceName}
+                onRandomizeName={nearby.randomizeName}
                 avatarDataUrl={prefs.avatarDataUrl}
                 visible={nearby.visible}
                 onVisibleChange={nearby.setVisible}
@@ -366,6 +367,7 @@ export default function App() {
         prefs={prefs}
         deviceName={nearby.deviceName}
         onDeviceNameChange={nearby.setDeviceName}
+        onRandomizeName={nearby.randomizeName}
         visible={nearby.visible}
         onVisibleChange={nearby.setVisible}
         canNotify={canNotify()}

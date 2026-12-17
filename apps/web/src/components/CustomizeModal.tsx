@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import type { AccentPreset, IconStyle, ThemeMode, UserPreferences } from '../lib/use-preferences';
+import { DiceIcon } from './Icons';
 
 interface CustomizeModalProps {
   open: boolean;
   prefs: UserPreferences;
   deviceName: string;
   onDeviceNameChange: (name: string) => void;
+  onRandomizeName: () => void;
   visible: boolean;
   onVisibleChange: (visible: boolean) => void;
   canNotify: boolean;
@@ -124,6 +126,7 @@ export function CustomizeModal({
   prefs,
   deviceName,
   onDeviceNameChange,
+  onRandomizeName,
   visible,
   onVisibleChange,
   canNotify,
@@ -254,13 +257,24 @@ export function CustomizeModal({
               <div className="pref-group">
                 <label className="inline-field">
                   <span>Device name</span>
-                  <input
-                    type="text"
-                    value={deviceName}
-                    maxLength={32}
-                    placeholder="e.g. Alex’s Laptop"
-                    onChange={(event) => onDeviceNameChange(event.target.value)}
-                  />
+                  <div className="name-input-row">
+                    <input
+                      type="text"
+                      value={deviceName}
+                      maxLength={32}
+                      placeholder="e.g. Ember Fox"
+                      onChange={(event) => onDeviceNameChange(event.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="dice-btn"
+                      onClick={onRandomizeName}
+                      aria-label="Randomize device name"
+                      title="Randomize device name"
+                    >
+                      <DiceIcon size={18} />
+                    </button>
+                  </div>
                 </label>
               </div>
             </div>

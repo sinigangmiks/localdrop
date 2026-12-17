@@ -1,11 +1,12 @@
 import type { RadarStatus } from '@localdrop/core';
 import { useEffect, useState } from 'react';
 import type { NearbyPeer } from '../lib/use-nearby';
-import { RadarIcon, UsersIcon } from './Icons';
+import { DiceIcon, RadarIcon, UsersIcon } from './Icons';
 
 interface NearbyPanelProps {
   deviceName: string;
   onDeviceNameChange: (value: string) => void;
+  onRandomizeName: () => void;
   avatarDataUrl?: string;
   visible: boolean;
   onVisibleChange: (value: boolean) => void;
@@ -33,6 +34,7 @@ function peerPosition(id: string, index: number, total: number): { x: number; y:
 export function NearbyPanel({
   deviceName,
   onDeviceNameChange,
+  onRandomizeName,
   avatarDataUrl,
   visible,
   onVisibleChange,
@@ -91,13 +93,24 @@ export function NearbyPanel({
       <div className="nearby-identity">
         <label className="inline-field">
           <span>Your device name (updates after pause)</span>
-          <input
-            type="text"
-            value={deviceName}
-            maxLength={32}
-            placeholder="e.g. Alex’s Laptop"
-            onChange={(event) => onDeviceNameChange(event.target.value)}
-          />
+          <div className="name-input-row">
+            <input
+              type="text"
+              value={deviceName}
+              maxLength={32}
+              placeholder="e.g. Ember Fox"
+              onChange={(event) => onDeviceNameChange(event.target.value)}
+            />
+            <button
+              type="button"
+              className="dice-btn"
+              onClick={onRandomizeName}
+              aria-label="Randomize device name"
+              title="Randomize device name"
+            >
+              <DiceIcon size={18} />
+            </button>
+          </div>
         </label>
         <div className={`radar-pill ${visible ? 'is-active' : ''}`} aria-live="polite">
           <span

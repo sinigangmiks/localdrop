@@ -25,11 +25,13 @@ import {
   type LauncherIconKey,
 } from '../theme';
 import { Button, Eyebrow, useTheme } from './ui';
+import { DiceIcon } from './Icons';
 
 interface SettingsModalProps {
   visible: boolean;
   deviceName: string;
   onDeviceNameChange: (name: string) => void;
+  onRandomizeName: () => void;
   avatarUri: string | null;
   onPickAvatar: () => void;
   onRemoveAvatar: () => void;
@@ -74,6 +76,7 @@ export function SettingsModal({
   visible,
   deviceName,
   onDeviceNameChange,
+  onRandomizeName,
   avatarUri,
   onPickAvatar,
   onRemoveAvatar,
@@ -202,20 +205,37 @@ export function SettingsModal({
 
                 <View style={styles.group}>
                   <Text style={[styles.label, { color: colors.muted }]}>Device username</Text>
-                  <TextInput
-                    value={deviceName}
-                    onChangeText={(text) => onDeviceNameChange(text.slice(0, 32))}
-                    placeholder="My phone"
-                    placeholderTextColor={colors.dim}
-                    style={[
-                      styles.input,
-                      {
-                        borderColor: colors.borderStrong,
-                        backgroundColor: colors.inputBg,
-                        color: colors.text,
-                      },
-                    ]}
-                  />
+                  <View style={styles.nameRow}>
+                    <TextInput
+                      value={deviceName}
+                      onChangeText={(text) => onDeviceNameChange(text.slice(0, 32))}
+                      placeholder="Ember Fox"
+                      placeholderTextColor={colors.dim}
+                      style={[
+                        styles.input,
+                        styles.nameInput,
+                        {
+                          borderColor: colors.borderStrong,
+                          backgroundColor: colors.inputBg,
+                          color: colors.text,
+                        },
+                      ]}
+                    />
+                    <Pressable
+                      onPress={onRandomizeName}
+                      accessibilityRole="button"
+                      accessibilityLabel="Randomize device name"
+                      style={[
+                        styles.diceBtn,
+                        {
+                          borderColor: colors.borderStrong,
+                          backgroundColor: colors.inputBg,
+                        },
+                      ]}
+                    >
+                      <DiceIcon color={colors.text} size={18} />
+                    </Pressable>
+                  </View>
                 </View>
               </>
             ) : null}
@@ -684,5 +704,21 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 12,
     minHeight: 34,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  nameInput: {
+    flex: 1,
+  },
+  diceBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

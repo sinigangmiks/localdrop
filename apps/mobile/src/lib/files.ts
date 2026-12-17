@@ -283,3 +283,31 @@ export function clearStoredAvatar(): void {
     // Ignore delete failure.
   }
 }
+
+const DEVICE_NAME_FILENAME = 'localdrop-device-name.txt';
+
+export function getOrAssignStoredDeviceName(generator: () => string): string {
+  try {
+    const file = new File(Paths.document, DEVICE_NAME_FILENAME);
+    if (file.exists) {
+      const saved = file.textSync().trim().slice(0, 32);
+      if (saved) return saved;
+    }
+    const assigned = generator();
+    file.write(assigned);
+    return assigned;
+  } catch {
+    return generator();
+  }
+}
+
+export function saveStoredDeviceName(name: string): void {
+  const cleaned = name.trim().slice(0, 32);
+  if (!cleaned) return;
+  try {
+    const file = new File(Paths.document, DEVICE_NAME_FILENAME);
+    file.write(cleaned);
+  } catch {
+    // Ignore write failure.
+  }
+}

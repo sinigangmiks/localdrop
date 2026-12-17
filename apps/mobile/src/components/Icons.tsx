@@ -348,3 +348,76 @@ export function UsersIcon({ color = '#ffffff', size = 18 }: IconProps) {
     </View>
   );
 }
+
+export function DiceIcon({ color = '#ffffff', size = 18 }: IconProps) {
+  const stroke = Math.max(1.6, Math.round(size * 0.095 * 10) / 10);
+  const pip = Math.max(2.4, Math.round(size * 0.14));
+  const inset = Math.round(size * 0.22);
+
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: Math.round(size * 0.24),
+        borderWidth: stroke,
+        borderColor: color,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <View
+        style={{
+          position: 'absolute',
+          top: inset,
+          left: inset,
+          width: pip,
+          height: pip,
+          borderRadius: pip / 2,
+          backgroundColor: color,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          top: inset,
+          right: inset,
+          width: pip,
+          height: pip,
+          borderRadius: pip / 2,
+          backgroundColor: color,
+        }}
+      />
+      <View
+        style={{
+          width: pip,
+          height: pip,
+          borderRadius: pip / 2,
+          backgroundColor: color,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          bottom: inset,
+          left: inset,
+          width: pip,
+          height: pip,
+          borderRadius: pip / 2,
+          backgroundColor: color,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          bottom: inset,
+          right: inset,
+          width: pip,
+          height: pip,
+          borderRadius: pip / 2,
+          backgroundColor: color,
+        }}
+      />
+    </View>
+  );
+}

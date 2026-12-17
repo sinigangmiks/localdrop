@@ -1,6 +1,7 @@
 import {
   RadarClient,
   createTransferId,
+  generateRandomDeviceName,
   generateRoomCode,
   type RadarPeer,
   type RadarRoomInfo,
@@ -76,10 +77,12 @@ function readStoredName(): string {
   try {
     const saved = localStorage.getItem(NAME_STORAGE_KEY)?.trim();
     if (saved) return saved.slice(0, 32);
+    const assigned = generateRandomDeviceName();
+    localStorage.setItem(NAME_STORAGE_KEY, assigned);
+    return assigned;
   } catch {
-    // Ignore storage restrictions.
+    return generateRandomDeviceName();
   }
-  return detectDefaultName();
 }
 
 function readStoredVisible(): boolean {
@@ -122,6 +125,21 @@ export function useNearby(customServer?: string) {
       }
     }, NAME_DEBOUNCE_MS);
   }, []);
+
+  const randomizeName = useCallback(() => {
+    if (nameDebounceRef.current) {
+      window.clearTimeout(nameDebounceRef.current);
+      nameDebounceRef.current = null;
+    }
+    const next = generateRandomDeviceName(deviceName.trim());
+    setDeviceNameState(next);
+    radarRef.current?.updateName(next);
+    try {
+      localStorage.setItem(NAME_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage restrictions.
+    }
+  }, [deviceName]);
 
   useEffect(() => {
     return () => {
@@ -305,6 +323,7 @@ export function useNearby(customServer?: string) {
     supported: true,
     deviceName,
     setDeviceName,
+    randomizeName,
     setActiveRoom,
     visible,
     setVisible,

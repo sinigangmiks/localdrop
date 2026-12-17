@@ -10,6 +10,7 @@ interface HomeProps {
   onOpenScanner: () => void;
   deviceName: string;
   onDeviceNameChange: (value: string) => void;
+  onRandomizeName: () => void;
   avatarDataUrl?: string;
   visible: boolean;
   onVisibleChange: (value: boolean) => void;
@@ -28,6 +29,7 @@ export function Home({
   onOpenScanner,
   deviceName,
   onDeviceNameChange,
+  onRandomizeName,
   avatarDataUrl,
   visible,
   onVisibleChange,
@@ -52,6 +54,7 @@ export function Home({
       <NearbyPanel
         deviceName={deviceName}
         onDeviceNameChange={onDeviceNameChange}
+        onRandomizeName={onRandomizeName}
         avatarDataUrl={avatarDataUrl}
         visible={visible}
         onVisibleChange={onVisibleChange}

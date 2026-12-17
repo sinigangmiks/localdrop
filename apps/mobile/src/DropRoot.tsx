@@ -1,4 +1,9 @@
-import { formatRoomCode, parseRoomFromUrl, type RadarPeer } from '@localdrop/core';
+import {
+  formatRoomCode,
+  generateRandomDeviceName,
+  parseRoomFromUrl,
+  type RadarPeer,
+} from '@localdrop/core';
 import { setAlternateAppIcon, supportsAlternateIcons } from 'expo-alternate-app-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useShareIntent } from 'expo-share-intent';
@@ -17,7 +22,14 @@ import { useDrop } from './hooks/use-drop';
 import { useMobileRadar } from './hooks/use-radar';
 import { useAppUpdates } from './hooks/use-updates';
 import { platform } from './lib/env';
-import { clearLocalDropCache, clearStoredAvatar, getStoredAvatarUri, pickAndStoreAvatar } from './lib/files';
+import {
+  clearLocalDropCache,
+  clearStoredAvatar,
+  getOrAssignStoredDeviceName,
+  getStoredAvatarUri,
+  pickAndStoreAvatar,
+  saveStoredDeviceName,
+} from './lib/files';
 import {
   ICON_GLYPHS,
   buildColors,
@@ -39,10 +51,22 @@ export function DropRoot() {
   const [autoAccept, setAutoAccept] = useState(false);
   const [customServer, setCustomServer] = useState('');
   const [cacheStatus, setCacheStatus] = useState<string | null>(null);
-  const [deviceName, setDeviceName] = useState(
-    platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android phone' : 'Mobile device',
+  const [deviceName, setDeviceNameState] = useState(() =>
+    getOrAssignStoredDeviceName(generateRandomDeviceName),
   );
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const setDeviceName = useCallback((next: string) => {
+    const cleaned = next.slice(0, 32);
+    setDeviceNameState(cleaned);
+    saveStoredDeviceName(cleaned);
+  }, []);
+
+  const handleRandomizeName = useCallback(() => {
+    const next = generateRandomDeviceName(deviceName.trim());
+    setDeviceNameState(next);
+    saveStoredDeviceName(next);
+  }, [deviceName]);
 
   const activeColors = useMemo(() => buildColors(mode, accent), [mode, accent]);
   const toggleTheme = useCallback(() => setMode((m) => (m === 'dark' ? 'light' : 'dark')), []);
@@ -485,6 +509,7 @@ export function DropRoot() {
           visible={settingsOpen}
           deviceName={deviceName}
           onDeviceNameChange={setDeviceName}
+          onRandomizeName={handleRandomizeName}
           avatarUri={avatarUri}
           onPickAvatar={handlePickAvatar}
           onRemoveAvatar={handleRemoveAvatar}

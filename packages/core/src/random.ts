@@ -17,3 +17,56 @@ export function randomHex(byteLength: number): string {
   for (const byte of bytes) out += byte.toString(16).padStart(2, '0');
   return out;
 }
+
+const NAME_ADJECTIVES = [
+  'Amber',
+  'Blaze',
+  'Bright',
+  'Crimson',
+  'Ember',
+  'Fiery',
+  'Flare',
+  'Golden',
+  'Lunar',
+  'Nova',
+  'Prism',
+  'Quick',
+  'Radiant',
+  'Scarlet',
+  'Solar',
+  'Spark',
+  'Swift',
+  'Vivid',
+] as const;
+
+const NAME_NOUNS = [
+  'Badger',
+  'Comet',
+  'Falcon',
+  'Finch',
+  'Fox',
+  'Hawk',
+  'Heron',
+  'Kestrel',
+  'Lynx',
+  'Orbit',
+  'Otter',
+  'Panda',
+  'Phoenix',
+  'Puma',
+  'Raven',
+  'Robin',
+  'Tiger',
+  'Wolf',
+] as const;
+
+export function generateRandomDeviceName(exclude?: string): string {
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const bytes = fillRandom(new Uint8Array(2));
+    const adj = NAME_ADJECTIVES[bytes[0]! % NAME_ADJECTIVES.length]!;
+    const noun = NAME_NOUNS[bytes[1]! % NAME_NOUNS.length]!;
+    const candidate = `${adj} ${noun}`;
+    if (candidate !== exclude) return candidate;
+  }
+  return `Spark ${NAME_NOUNS[Math.floor(Math.random() * NAME_NOUNS.length)]!}`;
+}
