@@ -56,6 +56,19 @@ const VISIBLE_STORAGE_KEY = 'localdrop.visible';
 const STALE_MS = 7_000;
 const HEARTBEAT_MS = 2_000;
 const NAME_DEBOUNCE_MS = 650;
+const TAB_ID_KEY = 'localdrop.tabId';
+
+function getOrCreateTabId(): string {
+  try {
+    const existing = sessionStorage.getItem(TAB_ID_KEY)?.trim();
+    if (existing) return existing;
+    const next = createTransferId();
+    sessionStorage.setItem(TAB_ID_KEY, next);
+    return next;
+  } catch {
+    return createTransferId();
+  }
+}
 
 function detectDefaultName(): string {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
@@ -105,7 +118,7 @@ function readStoredVisible(): boolean {
 }
 
 export function useNearby(customServer?: string, avatar?: string) {
-  const selfIdRef = useRef<string>(createTransferId());
+  const selfIdRef = useRef<string>(getOrCreateTabId());
   const channelRef = useRef<BroadcastChannel | null>(null);
   const radarRef = useRef<RadarClient | null>(null);
   const avatarRef = useRef<string | undefined>(avatar);
@@ -338,6 +351,7 @@ export function useNearby(customServer?: string, avatar?: string) {
   const peers = useMemo(() => {
     const merged = new Map<string, NearbyPeer>();
     for (const p of remotePeers) {
+      if (p.id === selfIdRef.current) continue;
       merged.set(p.id, {
         id: p.id,
         name: p.name,
@@ -348,6 +362,7 @@ export function useNearby(customServer?: string, avatar?: string) {
       });
     }
     for (const p of localPeers) {
+      if (p.id === selfIdRef.current) continue;
       merged.set(p.id, p);
     }
     return [...merged.values()].sort((a, b) => a.name.localeCompare(b.name));

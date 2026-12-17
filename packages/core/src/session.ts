@@ -304,12 +304,9 @@ export class LocalDropSession {
    */
   ensureAlive(): void {
     if (this.closed || !this.peer) return;
-    if (this.peer.open === false && this.peer.reconnect) {
-      try {
-        this.peer.reconnect();
-      } catch {
-        // Error handler handles reconnect failures.
-      }
+    if (this.peer.open === false && !this.connected) {
+      this.restartSignaling();
+      return;
     }
     if (this.connections.size > 0) {
       for (const conn of this.connections) {
@@ -818,9 +815,11 @@ export class LocalDropSession {
       );
       return;
     }
+    const detail =
+      error instanceof Error && error.message ? `: ${error.message}` : '';
     this.emitError(
       'peer-error',
-      type ? `Signaling error (${type}).` : 'The signaling server reported an error.',
+      type ? `Signaling error (${type})${detail}` : `The signaling server reported an error${detail}`,
       error,
     );
   }
