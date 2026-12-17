@@ -315,7 +315,16 @@ export function useNearby(customServer?: string, avatar?: string) {
     radarRef.current = client;
     client.start();
 
+    const onPageExit = () => {
+      client.stop();
+      channelRef.current?.postMessage({ type: 'leave', id: selfIdRef.current } satisfies DiscoveryPacket);
+    };
+    window.addEventListener('pagehide', onPageExit);
+    window.addEventListener('beforeunload', onPageExit);
+
     return () => {
+      window.removeEventListener('pagehide', onPageExit);
+      window.removeEventListener('beforeunload', onPageExit);
       client.stop();
       if (radarRef.current === client) radarRef.current = null;
     };
