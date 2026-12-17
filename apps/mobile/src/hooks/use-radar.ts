@@ -14,10 +14,12 @@ import { PeerImpl } from '../lib/peer';
 
 const NAME_DEBOUNCE_MS = 650;
 
-export function useMobileRadar(deviceName: string, customServer?: string) {
+export function useMobileRadar(deviceName: string, customServer?: string, avatar?: string) {
   const selfIdRef = useRef<string>(createTransferId());
   const radarRef = useRef<RadarClient | null>(null);
   const activeRoomRef = useRef<RadarRoomInfo | undefined>(undefined);
+  const avatarRef = useRef<string | undefined>(avatar);
+  avatarRef.current = avatar;
   const nameDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [visible, setVisible] = useState(true);
   const [status, setStatus] = useState<RadarStatus>('off');
@@ -39,6 +41,7 @@ export function useMobileRadar(deviceName: string, customServer?: string) {
       name: deviceName.trim() || 'Mobile device',
       platform,
       room: activeRoomRef.current,
+      avatar: avatarRef.current,
       peerOptions: getPeerOptions(customServer),
       iceServers,
       onPeers: (next) => setPeers(next),
@@ -73,6 +76,10 @@ export function useMobileRadar(deviceName: string, customServer?: string) {
       if (nameDebounceRef.current) clearTimeout(nameDebounceRef.current);
     };
   }, [deviceName]);
+
+  useEffect(() => {
+    radarRef.current?.updateAvatar(avatar);
+  }, [avatar]);
 
   const setActiveRoom = useCallback((room?: RadarRoomInfo) => {
     activeRoomRef.current = room;

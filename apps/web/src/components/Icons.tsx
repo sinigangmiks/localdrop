@@ -120,3 +120,14 @@ export function BrandIcon({ size = 38 }: { style?: string; size?: number }) {
     </svg>
   );
 }
+
+export function RoomIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M13 4h3a2 2 0 0 1 2 2v14" />
+      <path d="M2 20h20" />
+      <path d="M13 20V4a1 1 0 0 0-1.2-.98l-6 1.2A1 1 0 0 0 5 5.2V20" />
+      <circle cx="10" cy="12" r="1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}

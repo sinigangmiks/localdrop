@@ -15,6 +15,7 @@ interface RoomProps {
   peerName: string | null;
   peerCount: number;
   members: GroupMember[];
+  myAvatar?: string;
   transfers: TransferView[];
   messages: SessionChatMessage[];
   connected: boolean;
@@ -36,6 +37,7 @@ export function Room({
   peerName,
   peerCount,
   members,
+  myAvatar,
   transfers,
   messages,
   connected,
@@ -190,6 +192,8 @@ export function Room({
       <TempChat
         messages={messages}
         peerName={peerName}
+        members={members}
+        myAvatar={myAvatar}
         connected={connected}
         onSend={onSendChat}
       />

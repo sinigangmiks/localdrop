@@ -421,3 +421,47 @@ export function DiceIcon({ color = '#ffffff', size = 18 }: IconProps) {
     </View>
   );
 }
+
+export function RoomIcon({ color = '#ffffff', size = 16 }: IconProps) {
+  const stroke = Math.max(1.6, Math.round(size * 0.1 * 10) / 10);
+  const doorW = Math.round(size * 0.56);
+  const doorH = Math.round(size * 0.78);
+  const knob = Math.max(2.2, Math.round(size * 0.13));
+
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'flex-end' }}>
+      <View
+        style={{
+          width: doorW,
+          height: doorH,
+          borderTopWidth: stroke,
+          borderLeftWidth: stroke,
+          borderRightWidth: stroke,
+          borderColor: color,
+          borderTopLeftRadius: 3,
+          borderTopRightRadius: 3,
+          justifyContent: 'center',
+          alignItems: 'flex-end',
+          paddingRight: Math.max(2, Math.round(size * 0.12)),
+        }}
+      >
+        <View
+          style={{
+            width: knob,
+            height: knob,
+            borderRadius: knob / 2,
+            backgroundColor: color,
+          }}
+        />
+      </View>
+      <View
+        style={{
+          width: size * 0.85,
+          height: stroke,
+          backgroundColor: color,
+          borderRadius: 1,
+        }}
+      />
+    </View>
+  );
+}

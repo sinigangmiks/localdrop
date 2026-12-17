@@ -1,7 +1,7 @@
 import type { RadarStatus } from '@localdrop/core';
 import { useEffect, useMemo, useState } from 'react';
 import type { NearbyPeer } from '../lib/use-nearby';
-import { DiceIcon, RadarIcon, UsersIcon } from './Icons';
+import { DiceIcon, RadarIcon, RoomIcon, UsersIcon } from './Icons';
 
 interface NearbyPanelProps {
   deviceName: string;
@@ -172,7 +172,17 @@ export function NearbyPanel({
               >
                 <span className="radar-node-pulse" aria-hidden />
                 <span className="radar-node-avatar" aria-hidden>
-                  {hasRoom ? <UsersIcon size={16} /> : peer.name.slice(0, 1).toUpperCase()}
+                  {hasRoom ? (
+                    isGroup ? (
+                      <UsersIcon size={16} />
+                    ) : (
+                      <RoomIcon size={16} />
+                    )
+                  ) : peer.avatar ? (
+                    <img src={peer.avatar} alt={peer.name} className="radar-node-img" />
+                  ) : (
+                    peer.name.slice(0, 1).toUpperCase()
+                  )}
                 </span>
                 <span className="radar-node-name">
                   {peer.name}
@@ -196,7 +206,13 @@ export function NearbyPanel({
                   aria-hidden
                 >
                   {selectedPeer.room ? (
-                    <UsersIcon size={20} />
+                    selectedPeer.room.isGroup ? (
+                      <UsersIcon size={20} />
+                    ) : (
+                      <RoomIcon size={20} />
+                    )
+                  ) : selectedPeer.avatar ? (
+                    <img src={selectedPeer.avatar} alt={selectedPeer.name} className="peer-avatar-img" />
                   ) : (
                     selectedPeer.name.slice(0, 1).toUpperCase()
                   )}

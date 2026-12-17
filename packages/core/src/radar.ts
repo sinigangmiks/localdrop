@@ -14,6 +14,7 @@ export interface RadarPeer {
   platform: Platform | string;
   lastSeen: number;
   room?: RadarRoomInfo;
+  avatar?: string;
 }
 
 export interface RadarDropRequest {
@@ -33,6 +34,7 @@ export interface RadarClientOptions {
   name: string;
   platform: Platform | string;
   room?: RadarRoomInfo;
+  avatar?: string;
   lobbyCode?: string;
   peerOptions?: Record<string, unknown>;
   iceServers?: readonly string[];
@@ -42,7 +44,7 @@ export interface RadarClientOptions {
 }
 
 type RadarPacket =
-  | { t: 'radar-hello'; id: string; name: string; platform: string; room?: RadarRoomInfo }
+  | { t: 'radar-hello'; id: string; name: string; platform: string; room?: RadarRoomInfo; avatar?: string }
   | { t: 'radar-roster'; peers: RadarPeer[] }
   | { t: 'radar-ping'; ts: number }
   | {
@@ -70,6 +72,12 @@ function parseRoomInfo(raw: unknown): RadarRoomInfo | undefined {
   };
 }
 
+function parseAvatar(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  if (!raw.startsWith('data:image/') || raw.length > 36_000) return undefined;
+  return raw;
+}
+
 function parseRadarPacket(raw: unknown): RadarPacket | null {
   if (typeof raw !== 'string') return null;
   try {
@@ -82,6 +90,7 @@ function parseRadarPacket(raw: unknown): RadarPacket | null {
         name: parsed.name.slice(0, 32),
         platform: typeof parsed.platform === 'string' ? parsed.platform.slice(0, 16) : 'unknown',
         room: parseRoomInfo(parsed.room),
+        avatar: parseAvatar(parsed.avatar),
       };
     }
     if (parsed.t === 'radar-roster' && Array.isArray(parsed.peers)) {
@@ -134,6 +143,7 @@ export class RadarClient {
   private readonly lobbyId: string;
   private name: string;
   private room: RadarRoomInfo | undefined;
+  private avatar: string | undefined;
   private peer: PeerLike | null = null;
   private hostConn: PeerDataConnectionLike | null = null;
   private isHost = false;
@@ -148,6 +158,7 @@ export class RadarClient {
     this.options = options;
     this.name = options.name;
     this.room = options.room;
+    this.avatar = parseAvatar(options.avatar);
     this.lobbyId = peerIdForRoom(options.lobbyCode ?? 'radar0');
   }
 
@@ -199,6 +210,11 @@ export class RadarClient {
     this.announceSelf();
   }
 
+  updateAvatar(avatar?: string): void {
+    this.avatar = parseAvatar(avatar);
+    this.announceSelf();
+  }
+
   private announceSelf(): void {
     if (this.stopped) return;
     if (this.isHost) {
@@ -211,6 +227,7 @@ export class RadarClient {
       name: this.name,
       platform: String(this.options.platform),
       room: this.room,
+      avatar: this.avatar,
     });
   }
 
@@ -375,6 +392,7 @@ export class RadarClient {
             name: this.name,
             platform: String(this.options.platform),
             room: this.room,
+            avatar: this.avatar,
           });
         });
 
@@ -476,6 +494,7 @@ export class RadarClient {
             platform: packet.platform,
             lastSeen: Date.now(),
             room: packet.room,
+            avatar: packet.avatar,
           });
           this.broadcastRoster();
         } else if (packet.t === 'radar-request') {
@@ -548,6 +567,7 @@ export class RadarClient {
       platform: String(this.options.platform),
       lastSeen: Date.now(),
       room: this.room,
+      avatar: this.avatar,
     };
     const all: RadarPeer[] = [selfEntry, ...this.guests.values()];
     const others = [...this.guests.values()];

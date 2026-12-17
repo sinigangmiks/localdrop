@@ -2,6 +2,7 @@ import { formatRoomCode, roomJoinUrl, type GroupMember, type SessionStatus } fro
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
+  Image,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -27,6 +28,7 @@ interface RoomScreenProps {
   peerName: string | null;
   peerCount: number;
   members: GroupMember[];
+  myAvatar?: string | null;
   transfers: TransferView[];
   messages: SessionChatMessage[];
   connected: boolean;
@@ -69,6 +71,7 @@ export function RoomScreen({
   peerName,
   peerCount,
   members,
+  myAvatar,
   transfers,
   messages,
   connected,
@@ -339,6 +342,11 @@ export function RoomScreen({
           <View style={styles.chatList}>
             {messages.map((msg) => {
               const isMe = msg.sender === 'me';
+              const senderLabel = isMe ? 'You' : msg.senderName ?? peerName ?? 'Peer';
+              const matchedMember = msg.senderPeerId
+                ? members.find((m) => m.id === msg.senderPeerId)
+                : undefined;
+              const avatar = isMe ? myAvatar ?? undefined : msg.senderAvatar ?? matchedMember?.avatar;
               return (
                 <View
                   key={msg.id}
@@ -351,9 +359,20 @@ export function RoomScreen({
                     },
                   ]}
                 >
-                  <Text style={[styles.chatSender, { color: colors.muted }]}>
-                    {isMe ? 'You' : msg.senderName ?? peerName ?? 'Peer'}
-                  </Text>
+                  <View style={styles.chatSenderRow}>
+                    <View style={[styles.chatAvatar, { backgroundColor: colors.orange }]}>
+                      {avatar ? (
+                        <Image source={{ uri: avatar }} style={styles.chatAvatarImg} />
+                      ) : (
+                        <Text style={styles.chatAvatarText}>
+                          {senderLabel.slice(0, 1).toUpperCase()}
+                        </Text>
+                      )}
+                    </View>
+                    <Text style={[styles.chatSender, { color: colors.muted }]}>
+                      {senderLabel}
+                    </Text>
+                  </View>
                   <Text style={[styles.chatText, { color: colors.text }]}>{msg.text}</Text>
                   <Pressable onPress={() => void handleCopyMessage(msg.id, msg.text)} hitSlop={8}>
                     <Text style={[styles.chatCopy, { color: colors.orange }]}>
@@ -618,5 +637,27 @@ const styles = StyleSheet.create({
   recipientPillText: {
     fontSize: 12.5,
     fontWeight: '600',
+  },
+  chatSenderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  chatAvatar: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  chatAvatarImg: {
+    width: 20,
+    height: 20,
+  },
+  chatAvatarText: {
+    color: '#ffffff',
+    fontSize: 10,
+    fontWeight: '700',
   },
 });

@@ -200,7 +200,12 @@ export class LocalDropSession {
   sendControl(message: ControlMessage): void {
     if (message.t === 'hello') {
       const enriched: ControlMessage = { ...message, peerId: this.selfId };
-      this.selfMember = { id: this.selfId, name: message.name, platform: message.platform };
+      this.selfMember = {
+        id: this.selfId,
+        name: message.name,
+        platform: message.platform,
+        avatar: message.avatar,
+      };
       this.sendRaw(encodeControl(enriched));
       if (this.roleValue === 'host') this.broadcastRoster();
       return;
@@ -507,6 +512,7 @@ export class LocalDropSession {
             id: message.peerId ?? createTransferId(),
             name: message.name,
             platform: message.platform,
+            avatar: message.avatar,
           });
           this.broadcastRoster();
           if (this.connections.size <= 1) {

@@ -18,6 +18,7 @@ export interface HelloMessage {
   name: string;
   platform: Platform;
   peerId?: string;
+  avatar?: string;
 }
 
 export interface OfferMessage {
@@ -100,12 +101,14 @@ export interface ChatMessage {
   ts: number;
   fromName?: string;
   fromPeerId?: string;
+  fromAvatar?: string;
 }
 
 export interface GroupMember {
   id: string;
   name: string;
   platform: Platform;
+  avatar?: string;
 }
 
 export interface RosterMessage {
@@ -133,8 +136,16 @@ export function encodeControl(message: ControlMessage): string {
   return JSON.stringify(message);
 }
 
-export function createHello(name: string, platform: Platform, peerId?: string): HelloMessage {
-  return peerId ? { t: 'hello', v: PROTOCOL_VERSION, name, platform, peerId } : { t: 'hello', v: PROTOCOL_VERSION, name, platform };
+export function createHello(
+  name: string,
+  platform: Platform,
+  peerId?: string,
+  avatar?: string,
+): HelloMessage {
+  const msg: HelloMessage = { t: 'hello', v: PROTOCOL_VERSION, name, platform };
+  if (peerId) msg.peerId = peerId;
+  if (avatar && avatar.startsWith('data:image/') && avatar.length <= 36_000) msg.avatar = avatar;
+  return msg;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -190,6 +201,9 @@ export function parseControl(raw: string): ControlMessage | null {
         : 'unknown';
       const msg: HelloMessage = { t: 'hello', v: parsed.v, name: parsed.name.slice(0, 64), platform };
       if (isString(parsed.peerId)) msg.peerId = parsed.peerId.slice(0, 64);
+      if (isString(parsed.avatar) && parsed.avatar.startsWith('data:image/') && parsed.avatar.length <= 36_000) {
+        msg.avatar = parsed.avatar;
+      }
       return msg;
     }
     case 'offer': {
@@ -291,6 +305,13 @@ export function parseControl(raw: string): ControlMessage | null {
       };
       if (isString(parsed.fromName)) msg.fromName = parsed.fromName.slice(0, 64);
       if (isString(parsed.fromPeerId)) msg.fromPeerId = parsed.fromPeerId.slice(0, 64);
+      if (
+        isString(parsed.fromAvatar) &&
+        parsed.fromAvatar.startsWith('data:image/') &&
+        parsed.fromAvatar.length <= 36_000
+      ) {
+        msg.fromAvatar = parsed.fromAvatar;
+      }
       return msg;
     }
     case 'roster': {
@@ -301,7 +322,15 @@ export function parseControl(raw: string): ControlMessage | null {
         const platform = PLATFORMS.includes(p.platform as Platform)
           ? (p.platform as Platform)
           : 'unknown';
-        peers.push({ id: p.id.slice(0, 64), name: p.name.slice(0, 64), platform });
+        const member: GroupMember = { id: p.id.slice(0, 64), name: p.name.slice(0, 64), platform };
+        if (
+          isString(p.avatar) &&
+          p.avatar.startsWith('data:image/') &&
+          p.avatar.length <= 36_000
+        ) {
+          member.avatar = p.avatar;
+        }
+        peers.push(member);
       }
       return { t: 'roster', peers };
     }

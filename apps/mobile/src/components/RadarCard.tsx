@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { radius, space } from '../theme';
-import { UsersIcon } from './Icons';
+import { RoomIcon, UsersIcon } from './Icons';
 import { Button, Card, Eyebrow, useTheme } from './ui';
 
 interface RadarCardProps {
@@ -225,11 +225,18 @@ export function RadarCard({
                           : hasRoom
                             ? colors.orange
                             : 'rgba(255, 255, 255, 0.28)',
+                        overflow: 'hidden',
                       },
                     ]}
                   >
                     {hasRoom ? (
-                      <UsersIcon color="#ffffff" size={14} />
+                      isGroup ? (
+                        <UsersIcon color="#ffffff" size={14} />
+                      ) : (
+                        <RoomIcon color="#ffffff" size={14} />
+                      )
+                    ) : peer.avatar ? (
+                      <Image source={{ uri: peer.avatar }} style={styles.avatarImg} />
                     ) : (
                       <Text style={styles.avatarText}>{peer.name.slice(0, 1).toUpperCase()}</Text>
                     )}
@@ -251,9 +258,15 @@ export function RadarCard({
       {selected ? (
         <View style={[styles.inspector, { borderColor: colors.borderStrong, backgroundColor: colors.inputBg }]}>
           <View style={styles.inspectorRow}>
-            <View style={[styles.avatarLg, { backgroundColor: colors.orange }]}>
+            <View style={[styles.avatarLg, { backgroundColor: colors.orange, overflow: 'hidden' }]}>
               {selected.room ? (
-                <UsersIcon color="#ffffff" size={18} />
+                selected.room.isGroup ? (
+                  <UsersIcon color="#ffffff" size={18} />
+                ) : (
+                  <RoomIcon color="#ffffff" size={18} />
+                )
+              ) : selected.avatar ? (
+                <Image source={{ uri: selected.avatar }} style={styles.avatarLgImg} />
               ) : (
                 <Text style={styles.avatarLgText}>{selected.name.slice(0, 1).toUpperCase()}</Text>
               )}
@@ -476,6 +489,16 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 14,
     fontWeight: '700',
+  },
+  avatarImg: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+  },
+  avatarLgImg: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
   },
   nodeName: {
     fontSize: 12.5,

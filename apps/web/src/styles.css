@@ -3211,3 +3211,48 @@ main {
   color: var(--text);
   background: var(--line);
 }
+
+.radar-node-avatar {
+  overflow: hidden;
+}
+
+.radar-node-img,
+.peer-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+.peer-avatar {
+  overflow: hidden;
+}
+
+.chat-sender-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chat-avatar,
+.chat-avatar-img {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.chat-avatar-img {
+  object-fit: cover;
+  border: 1px solid var(--line-strong);
+}
+
+.chat-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--text);
+}
