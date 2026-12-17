@@ -4,6 +4,7 @@
     "slug": "localdrop",
     "version": "0.1.0",
     "orientation": "portrait",
+    "platforms": ["ios", "android"],
     "scheme": "localdrop",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#0f0a09",
