@@ -1,6 +1,6 @@
 import type { SessionStatus } from '@localdrop/core';
 import { parseRoomFromUrl } from '@localdrop/core';
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { BrandIcon, CustomizeModal } from './components/CustomizeModal';
 import { Home } from './components/Home';
 import {
@@ -13,6 +13,7 @@ import {
   SunIcon,
 } from './components/Icons';
 import { IncomingOffer } from './components/IncomingOffer';
+import { OverAppNotif, type OverAppNotification } from './components/OverAppNotif';
 import { Room } from './components/Room';
 
 const ScannerModal = lazy(() =>
@@ -55,9 +56,31 @@ export default function App() {
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [notifPerm, setNotifPerm] = useState(notificationPermission);
+  const [overNotif, setOverNotif] = useState<OverAppNotification | null>(null);
+  const overNotifTimerRef = useRef<number | null>(null);
+  const lastMsgCountRef = useRef(0);
+  const lastDoneCountRef = useRef(0);
   const nearby = useNearby(prefs.customServer);
   const drop = useLocalDrop(nearby.deviceName, prefs.customServer);
   const connected = drop.status === 'connected';
+
+  const pushOverNotif = useCallback((next: Omit<OverAppNotification, 'id'>) => {
+    if (overNotifTimerRef.current) window.clearTimeout(overNotifTimerRef.current);
+    setOverNotif({ ...next, id: String(Date.now()) });
+    overNotifTimerRef.current = window.setTimeout(() => {
+      setOverNotif(null);
+      overNotifTimerRef.current = null;
+    }, 4200);
+  }, []);
+
+  const dismissOverNotif = useCallback(() => {
+    if (overNotifTimerRef.current) {
+      window.clearTimeout(overNotifTimerRef.current);
+      overNotifTimerRef.current = null;
+    }
+    setOverNotif(null);
+    if (drop.notice) drop.dismissNotice();
+  }, [drop]);
 
   const handleScanned = useCallback(
     (payload: string) => {
@@ -86,29 +109,62 @@ export default function App() {
 
   useEffect(() => {
     if (nearby.incomingRequest) {
-      sendBrowserNotification(
-        'LocalDrop · Drop request',
+      const title =
+        nearby.incomingRequest.kind === 'join' ? 'Group join request' : 'Incoming drop request';
+      const body =
         nearby.incomingRequest.kind === 'join'
           ? `${nearby.incomingRequest.fromName} wants to join your room.`
-          : `${nearby.incomingRequest.fromName} wants to connect and share files.`,
-      );
+          : `${nearby.incomingRequest.fromName} wants to connect and share files.`;
+      sendBrowserNotification(`LocalDrop · ${title}`, body);
+      pushOverNotif({ title, body, tone: 'accent' });
     }
-  }, [nearby.incomingRequest]);
+  }, [nearby.incomingRequest, pushOverNotif]);
 
   useEffect(() => {
     if (drop.incomingOffer) {
-      sendBrowserNotification(
-        'LocalDrop · Incoming files',
-        `${drop.incomingOffer.files.length} file(s) ready to accept.`,
-      );
+      const body = `${drop.incomingOffer.files.length} file(s) ready to accept.`;
+      sendBrowserNotification('LocalDrop · Incoming files', body);
+      pushOverNotif({
+        title: 'Incoming files',
+        body,
+        tone: 'live',
+        actionLabel: 'Accept',
+        onAction: drop.acceptOffer,
+      });
     }
-  }, [drop.incomingOffer]);
+  }, [drop.acceptOffer, drop.incomingOffer, pushOverNotif]);
 
   useEffect(() => {
-    if (drop.notice) {
-      sendBrowserNotification('LocalDrop', drop.notice);
+    const noticeText = drop.notice ?? nearby.sentNotice;
+    if (noticeText) {
+      if (drop.notice) sendBrowserNotification('LocalDrop', noticeText);
+      pushOverNotif({ title: 'LocalDrop', body: noticeText, tone: 'accent' });
     }
-  }, [drop.notice]);
+  }, [drop.notice, nearby.sentNotice, pushOverNotif]);
+
+  useEffect(() => {
+    if (drop.messages.length > lastMsgCountRef.current) {
+      const latest = drop.messages[drop.messages.length - 1];
+      if (latest && latest.sender === 'peer') {
+        const sender = latest.senderName ?? drop.peerName ?? 'Peer';
+        sendBrowserNotification(`LocalDrop · ${sender}`, latest.text);
+        pushOverNotif({ title: sender, body: latest.text, tone: 'accent' });
+      }
+    }
+    lastMsgCountRef.current = drop.messages.length;
+  }, [drop.messages, drop.peerName, pushOverNotif]);
+
+  useEffect(() => {
+    const doneCount = drop.transfers.filter((t) => t.status === 'done').length;
+    if (doneCount > lastDoneCountRef.current) {
+      pushOverNotif({
+        title: 'Transfer complete',
+        body: 'Files finished transferring.',
+        tone: 'live',
+      });
+    }
+    lastDoneCountRef.current = doneCount;
+  }, [drop.transfers, pushOverNotif]);
 
   const enableAlerts = async () => {
     const next = await requestNotificationPermission();
@@ -131,10 +187,9 @@ export default function App() {
     drop.join(code);
   };
 
-  const activeNotice = drop.notice ?? nearby.sentNotice;
-
   return (
     <div className="app-shell">
+      <OverAppNotif notification={overNotif} onDismiss={dismissOverNotif} />
       <div className="hero-stage">
         <div className="app-container">
           <header className="site-header">
@@ -317,18 +372,6 @@ export default function App() {
           <button type="button" className="link-button" onClick={drop.dismissError}>
             Dismiss
           </button>
-        </div>
-      )}
-
-      {activeNotice && (
-        <div className="toast fade-in" role="status" aria-live="polite">
-          <span className="dot dot-live" aria-hidden />
-          <span>{activeNotice}</span>
-          {drop.notice && (
-            <button type="button" className="link-button" onClick={drop.dismissNotice}>
-              Dismiss
-            </button>
-          )}
         </div>
       )}
 

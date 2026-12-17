@@ -14,6 +14,7 @@ import { HomeScreen } from './components/HomeScreen';
 import { GearIcon, MoonIcon, SunIcon } from './components/Icons';
 import { JoinCodeModal } from './components/JoinCodeModal';
 import { OfferModal } from './components/OfferModal';
+import { OverAppNotif, type MobileOverAppNotification } from './components/OverAppNotif';
 import { RoomScreen } from './components/RoomScreen';
 import { ScannerModal } from './components/ScannerModal';
 import { SettingsModal } from './components/SettingsModal';
@@ -212,6 +213,98 @@ export function DropRoot() {
     setAvatarUri(null);
   }, []);
 
+  const [overNotif, setOverNotif] = useState<MobileOverAppNotification | null>(null);
+  const overNotifTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastMsgCountRef = useRef(0);
+  const lastDoneCountRef = useRef(0);
+
+  const pushOverNotif = useCallback((next: Omit<MobileOverAppNotification, 'id'>) => {
+    if (overNotifTimerRef.current) clearTimeout(overNotifTimerRef.current);
+    setOverNotif({ ...next, id: String(Date.now()) });
+    overNotifTimerRef.current = setTimeout(() => {
+      setOverNotif(null);
+      overNotifTimerRef.current = null;
+    }, 4200);
+  }, []);
+
+  const dismissOverNotif = useCallback(() => {
+    if (overNotifTimerRef.current) {
+      clearTimeout(overNotifTimerRef.current);
+      overNotifTimerRef.current = null;
+    }
+    setOverNotif(null);
+    if (drop.notice) drop.dismissNotice();
+  }, [drop]);
+
+  useEffect(() => {
+    if (drop.notice) {
+      pushOverNotif({ title: 'LocalDrop', body: drop.notice, tone: 'accent' });
+    }
+  }, [drop.notice, pushOverNotif]);
+
+  useEffect(() => {
+    if (radar.incomingRequest) {
+      pushOverNotif({
+        title: radar.incomingRequest.kind === 'join' ? 'Group join request' : 'Incoming drop request',
+        body:
+          radar.incomingRequest.kind === 'join'
+            ? `${radar.incomingRequest.fromName} wants to join your room.`
+            : `${radar.incomingRequest.fromName} wants to connect and share files.`,
+        tone: 'accent',
+      });
+    }
+  }, [pushOverNotif, radar.incomingRequest]);
+
+  useEffect(() => {
+    if (drop.incomingOffer) {
+      pushOverNotif({
+        title: 'Incoming files',
+        body: `${drop.incomingOffer.files.length} file(s) ready to accept.`,
+        tone: 'live',
+        actionLabel: 'Accept',
+        onAction: drop.acceptOffer,
+      });
+    }
+  }, [drop.acceptOffer, drop.incomingOffer, pushOverNotif]);
+
+  useEffect(() => {
+    if (drop.messages.length > lastMsgCountRef.current) {
+      const latest = drop.messages[drop.messages.length - 1];
+      if (latest && latest.sender === 'peer') {
+        pushOverNotif({
+          title: latest.senderName ?? drop.peerName ?? 'Peer',
+          body: latest.text,
+          tone: 'accent',
+        });
+      }
+    }
+    lastMsgCountRef.current = drop.messages.length;
+  }, [drop.messages, drop.peerName, pushOverNotif]);
+
+  useEffect(() => {
+    const doneCount = drop.transfers.filter((t) => t.status === 'done').length;
+    if (doneCount > lastDoneCountRef.current) {
+      pushOverNotif({
+        title: 'Transfer complete',
+        body: 'Files finished transferring.',
+        tone: 'live',
+      });
+    }
+    lastDoneCountRef.current = doneCount;
+  }, [drop.transfers, pushOverNotif]);
+
+  useEffect(() => {
+    if (updates.state === 'ready') {
+      pushOverNotif({
+        title: 'Update ready',
+        body: 'A new version of LocalDrop is ready to apply.',
+        tone: 'live',
+        actionLabel: 'Restart',
+        onAction: updates.applyUpdate,
+      });
+    }
+  }, [pushOverNotif, updates.applyUpdate, updates.state]);
+
   const connected = drop.status === 'connected';
   const tone = connected
     ? 'live'
@@ -231,6 +324,7 @@ export function DropRoot() {
         setIcon,
       }}
     >
+      <OverAppNotif notification={overNotif} onDismiss={dismissOverNotif} />
       <SafeAreaView style={[styles.safe, { backgroundColor: activeColors.heroGradient[0] }]} edges={['top']}>
         <LinearGradient
           colors={[
