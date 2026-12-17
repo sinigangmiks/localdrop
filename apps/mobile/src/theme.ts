@@ -1,5 +1,13 @@
 export type ThemeMode = 'dark' | 'light';
-export type AccentPreset = 'ember' | 'solar' | 'crimson' | 'glass' | 'monochrome';
+export type AccentPreset =
+  | 'ember'
+  | 'solar'
+  | 'crimson'
+  | 'glass'
+  | 'monochrome'
+  | 'aurora'
+  | 'cyber'
+  | 'sunset';
 export type IconStyle = 'arrows' | 'bolt' | 'orb' | 'pulse';
 export type LauncherIconKey = 'match' | 'default' | 'Crimson' | 'Solar' | 'Glass' | 'Monochrome';
 
@@ -47,6 +55,27 @@ export const ACCENT_HEX: Record<AccentPreset, ThemePalette> = {
     heroGradient: ['#09090b', '#18181b', '#27272a'],
     label: 'Monochrome',
   },
+  aurora: {
+    primary: '#10b981',
+    secondary: '#0284c7',
+    onAccent: '#ffffff',
+    heroGradient: ['#064e3b', '#0d9488', '#0284c7'],
+    label: 'Aurora',
+  },
+  cyber: {
+    primary: '#ec4899',
+    secondary: '#7c3aed',
+    onAccent: '#ffffff',
+    heroGradient: ['#4c1d95', '#9333ea', '#ec4899'],
+    label: 'Cyber Neon',
+  },
+  sunset: {
+    primary: '#fb7185',
+    secondary: '#e11d48',
+    onAccent: '#ffffff',
+    heroGradient: ['#881337', '#e11d48', '#fb7185'],
+    label: 'Dusk Rose',
+  },
 };
 
 export const ICON_GLYPHS: Record<IconStyle, { glyph: string; label: string }> = {
@@ -58,9 +87,9 @@ export const ICON_GLYPHS: Record<IconStyle, { glyph: string; label: string }> = 
 
 export function launcherIconForAccent(accent: AccentPreset): string | null {
   if (accent === 'ember') return null;
-  if (accent === 'crimson') return 'Crimson';
-  if (accent === 'solar') return 'Solar';
-  if (accent === 'glass') return 'Glass';
+  if (accent === 'crimson' || accent === 'cyber') return 'Crimson';
+  if (accent === 'solar' || accent === 'sunset') return 'Solar';
+  if (accent === 'glass' || accent === 'aurora') return 'Glass';
   return 'Monochrome';
 }
 

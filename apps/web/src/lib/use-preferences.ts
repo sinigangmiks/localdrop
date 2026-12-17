@@ -1,14 +1,34 @@
 import { useCallback, useEffect, useState } from 'react';
 
 export type ThemeMode = 'dark' | 'light';
-export type AccentPreset = 'ember' | 'solar' | 'crimson' | 'glass' | 'monochrome';
+export type AccentPreset =
+  | 'ember'
+  | 'solar'
+  | 'crimson'
+  | 'glass'
+  | 'monochrome'
+  | 'aurora'
+  | 'cyber'
+  | 'sunset';
 export type IconStyle = 'arrows' | 'bolt' | 'orb' | 'pulse';
+
+const ACCENT_FAVICON_COLORS: Record<AccentPreset, [string, string]> = {
+  ember: ['#ff6b1a', '#dc2626'],
+  solar: ['#fb923c', '#c2410c'],
+  crimson: ['#ef4444', '#7f1009'],
+  glass: ['#38bdf8', '#4f46e5'],
+  monochrome: ['#fafafa', '#27272a'],
+  aurora: ['#10b981', '#0284c7'],
+  cyber: ['#ec4899', '#7c3aed'],
+  sunset: ['#fb7185', '#e11d48'],
+};
 
 export interface UserPreferences {
   theme: ThemeMode;
   accent: AccentPreset;
   icon: IconStyle;
   autoCopyCode: boolean;
+  autoUpdate: boolean;
   guideDismissed: boolean;
   customServer: string;
   avatarDataUrl: string;
@@ -29,6 +49,7 @@ function loadPreferences(): UserPreferences {
     accent: 'ember',
     icon: 'arrows',
     autoCopyCode: false,
+    autoUpdate: true,
     guideDismissed: false,
     customServer: '',
     avatarDataUrl: '',
@@ -44,7 +65,10 @@ function loadPreferences(): UserPreferences {
         parsed.accent === 'solar' ||
         parsed.accent === 'crimson' ||
         parsed.accent === 'glass' ||
-        parsed.accent === 'monochrome'
+        parsed.accent === 'monochrome' ||
+        parsed.accent === 'aurora' ||
+        parsed.accent === 'cyber' ||
+        parsed.accent === 'sunset'
           ? parsed.accent
           : fallback.accent,
       icon:
@@ -55,6 +79,7 @@ function loadPreferences(): UserPreferences {
           ? parsed.icon
           : fallback.icon,
       autoCopyCode: Boolean(parsed.autoCopyCode),
+      autoUpdate: parsed.autoUpdate !== undefined ? Boolean(parsed.autoUpdate) : true,
       guideDismissed: Boolean(parsed.guideDismissed),
       customServer: typeof parsed.customServer === 'string' ? parsed.customServer.slice(0, 120) : '',
       avatarDataUrl:
@@ -81,6 +106,13 @@ export function usePreferences() {
     }
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', prefs.theme === 'light' ? '#fff7f2' : '#0f0a09');
+
+    const [c1, c2] = ACCENT_FAVICON_COLORS[prefs.accent];
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs><rect width="64" height="64" rx="18" fill="url(#g)"/><path d="M18 25h20l-5-5 4-4 12 13-12 13-4-4 5-5H18z" fill="#fff"/><path d="M46 41H26l5 5-4 4-12-13 12-13 4 4-5 5h20z" fill="#fff" opacity=".58"/></svg>`;
+    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (link) {
+      link.href = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+    }
   }, [prefs]);
 
   const update = useCallback((patch: Partial<UserPreferences>) => {
@@ -97,6 +129,7 @@ export function usePreferences() {
       accent: 'ember',
       icon: 'arrows',
       autoCopyCode: false,
+      autoUpdate: true,
       guideDismissed: false,
       customServer: '',
       avatarDataUrl: '',

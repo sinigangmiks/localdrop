@@ -17,11 +17,9 @@ import {
 import type { UpdateState } from '../hooks/use-updates';
 import {
   ACCENT_HEX,
-  ICON_GLYPHS,
   radius,
   space,
   type AccentPreset,
-  type IconStyle,
   type LauncherIconKey,
 } from '../theme';
 import { Button, Eyebrow, useTheme } from './ui';
@@ -39,6 +37,8 @@ interface SettingsModalProps {
   onRadarVisibleChange: (value: boolean) => void;
   autoAccept: boolean;
   onAutoAcceptChange: (value: boolean) => void;
+  autoUpdate: boolean;
+  onAutoUpdateChange: (value: boolean) => void;
   customServer: string;
   onCustomServerChange: (value: string) => void;
   launcherIcon: LauncherIconKey;
@@ -55,8 +55,16 @@ interface SettingsModalProps {
   onClose: () => void;
 }
 
-const ACCENTS: AccentPreset[] = ['ember', 'solar', 'crimson', 'glass', 'monochrome'];
-const ICONS: IconStyle[] = ['arrows', 'bolt', 'orb', 'pulse'];
+const ACCENTS: AccentPreset[] = [
+  'ember',
+  'crimson',
+  'solar',
+  'glass',
+  'monochrome',
+  'aurora',
+  'cyber',
+  'sunset',
+];
 
 const ICON_PREVIEWS: {
   key: LauncherIconKey;
@@ -84,6 +92,8 @@ export function SettingsModal({
   onRadarVisibleChange,
   autoAccept,
   onAutoAcceptChange,
+  autoUpdate,
+  onAutoUpdateChange,
   customServer,
   onCustomServerChange,
   launcherIcon,
@@ -99,7 +109,7 @@ export function SettingsModal({
   onApplyUpdate,
   onClose,
 }: SettingsModalProps) {
-  const { mode, accent, icon, colors, toggle, setAccent, setIcon } = useTheme();
+  const { mode, accent, colors, toggle, setAccent } = useTheme();
   const [tab, setTab] = useState<'profile' | 'appearance' | 'discovery' | 'network'>('profile');
   const [serverDraft, setServerDraft] = useState(customServer);
   const serverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -279,9 +289,7 @@ export function SettingsModal({
                           end={{ x: 1, y: 1 }}
                           style={styles.iconPreviewTile}
                         >
-                          <Text style={[styles.iconPreviewGlyph, { color: ink }]}>
-                            {ICON_GLYPHS[icon].glyph}
-                          </Text>
+                          <Text style={[styles.iconPreviewGlyph, { color: ink }]}>⇄</Text>
                         </LinearGradient>
                       </View>
                       <Text
@@ -332,7 +340,7 @@ export function SettingsModal({
             </View>
 
             <View style={styles.group}>
-              <Text style={[styles.label, { color: colors.muted }]}>App theme</Text>
+              <Text style={[styles.label, { color: colors.muted }]}>App theme &amp; APK icon</Text>
               <View style={styles.segRow}>
                 {ACCENTS.map((key) => {
                   const selected = accent === key;
@@ -351,33 +359,6 @@ export function SettingsModal({
                     >
                       <View style={[styles.swatch, { backgroundColor: item.primary }]} />
                       <Text style={[styles.segText, { color: colors.text }]}>{item.label}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            <View style={styles.group}>
-              <Text style={[styles.label, { color: colors.muted }]}>In-app badge glyph</Text>
-              <View style={styles.segRow}>
-                {ICONS.map((key) => {
-                  const selected = icon === key;
-                  const item = ICON_GLYPHS[key];
-                  return (
-                    <Pressable
-                      key={key}
-                      onPress={() => setIcon(key)}
-                      style={[
-                        styles.segBtn,
-                        {
-                          borderColor: selected ? colors.orange : colors.borderStrong,
-                          backgroundColor: selected ? colors.panelStrong : colors.inputBg,
-                        },
-                      ]}
-                    >
-                      <Text style={[styles.segText, { color: colors.text }]}>
-                        {item.glyph} {item.label}
-                      </Text>
                     </Pressable>
                   );
                 })}
@@ -470,7 +451,20 @@ export function SettingsModal({
                 </View>
 
                 <View style={[styles.updateBox, { borderColor: colors.border, backgroundColor: colors.panel }]}>
-                  <Text style={[styles.updateTitle, { color: colors.text }]}>App updates</Text>
+                  <View style={styles.toggleRow}>
+                    <View style={styles.toggleTextWrap}>
+                      <Text style={[styles.updateTitle, { color: colors.text }]}>Auto-update</Text>
+                      <Text style={[styles.updateMeta, { color: colors.muted }]}>
+                        Automatically check &amp; download OTA updates on launch.
+                      </Text>
+                    </View>
+                    <Switch
+                      value={autoUpdate}
+                      onValueChange={onAutoUpdateChange}
+                      trackColor={{ false: colors.borderStrong, true: colors.orange }}
+                      thumbColor="#ffffff"
+                    />
+                  </View>
                   <Text style={[styles.updateMeta, { color: colors.muted }]}>
                     Channel: {channel} · Runtime: {runtimeVersion}
                     {lastChecked ? ` · Checked ${lastChecked}` : ''}

@@ -29,17 +29,13 @@ const TABS: { id: SettingsTab; label: string }[] = [
 
 const ACCENTS: { id: AccentPreset; label: string; swatch: string }[] = [
   { id: 'ember', label: 'Default', swatch: 'linear-gradient(135deg, #ff6b1a, #dc2626)' },
-  { id: 'monochrome', label: 'Monochrome', swatch: 'linear-gradient(135deg, #fafafa, #d4d4d8)' },
-  { id: 'glass', label: 'Liquid Glass', swatch: 'linear-gradient(135deg, #38bdf8, #4f46e5)' },
   { id: 'crimson', label: 'Crimson', swatch: 'linear-gradient(135deg, #ef4444, #7f1009)' },
   { id: 'solar', label: 'Solar Flare', swatch: 'linear-gradient(135deg, #fb923c, #c2410c)' },
-];
-
-const ICONS: { id: IconStyle; label: string; glyph: string }[] = [
-  { id: 'arrows', label: 'Transfer', glyph: '⇄' },
-  { id: 'bolt', label: 'Flash', glyph: '⚡' },
-  { id: 'orb', label: 'Beacon', glyph: '◉' },
-  { id: 'pulse', label: 'Wave', glyph: '◈' },
+  { id: 'glass', label: 'Liquid Glass', swatch: 'linear-gradient(135deg, #38bdf8, #4f46e5)' },
+  { id: 'monochrome', label: 'Monochrome', swatch: 'linear-gradient(135deg, #fafafa, #27272a)' },
+  { id: 'aurora', label: 'Aurora', swatch: 'linear-gradient(135deg, #10b981, #0284c7)' },
+  { id: 'cyber', label: 'Cyber Neon', swatch: 'linear-gradient(135deg, #ec4899, #7c3aed)' },
+  { id: 'sunset', label: 'Dusk Rose', swatch: 'linear-gradient(135deg, #fb7185, #e11d48)' },
 ];
 
 const THEMES: { id: ThemeMode; label: string }[] = [
@@ -298,12 +294,12 @@ export function CustomizeModal({
 
               <div className="pref-group">
                 <span className="pref-label">Theme mode</span>
-                <div className="chip-row">
+                <div className="theme-segment" role="group" aria-label="Theme mode">
                   {THEMES.map((item) => (
                     <button
                       key={item.id}
                       type="button"
-                      className={`chip ${prefs.theme === item.id ? 'is-active' : ''}`}
+                      className={`theme-seg-btn ${prefs.theme === item.id ? 'is-active' : ''}`}
                       onClick={() => onUpdate({ theme: item.id })}
                     >
                       {item.label}
@@ -313,38 +309,29 @@ export function CustomizeModal({
               </div>
 
               <div className="pref-group">
-                <span className="pref-label">Color style</span>
-                <div className="chip-row">
-                  {ACCENTS.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={`chip ${prefs.accent === item.id ? 'is-active' : ''}`}
-                      onClick={() => onUpdate({ accent: item.id })}
-                    >
-                      <span className="swatch" style={{ background: item.swatch }} aria-hidden />
-                      {item.label}
-                    </button>
-                  ))}
+                <div className="pref-label-row">
+                  <span className="pref-label">App theme &amp; icon</span>
+                  <span className="pref-sub-note">Updates theme &amp; app icon</span>
                 </div>
-              </div>
-
-              <div className="pref-group">
-                <span className="pref-label">App icon</span>
-                <div className="chip-row">
-                  {ICONS.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={`chip ${prefs.icon === item.id ? 'is-active' : ''}`}
-                      onClick={() => onUpdate({ icon: item.id })}
-                    >
-                      <span className="chip-glyph" aria-hidden>
-                        {item.glyph}
-                      </span>
-                      {item.label}
-                    </button>
-                  ))}
+                <div className="theme-grid">
+                  {ACCENTS.map((item) => {
+                    const active = prefs.accent === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`theme-tile ${active ? 'is-active' : ''}`}
+                        onClick={() => onUpdate({ accent: item.id })}
+                      >
+                        <span
+                          className="theme-tile-orb"
+                          style={{ background: item.swatch }}
+                          aria-hidden
+                        />
+                        <span className="theme-tile-label">{item.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -467,6 +454,27 @@ export function CustomizeModal({
                   )}
                 </div>
               )}
+
+              <div className="pref-toggle-row">
+                <div>
+                  <div className="pref-toggle-title">Auto-update</div>
+                  <div className="pref-toggle-hint">
+                    Automatically check for and load the latest web app updates.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={prefs.autoUpdate}
+                  aria-label="Auto-update"
+                  className={`switch ${prefs.autoUpdate ? 'is-on' : ''}`}
+                  onClick={() => onUpdate({ autoUpdate: !prefs.autoUpdate })}
+                >
+                  <span className="switch-track">
+                    <span className="switch-thumb" />
+                  </span>
+                </button>
+              </div>
 
               <div className="pref-toggle-row">
                 <div>

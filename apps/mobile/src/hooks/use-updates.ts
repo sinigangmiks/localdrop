@@ -11,7 +11,7 @@ export type UpdateState =
   | 'unavailable'
   | 'error';
 
-export function useAppUpdates() {
+export function useAppUpdates(autoUpdate = true) {
   const [state, setState] = useState<UpdateState>('idle');
   const [message, setMessage] = useState<string | null>(null);
   const [lastChecked, setLastChecked] = useState<string | null>(null);
@@ -74,8 +74,10 @@ export function useAppUpdates() {
   );
 
   useEffect(() => {
-    void checkForUpdate(false);
-  }, [checkForUpdate]);
+    if (autoUpdate) {
+      void checkForUpdate(false);
+    }
+  }, [autoUpdate, checkForUpdate]);
 
   return {
     state,

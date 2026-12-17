@@ -49,6 +49,7 @@ export function DropRoot() {
   const [launcherIcon, setLauncherIcon] = useState<LauncherIconKey>('match');
   const [avatarUri, setAvatarUri] = useState<string | null>(() => getStoredAvatarUri());
   const [autoAccept, setAutoAccept] = useState(false);
+  const [autoUpdate, setAutoUpdate] = useState(true);
   const [customServer, setCustomServer] = useState('');
   const [cacheStatus, setCacheStatus] = useState<string | null>(null);
   const [deviceName, setDeviceNameState] = useState(() =>
@@ -73,7 +74,7 @@ export function DropRoot() {
 
   const drop = useDrop(deviceName, customServer);
   const radar = useMobileRadar(deviceName, customServer);
-  const updates = useAppUpdates();
+  const updates = useAppUpdates(autoUpdate);
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntent();
 
   const [scanning, setScanning] = useState(false);
@@ -517,6 +518,8 @@ export function DropRoot() {
           onRadarVisibleChange={radar.setVisible}
           autoAccept={autoAccept}
           onAutoAcceptChange={setAutoAccept}
+          autoUpdate={autoUpdate}
+          onAutoUpdateChange={setAutoUpdate}
           customServer={customServer}
           onCustomServerChange={setCustomServer}
           launcherIcon={launcherIcon}
