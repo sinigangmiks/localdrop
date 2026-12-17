@@ -104,3 +104,19 @@ export function DiceIcon({ size = 18 }: { size?: number }) {
     </svg>
   );
 }
+
+export function BrandIcon({ size = 38 }: { style?: string; size?: number }) {
+  return (
+    <svg className="brand-mark" viewBox="0 0 64 64" width={size} height={size} aria-hidden>
+      <defs>
+        <linearGradient id="brand-gradient" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="var(--orange)" />
+          <stop offset="1" stopColor="var(--red)" />
+        </linearGradient>
+      </defs>
+      <rect width="64" height="64" rx="18" fill="url(#brand-gradient)" />
+      <path d="M18 25h20l-5-5 4-4 12 13-12 13-4-4 5-5H18z" fill="#ffffff" />
+      <path d="M46 41H26l5 5-4 4-12-13 12-13 4 4-5 5h20z" fill="#ffffff" opacity="0.58" />
+    </svg>
+  );
+}

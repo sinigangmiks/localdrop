@@ -73,6 +73,11 @@ export interface RouteMessage {
   targetPeerId?: string;
 }
 
+export interface HostHandoffMessage {
+  t: 'host-handoff';
+  newHostId: string;
+}
+
 export interface PingMessage {
   t: 'ping';
   ts: number;
@@ -116,7 +121,8 @@ export type ControlMessage =
   | RequestDropMessage
   | ChatMessage
   | RosterMessage
-  | RouteMessage;
+  | RouteMessage
+  | HostHandoffMessage;
 
 export function encodeControl(message: ControlMessage): string {
   return JSON.stringify(message);
@@ -248,6 +254,10 @@ export function parseControl(raw: string): ControlMessage | null {
       const msg: RouteMessage = { t: 'route' };
       if (isString(parsed.targetPeerId)) msg.targetPeerId = parsed.targetPeerId.slice(0, 64);
       return msg;
+    }
+    case 'host-handoff': {
+      if (!isString(parsed.newHostId)) return null;
+      return { t: 'host-handoff', newHostId: parsed.newHostId.slice(0, 64) };
     }
     case 'ping': {
       if (!isNumber(parsed.ts)) return null;

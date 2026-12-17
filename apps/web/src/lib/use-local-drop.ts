@@ -347,6 +347,12 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
         onRosterChange: (nextMembers) => {
           setMembers(nextMembers.filter((m) => m.id !== session.selfId));
         },
+        onRoleChange: (nextRole) => {
+          setRole(nextRole);
+          if (nextRole === 'host') {
+            setNotice('Host left — you are now the room host.');
+          }
+        },
       });
 
       sessionRef.current = session;

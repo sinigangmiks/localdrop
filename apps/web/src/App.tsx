@@ -1,12 +1,12 @@
 import type { SessionStatus } from '@localdrop/core';
 import { parseRoomFromUrl } from '@localdrop/core';
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { BrandIcon, CustomizeModal } from './components/CustomizeModal';
 import { Home } from './components/Home';
 import {
   ArrowDownLeftIcon,
   ArrowUpRightIcon,
   BellIcon,
+  BrandIcon,
   GearIcon,
   MoonIcon,
   QrScanIcon,
@@ -16,6 +16,9 @@ import { IncomingOffer } from './components/IncomingOffer';
 import { OverAppNotif, type OverAppNotification } from './components/OverAppNotif';
 import { Room } from './components/Room';
 
+const CustomizeModal = lazy(() =>
+  import('./components/CustomizeModal').then((m) => ({ default: m.CustomizeModal })),
+);
 const ScannerModal = lazy(() =>
   import('./components/ScannerModal').then((m) => ({ default: m.ScannerModal })),
 );
@@ -405,21 +408,23 @@ export default function App() {
         </div>
       )}
 
-      <CustomizeModal
-        open={customizeOpen}
-        prefs={prefs}
-        deviceName={nearby.deviceName}
-        onDeviceNameChange={nearby.setDeviceName}
-        onRandomizeName={nearby.randomizeName}
-        visible={nearby.visible}
-        onVisibleChange={nearby.setVisible}
-        canNotify={canNotify()}
-        notifPermission={notifPerm}
-        onEnableAlerts={() => void enableAlerts()}
-        onUpdate={update}
-        onReset={reset}
-        onClose={() => setCustomizeOpen(false)}
-      />
+      <Suspense fallback={null}>
+        <CustomizeModal
+          open={customizeOpen}
+          prefs={prefs}
+          deviceName={nearby.deviceName}
+          onDeviceNameChange={nearby.setDeviceName}
+          onRandomizeName={nearby.randomizeName}
+          visible={nearby.visible}
+          onVisibleChange={nearby.setVisible}
+          canNotify={canNotify()}
+          notifPermission={notifPerm}
+          onEnableAlerts={() => void enableAlerts()}
+          onUpdate={update}
+          onReset={reset}
+          onClose={() => setCustomizeOpen(false)}
+        />
+      </Suspense>
 
       {drop.pendingGroupCount > 0 && (
         <div className="overlay fade-in" role="dialog" aria-modal="true" aria-labelledby="group-req-title">

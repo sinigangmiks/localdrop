@@ -69,6 +69,8 @@ export interface SessionOptions {
   onPeersChange?: (count: number) => void;
   /** Fires whenever the group member roster updates. */
   onRosterChange?: (members: GroupMember[]) => void;
+  /** Fires if host reassignment promotes a guest to host. */
+  onRoleChange?: (role: SessionRole) => void;
 }
 
 export function defaultPeerOptions(
@@ -116,13 +118,17 @@ export class LocalDropSession {
   readonly roomId: string;
   readonly selfId: string = createTransferId();
   private readonly options: SessionOptions;
+  private roleValue: SessionRole;
   private peer: PeerLike | null = null;
   private connections = new Set<PeerDataConnectionLike>();
   private peerMeta = new Map<PeerDataConnectionLike, GroupMember>();
   private selfMember: GroupMember | null = null;
+  private latestRoster: GroupMember[] = [];
   private targetedSenderTarget = new Map<PeerDataConnectionLike, string>();
   private pendingGroupPeers: PeerDataConnectionLike[] = [];
   private groupAllowed = false;
+  private pendingHandoffHostId: string | null = null;
+  private handoffRetryCount = 0;
   private statusValue: SessionStatus = 'idle';
   private closed = false;
   private keepAliveTimer: ReturnType<typeof setInterval> | null = null;
@@ -131,7 +137,12 @@ export class LocalDropSession {
 
   constructor(options: SessionOptions) {
     this.options = options;
+    this.roleValue = options.role;
     this.roomId = peerIdForRoom(options.code);
+  }
+
+  get role(): SessionRole {
+    return this.roleValue;
   }
 
   get status(): SessionStatus {
@@ -149,7 +160,8 @@ export class LocalDropSession {
   start(): void {
     if (this.peer || this.closed) return;
 
-    const { Peer, role } = this.options;
+    const { Peer } = this.options;
+    const role = this.roleValue;
     this.setStatus('signaling');
 
     const peerOptions = {
@@ -188,7 +200,7 @@ export class LocalDropSession {
       const enriched: ControlMessage = { ...message, peerId: this.selfId };
       this.selfMember = { id: this.selfId, name: message.name, platform: message.platform };
       this.sendRaw(encodeControl(enriched));
-      if (this.options.role === 'host') this.broadcastRoster();
+      if (this.roleValue === 'host') this.broadcastRoster();
       return;
     }
 
@@ -205,7 +217,7 @@ export class LocalDropSession {
     }
 
     if (
-      this.options.role === 'host' &&
+      this.roleValue === 'host' &&
       (outgoing.t === 'offer' ||
         outgoing.t === 'accept' ||
         outgoing.t === 'reject' ||
@@ -228,7 +240,7 @@ export class LocalDropSession {
   }
 
   setFrameTarget(targetPeerId?: string): void {
-    if (this.options.role !== 'guest' || this.connections.size === 0) return;
+    if (this.roleValue !== 'guest' || this.connections.size === 0) return;
     this.sendRaw(encodeControl({ t: 'route', targetPeerId }));
   }
 
@@ -304,13 +316,26 @@ export class LocalDropSession {
       }
       return;
     }
-    if (this.options.role === 'guest' && this.peer.open !== false) {
+    if (this.roleValue === 'guest' && this.peer.open !== false) {
       this.connectAsGuest();
     }
   }
 
   close(): void {
     if (this.closed) return;
+    if (this.roleValue === 'host' && this.connections.size > 0 && (this.groupAllowed || this.peerMeta.size > 1)) {
+      const nextHost = [...this.peerMeta.values()][0];
+      if (nextHost) {
+        const packet = encodeControl({ t: 'host-handoff', newHostId: nextHost.id });
+        for (const conn of this.connections) {
+          try {
+            conn.send(packet);
+          } catch {
+            // Ignore closing peer.
+          }
+        }
+      }
+    }
     this.closed = true;
     this.stopKeepAlive();
     if (this.reconnectTimer) {
@@ -356,7 +381,7 @@ export class LocalDropSession {
   }
 
   private attach(connection: PeerDataConnectionLike): void {
-    if (this.options.role === 'host' && this.connections.size >= 1 && !this.groupAllowed) {
+    if (this.roleValue === 'host' && this.connections.size >= 1 && !this.groupAllowed) {
       if (this.pendingGroupPeers.length >= 7) {
         try {
           connection.close();
@@ -407,13 +432,35 @@ export class LocalDropSession {
       this.peerMeta.delete(connection);
       this.targetedSenderTarget.delete(connection);
       this.options.onPeersChange?.(this.connections.size);
-      if (this.options.role === 'host') this.broadcastRoster();
+      if (this.roleValue === 'host') this.broadcastRoster();
       if (this.connections.size > 0) return;
 
       this.stopKeepAlive();
       if (this.closed) return;
-      if (this.options.role === 'host') {
+      if (this.roleValue === 'host') {
         this.setStatus('waiting');
+        return;
+      }
+
+      const handoffTarget =
+        this.pendingHandoffHostId ??
+        (this.latestRoster.length > 2
+          ? this.latestRoster.slice(1).find((m) => m.id !== this.latestRoster[0]?.id)?.id ?? null
+          : null);
+      if (handoffTarget) {
+        if (handoffTarget === this.selfId) {
+          this.promoteToHost();
+          return;
+        }
+        this.handoffRetryCount = 0;
+        this.setStatus('reconnecting');
+        if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = setTimeout(() => {
+          this.reconnectTimer = null;
+          if (!this.closed && this.connections.size === 0) {
+            this.connectAsGuest();
+          }
+        }, 550);
         return;
       }
       // If a guest DataChannel drops unexpectedly, attempt a quick re-dial before closing.
@@ -441,7 +488,7 @@ export class LocalDropSession {
       const message = parseControl(data);
       if (!message) return;
 
-      if (this.options.role === 'host') {
+      if (this.roleValue === 'host') {
         if (message.t === 'hello') {
           this.peerMeta.set(sourceConn, {
             id: message.peerId ?? createTransferId(),
@@ -508,7 +555,18 @@ export class LocalDropSession {
         }
       }
 
+      if (message.t === 'host-handoff') {
+        this.pendingHandoffHostId = message.newHostId;
+        if (message.newHostId === this.selfId) {
+          this.promoteToHost();
+        } else {
+          this.setStatus('reconnecting');
+        }
+        return;
+      }
+
       if (message.t === 'roster') {
+        this.latestRoster = message.peers;
         this.options.onRosterChange?.(message.peers.filter((p) => p.id !== this.selfId));
         return;
       }
@@ -546,7 +604,7 @@ export class LocalDropSession {
     const buffer = await toArrayBuffer(data);
     if (!buffer) return;
 
-    if (this.options.role === 'host') {
+    if (this.roleValue === 'host') {
       const targetId = this.targetedSenderTarget.get(sourceConn);
       if (targetId) {
         if (targetId === this.selfId) {
@@ -616,14 +674,77 @@ export class LocalDropSession {
     }
   }
 
+  private promoteToHost(): void {
+    if (this.closed) return;
+    this.roleValue = 'host';
+    this.groupAllowed = true;
+    this.pendingHandoffHostId = null;
+    this.latestRoster = [];
+    this.handoffRetryCount = 0;
+    this.stopKeepAlive();
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    for (const conn of this.connections) {
+      try {
+        conn.close();
+      } catch {
+        // Ignore.
+      }
+    }
+    this.connections.clear();
+    this.peerMeta.clear();
+    this.targetedSenderTarget.clear();
+    try {
+      this.peer?.destroy();
+    } catch {
+      // Ignore.
+    }
+    this.peer = null;
+    this.options.onRoleChange?.('host');
+    this.options.onPeersChange?.(0);
+    this.options.onRosterChange?.([]);
+
+    this.setStatus('reconnecting');
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (this.closed) return;
+      this.start();
+    }, 150);
+  }
+
   private handlePeerError(error: unknown): void {
     const type = errorTypeOf(error);
     if (type === 'unavailable-id') {
+      if (this.roleValue === 'host' && this.groupAllowed && this.handoffRetryCount < 4) {
+        this.handoffRetryCount += 1;
+        try {
+          this.peer?.destroy();
+        } catch {
+          // Ignore.
+        }
+        this.peer = null;
+        this.reconnectTimer = setTimeout(() => {
+          this.reconnectTimer = null;
+          if (!this.closed) this.start();
+        }, 350);
+        return;
+      }
       this.setStatus('error');
       this.emitError('room-taken', 'That code is already in use. Generate a new one.', error);
       return;
     }
     if (type === 'peer-unavailable') {
+      if (this.roleValue === 'guest' && this.pendingHandoffHostId && this.handoffRetryCount < 4) {
+        this.handoffRetryCount += 1;
+        this.setStatus('reconnecting');
+        this.reconnectTimer = setTimeout(() => {
+          this.reconnectTimer = null;
+          if (!this.closed && this.connections.size === 0) this.connectAsGuest();
+        }, 450);
+        return;
+      }
       this.setStatus('error');
       this.emitError(
         'room-not-found',

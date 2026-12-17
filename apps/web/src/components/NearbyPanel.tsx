@@ -1,5 +1,5 @@
 import type { RadarStatus } from '@localdrop/core';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { NearbyPeer } from '../lib/use-nearby';
 import { DiceIcon, RadarIcon, UsersIcon } from './Icons';
 
@@ -56,7 +56,11 @@ export function NearbyPanel({
   }, [peers, selectedId]);
 
   const selectedPeer = peers.find((p) => p.id === selectedId) ?? null;
-  const groupCount = peers.filter((p) => Boolean(p.room)).length;
+  const groupCount = useMemo(() => peers.filter((p) => Boolean(p.room)).length, [peers]);
+  const peerPositions = useMemo(
+    () => peers.map((peer, index) => peerPosition(peer.id, index, peers.length)),
+    [peers],
+  );
 
   return (
     <section className="card nearby-card fade-in" aria-label="Nearby radar map">
@@ -148,7 +152,7 @@ export function NearbyPanel({
           </div>
 
           {peers.map((peer, index) => {
-            const pos = peerPosition(peer.id, index, peers.length);
+            const pos = peerPositions[index]!;
             const selected = peer.id === selectedId;
             const hasRoom = Boolean(peer.room);
             const isGroup = Boolean(peer.room?.isGroup);

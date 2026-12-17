@@ -372,4 +372,42 @@ describe('LocalDropSession', () => {
     expect(guest1Frames).toHaveLength(0);
     expect(hostControls.some((m) => m.t === 'complete' && m.transferId === 'tx-1')).toBe(true);
   });
+
+  it('reassigns the host to the next guest when the host leaves a group room', async () => {
+    const roles: string[] = [];
+    const host = new LocalDropSession({ Peer: FakePeer, role: 'host', code: 'grp003' });
+    const guest1 = new LocalDropSession({
+      Peer: FakePeer,
+      role: 'guest',
+      code: 'grp003',
+      onRoleChange: (r) => roles.push(r),
+    });
+    const guest2 = new LocalDropSession({
+      Peer: FakePeer,
+      role: 'guest',
+      code: 'grp003',
+    });
+
+    host.start();
+    guest1.start();
+    await settle();
+    guest2.start();
+    await settle();
+    host.allowGroup(true);
+    await settle();
+
+    host.sendControl(createHello('Host', 'web'));
+    guest1.sendControl(createHello('Guest 1', 'web'));
+    guest2.sendControl(createHello('Guest 2', 'android'));
+    await settle();
+
+    // Host leaves gracefully -> guest1 becomes new host and guest2 reconnects.
+    host.close();
+    await new Promise((resolve) => setTimeout(resolve, 900));
+
+    expect(roles).toContain('host');
+    expect(guest1.role).toBe('host');
+    expect(guest1.peerCount).toBe(1);
+    expect(guest2.connected).toBe(true);
+  });
 });
