@@ -57,10 +57,10 @@ const ICON_PREVIEWS: {
   gradient: readonly [string, string];
   ink: string;
 }[] = [
-  { key: 'match', label: 'Match theme', gradient: ['#ff6b1a', '#dc2626'], ink: '#ffffff' },
-  { key: 'default', label: 'Default', gradient: ['#ff6b1a', '#dc2626'], ink: '#ffffff' },
-  { key: 'Monochrome', label: 'Monochrome', gradient: ['#fafafa', '#e4e4e7'], ink: '#111111' },
-  { key: 'Glass', label: 'Liquid Glass', gradient: ['#38bdf8', '#4f46e5'], ink: '#ffffff' },
+  { key: 'match', label: 'Auto (theme)', gradient: ['#ff6b1a', '#dc2626'], ink: '#ffffff' },
+  { key: 'default', label: 'Ember', gradient: ['#ff6b1a', '#dc2626'], ink: '#ffffff' },
+  { key: 'Monochrome', label: 'Mono', gradient: ['#fafafa', '#e4e4e7'], ink: '#111111' },
+  { key: 'Glass', label: 'Glass', gradient: ['#38bdf8', '#4f46e5'], ink: '#ffffff' },
   { key: 'Crimson', label: 'Crimson', gradient: ['#ef4444', '#7f1009'], ink: '#ffffff' },
   { key: 'Solar', label: 'Solar', gradient: ['#fb923c', '#c2410c'], ink: '#ffffff' },
 ];

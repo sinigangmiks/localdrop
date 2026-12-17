@@ -2288,3 +2288,74 @@ main {
     font-size: 16px;
   }
 }
+
+/* =========================================================
+   Apple Liquid Glass Capsules, Diffused Glow Pill & Dot Matrix
+   ========================================================= */
+.glass-circle,
+.hero-pill,
+.hero-stage .site-header {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.14),
+    0 10px 26px -12px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+
+/* Soft diffused inner aura on primary pill CTAs */
+.btn.primary,
+.pill-action-btn.primary {
+  position: relative;
+  overflow: hidden;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    0 12px 28px -12px rgba(234, 88, 12, 0.65);
+}
+
+/* Subtle dot-matrix background texture on content sheet */
+.content-sheet {
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Fix Liquid Glass theme specificity so cards actually render frosted translucent glass */
+[data-accent='glass'][data-theme='dark'] .card,
+[data-accent='glass'][data-theme='dark'] .guide-banner,
+[data-accent='glass'][data-theme='dark'] .features li {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    0 20px 44px -24px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+}
+
+[data-accent='glass'][data-theme='light'] .card,
+[data-accent='glass'][data-theme='light'] .guide-banner,
+[data-accent='glass'][data-theme='light'] .features li {
+  background: rgba(255, 255, 255, 0.66);
+  border-color: rgba(255, 255, 255, 0.85);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 20px 44px -26px rgba(15, 23, 42, 0.18);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+}
+
+[data-accent='glass'] .btn.primary,
+[data-accent='glass'] .pill-action-btn.primary {
+  background: linear-gradient(125deg, rgba(255, 255, 255, 0.88), rgba(224, 242, 254, 0.82));
+  color: #0f172a;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 12px 28px -10px rgba(56, 189, 248, 0.45);
+}
+
+[data-accent='glass'][data-theme='dark'] .btn.primary,
+[data-accent='glass'][data-theme='dark'] .pill-action-btn.primary {
+  background: linear-gradient(125deg, rgba(56, 189, 248, 0.85), rgba(99, 102, 241, 0.85));
+  color: #ffffff;
+}

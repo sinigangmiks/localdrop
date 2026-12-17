@@ -37,8 +37,8 @@ export const ACCENT_HEX: Record<AccentPreset, ThemePalette> = {
     primary: '#38bdf8',
     secondary: '#6366f1',
     onAccent: '#ffffff',
-    heroGradient: ['#1e293b', '#334155', '#475569'],
-    label: 'Apple Glass',
+    heroGradient: ['#0f172a', '#1e293b', '#334155'],
+    label: 'Liquid Glass',
   },
   monochrome: {
     primary: '#e4e4e7',
