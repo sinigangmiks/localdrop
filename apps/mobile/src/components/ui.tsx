@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -8,7 +8,25 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { colors, radius, space } from '../theme';
+import { darkColors, radius, space, type AppColors, type ThemeMode } from '../theme';
+
+interface ThemeContextValue {
+  mode: ThemeMode;
+  colors: AppColors;
+  toggle: () => void;
+}
+
+const ThemeContext = createContext<ThemeContextValue>({
+  mode: 'dark',
+  colors: darkColors,
+  toggle: () => undefined,
+});
+
+export const ThemeProvider = ThemeContext.Provider;
+
+export function useTheme() {
+  return useContext(ThemeContext);
+}
 
 interface ButtonProps {
   label: string;
@@ -27,6 +45,7 @@ export function Button({
   loading = false,
   style,
 }: ButtonProps) {
+  const { colors } = useTheme();
   const isDisabled = disabled || loading;
   return (
     <Pressable
@@ -36,8 +55,15 @@ export function Button({
       disabled={isDisabled}
       style={({ pressed }) => [
         styles.button,
-        variant === 'primary' && styles.buttonPrimary,
-        variant === 'ghost' && styles.buttonGhost,
+        {
+          borderColor: variant === 'primary' ? 'transparent' : colors.borderStrong,
+          backgroundColor:
+            variant === 'primary'
+              ? colors.orange
+              : variant === 'ghost'
+                ? 'transparent'
+                : colors.panelStrong,
+        },
         pressed && !isDisabled && styles.buttonPressed,
         isDisabled && styles.buttonDisabled,
         style,
@@ -46,7 +72,12 @@ export function Button({
       {loading ? (
         <ActivityIndicator color={variant === 'primary' ? colors.onAccent : colors.text} />
       ) : (
-        <Text style={[styles.buttonLabel, variant === 'primary' && styles.buttonLabelPrimary]}>
+        <Text
+          style={[
+            styles.buttonLabel,
+            { color: variant === 'primary' ? colors.onAccent : colors.text },
+          ]}
+        >
           {label}
         </Text>
       )}
@@ -55,15 +86,29 @@ export function Button({
 }
 
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  return <View style={[styles.card, style]}>{children}</View>;
+  const { colors } = useTheme();
+  return (
+    <View
+      style={[
+        styles.card,
+        { borderColor: colors.border, backgroundColor: colors.panel },
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  );
 }
 
 export function Eyebrow({ children }: { children: ReactNode }) {
-  return <Text style={styles.eyebrow}>{children}</Text>;
+  const { colors } = useTheme();
+  return <Text style={[styles.eyebrow, { color: colors.orange }]}>{children}</Text>;
 }
 
 export function StatusDot({ tone }: { tone: 'live' | 'wait' | 'bad' }) {
-  return <View style={[styles.dot, styles[`dot_${tone}`]]} />;
+  const { colors } = useTheme();
+  const bg = tone === 'live' ? colors.live : tone === 'bad' ? colors.red : colors.amber;
+  return <View style={[styles.dot, { backgroundColor: bg }]} />;
 }
 
 const styles = StyleSheet.create({
@@ -73,65 +118,34 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
-    backgroundColor: colors.panelStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  buttonPrimary: {
-    borderColor: colors.yellow,
-    backgroundColor: colors.yellow,
-  },
-  buttonGhost: {
-    backgroundColor: 'transparent',
-    borderColor: colors.border,
-  },
   buttonPressed: {
-    opacity: 0.82,
+    opacity: 0.84,
   },
   buttonDisabled: {
-    opacity: 0.4,
+    opacity: 0.45,
   },
   buttonLabel: {
-    color: colors.text,
-    fontSize: 13.5,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-  },
-  buttonLabelPrimary: {
-    color: colors.onAccent,
-    fontWeight: '800',
+    fontSize: 15,
+    fontWeight: '600',
   },
   card: {
     padding: space.lg,
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderCrimson,
-    borderTopWidth: 2,
-    borderTopColor: colors.crimson,
-    backgroundColor: colors.panel,
   },
   eyebrow: {
-    color: colors.yellow,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '700',
-    letterSpacing: 1.8,
+    letterSpacing: 1.4,
     textTransform: 'uppercase',
-    marginBottom: space.sm,
+    marginBottom: space.xs + 2,
   },
   dot: {
-    width: 7,
-    height: 7,
+    width: 8,
+    height: 8,
     borderRadius: 4,
-  },
-  dot_live: {
-    backgroundColor: colors.live,
-  },
-  dot_wait: {
-    backgroundColor: colors.yellow,
-  },
-  dot_bad: {
-    backgroundColor: colors.red,
   },
 });

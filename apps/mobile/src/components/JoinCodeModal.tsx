@@ -1,8 +1,8 @@
 import { sanitizeRoomInput } from '@localdrop/core';
 import { useEffect, useState } from 'react';
 import { Modal, StyleSheet, Text, TextInput, View } from 'react-native';
-import { colors, radius, space } from '../theme';
-import { Button, Eyebrow } from './ui';
+import { radius, space } from '../theme';
+import { Button, Eyebrow, useTheme } from './ui';
 
 interface JoinCodeModalProps {
   visible: boolean;
@@ -12,6 +12,7 @@ interface JoinCodeModalProps {
 }
 
 export function JoinCodeModal({ visible, error, onClose, onJoin }: JoinCodeModalProps) {
+  const { colors } = useTheme();
   const [code, setCode] = useState('');
 
   useEffect(() => {
@@ -22,10 +23,15 @@ export function JoinCodeModal({ visible, error, onClose, onJoin }: JoinCodeModal
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.sheet}>
+      <View style={[styles.backdrop, { backgroundColor: colors.overlay }]}>
+        <View
+          style={[
+            styles.sheet,
+            { borderColor: colors.borderStrong, backgroundColor: colors.sheetBg },
+          ]}
+        >
           <Eyebrow>Join a drop</Eyebrow>
-          <Text style={styles.title}>Enter the six-character code</Text>
+          <Text style={[styles.title, { color: colors.text }]}>Enter the six-character code</Text>
 
           <TextInput
             value={code}
@@ -34,11 +40,18 @@ export function JoinCodeModal({ visible, error, onClose, onJoin }: JoinCodeModal
             autoCorrect={false}
             maxLength={6}
             placeholder="K7M-2QA"
-            placeholderTextColor="#3a3f4b"
-            style={styles.input}
+            placeholderTextColor={colors.dim}
+            style={[
+              styles.input,
+              {
+                borderColor: colors.borderStrong,
+                backgroundColor: colors.inputBg,
+                color: colors.text,
+              },
+            ]}
           />
 
-          {error ? <Text style={styles.error}>{error}</Text> : null}
+          {error ? <Text style={[styles.error, { color: colors.red }]}>{error}</Text> : null}
 
           <View style={styles.actions}>
             <Button
@@ -61,20 +74,14 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     padding: space.xl,
-    backgroundColor: 'rgba(4, 8, 16, 0.78)',
   },
   sheet: {
     padding: space.xl,
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
-    borderTopWidth: 3,
-    borderTopColor: colors.crimson,
-    backgroundColor: '#121318',
     gap: space.sm,
   },
   title: {
-    color: colors.text,
     fontSize: 18,
     fontWeight: '700',
   },
@@ -84,17 +91,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
-    backgroundColor: '#08090c',
-    color: colors.yellow,
     fontSize: 26,
-    fontWeight: '700',
     letterSpacing: 8,
     textAlign: 'center',
     fontVariant: ['tabular-nums'],
   },
   error: {
-    color: '#ffb4b4',
     fontSize: 12.5,
     lineHeight: 18,
   },

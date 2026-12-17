@@ -1,29 +1,50 @@
 import { sanitizeRoomInput } from '@localdrop/core';
 import { useState, type FormEvent } from 'react';
+import type { NearbyPeer } from '../lib/use-nearby';
+import { NearbyPanel } from './NearbyPanel';
 
 interface HomeProps {
   error: string | null;
   onDismissError: () => void;
   onHost: () => void;
   onJoin: (code: string) => void;
+  deviceName: string;
+  onDeviceNameChange: (value: string) => void;
+  visible: boolean;
+  onVisibleChange: (value: boolean) => void;
+  peers: NearbyPeer[];
+  onRequestDrop: (peer: NearbyPeer) => void;
+  nearbySupported: boolean;
 }
 
 const FEATURES = [
   {
-    title: 'Direct connection',
-    body: 'Files move over an encrypted WebRTC channel between the two devices. The server only helps them find each other.',
+    title: 'Direct & encrypted',
+    body: 'Files travel straight between devices over DTLS-encrypted WebRTC. Nothing is uploaded to the cloud.',
   },
   {
-    title: 'No limits to argue with',
-    body: 'No upload caps, no compression, no account. Send a 4 GB video if your storage allows it.',
+    title: 'No limits or logins',
+    body: 'No accounts, no compression, no upload caps. Drop photos, videos, or whole project folders.',
   },
   {
-    title: 'Same Wi-Fi, no cloud',
-    body: 'Typical transfers stay on your local network, so they keep working when the internet is slow.',
+    title: 'Live status at a glance',
+    body: 'Always know when you are visible, paired, waiting for acceptance, or transferring bytes.',
   },
 ];
 
-export function Home({ error, onDismissError, onHost, onJoin }: HomeProps) {
+export function Home({
+  error,
+  onDismissError,
+  onHost,
+  onJoin,
+  deviceName,
+  onDeviceNameChange,
+  visible,
+  onVisibleChange,
+  peers,
+  onRequestDrop,
+  nearbySupported,
+}: HomeProps) {
   const [code, setCode] = useState('');
   const ready = code.length === 6;
 
@@ -33,22 +54,22 @@ export function Home({ error, onDismissError, onHost, onJoin }: HomeProps) {
   };
 
   return (
-    <div className="home">
+    <div className="home fade-in">
       <section className="hero">
         <span className="eyebrow">Peer to peer · no accounts</span>
         <h1>
-          Send a file without
+          Share files directly,
           <br />
-          sending it anywhere.
+          with zero friction.
         </h1>
         <p className="lede">
-          Pair two devices with a six-character code and the bytes travel straight between them —
-          phone to laptop, laptop to phone. No uploads, no logins, no copy left behind.
+          Expose your device so others can request a drop, or pair in seconds with a six-character
+          code or QR scan. Bytes stay directly between you.
         </p>
       </section>
 
       {error && (
-        <div className="banner" role="alert">
+        <div className="banner fade-in" role="alert">
           <span>{error}</span>
           <button type="button" className="link-button" onClick={onDismissError}>
             Dismiss
@@ -56,24 +77,35 @@ export function Home({ error, onDismissError, onHost, onJoin }: HomeProps) {
         </div>
       )}
 
+      <NearbyPanel
+        deviceName={deviceName}
+        onDeviceNameChange={onDeviceNameChange}
+        visible={visible}
+        onVisibleChange={onVisibleChange}
+        peers={peers}
+        onRequestDrop={onRequestDrop}
+        supported={nearbySupported}
+      />
+
       <div className="home-grid">
-        <section className="card start-card">
+        <section className="card start-card fade-in">
           <div className="card-head">
-            <span className="eyebrow">Start here</span>
+            <span className="eyebrow">Start a drop</span>
             <h2>Share this device</h2>
           </div>
           <p className="card-copy">
-            Create a code, then open LocalDrop on the other device and either type it or scan the QR.
+            Generate a private six-character code and QR. Open LocalDrop on the other device to
+            connect immediately.
           </p>
           <button type="button" className="btn primary wide" onClick={onHost}>
             Create a code
           </button>
-          <p className="card-footnote">Nothing is created until the other device joins.</p>
+          <p className="card-footnote">Direct connection opens as soon as the peer joins.</p>
         </section>
 
-        <form className="card join-card" onSubmit={submit}>
+        <form className="card join-card fade-in" onSubmit={submit}>
           <div className="card-head">
-            <span className="eyebrow">Already have one</span>
+            <span className="eyebrow">Have a code?</span>
             <h2>Join a drop</h2>
           </div>
           <label className="field">
@@ -98,7 +130,7 @@ export function Home({ error, onDismissError, onHost, onJoin }: HomeProps) {
 
       <ul className="features">
         {FEATURES.map((feature) => (
-          <li key={feature.title}>
+          <li key={feature.title} className="fade-in">
             <h3>{feature.title}</h3>
             <p>{feature.body}</p>
           </li>

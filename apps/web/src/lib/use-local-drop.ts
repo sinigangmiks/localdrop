@@ -41,24 +41,32 @@ export interface LocalDropController {
   incomingOffer: OfferMessage | null;
   transfers: TransferView[];
   startHosting: () => void;
+  startHostingWithCode: (code: string) => void;
   join: (code: string) => void;
   leave: () => void;
   sendFiles: (files: File[]) => void;
+  requestFiles: () => void;
   acceptOffer: () => void;
   declineOffer: () => void;
   cancelTransfer: (id: string) => void;
   dismissError: () => void;
+  notice: string | null;
+  dismissNotice: () => void;
 }
 
-export function useLocalDrop(): LocalDropController {
+export function useLocalDrop(displayName?: string): LocalDropController {
   const [phase, setPhase] = useState<Phase>('home');
   const [role, setRole] = useState<'host' | 'guest'>('host');
   const [code, setCode] = useState('');
   const [status, setStatus] = useState<SessionStatus>('idle');
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [peerName, setPeerName] = useState<string | null>(null);
   const [incomingOffer, setIncomingOffer] = useState<OfferMessage | null>(null);
   const [transfers, setTransfers] = useState<TransferView[]>([]);
+
+  const displayNameRef = useRef(displayName);
+  displayNameRef.current = displayName;
 
   const sessionRef = useRef<LocalDropSession | null>(null);
   const senderRef = useRef<TransferSender | null>(null);
@@ -169,6 +177,10 @@ export function useLocalDrop(): LocalDropController {
         case 'progress':
         case 'ping':
           break;
+
+        case 'request-drop':
+          setNotice(`${message.fromName} requested you to send a file.`);
+          break;
       }
     },
     [patchTransfer, startSender],
@@ -204,7 +216,8 @@ export function useLocalDrop(): LocalDropController {
         onStatus: (next) => {
           setStatus(next);
           if (next === 'connected') {
-            session.sendControl(createHello('Web browser', 'web'));
+            const label = displayNameRef.current?.trim() || 'Web browser';
+            session.sendControl(createHello(label, 'web'));
           }
         },
         onControl: handleControl,
@@ -243,6 +256,23 @@ export function useLocalDrop(): LocalDropController {
   const startHosting = useCallback(() => {
     connect('host', generateRoomCode());
   }, [connect]);
+
+  const startHostingWithCode = useCallback(
+    (rawCode: string) => {
+      const normalized = normalizeRoomCode(rawCode);
+      if (isValidRoomCode(normalized)) connect('host', normalized);
+      else connect('host', generateRoomCode());
+    },
+    [connect],
+  );
+
+  const requestFiles = useCallback(() => {
+    const session = sessionRef.current;
+    if (!session) return;
+    const label = displayNameRef.current?.trim() || 'Web browser';
+    session.sendControl({ t: 'request-drop', fromName: label });
+    setNotice('Sent a file request to the other device.');
+  }, []);
 
   const join = useCallback(
     (raw: string) => {
@@ -376,6 +406,10 @@ export function useLocalDrop(): LocalDropController {
     setError(null);
   }, []);
 
+  const dismissNotice = useCallback(() => {
+    setNotice(null);
+  }, []);
+
   // Deep link: /?room=abc123 joins immediately, so a shared link is one tap.
   useEffect(() => {
     if (autoJoinedRef.current) return;
@@ -404,12 +438,16 @@ export function useLocalDrop(): LocalDropController {
     incomingOffer,
     transfers,
     startHosting,
+    startHostingWithCode,
     join,
     leave,
     sendFiles,
+    requestFiles,
     acceptOffer,
     declineOffer,
     cancelTransfer,
     dismissError,
+    notice,
+    dismissNotice,
   };
 }

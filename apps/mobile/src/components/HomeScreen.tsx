@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, radius, space } from '../theme';
-import { Button, Eyebrow } from './ui';
+import { radius, space } from '../theme';
+import { Button, Card, Eyebrow, useTheme } from './ui';
 
 interface HomeScreenProps {
   error: string | null;
@@ -10,31 +10,45 @@ interface HomeScreenProps {
 }
 
 export function HomeScreen({ error, onHost, onScan, onJoinCode }: HomeScreenProps) {
+  const { colors } = useTheme();
+
   return (
     <View style={styles.container}>
       <View style={styles.hero}>
         <Eyebrow>Peer to peer · no accounts</Eyebrow>
-        <Text style={styles.title}>Send files without sending them anywhere.</Text>
-        <Text style={styles.lede}>
-          Create a code and let the other device join, or scan their QR. Files travel straight
-          between the two devices.
+        <Text style={[styles.title, { color: colors.text }]}>
+          Share files directly, with zero friction.
+        </Text>
+        <Text style={[styles.lede, { color: colors.muted }]}>
+          Create a code for another device to join, or scan their QR. Bytes travel straight between
+          devices — nothing goes through the cloud.
         </Text>
       </View>
 
       {error ? (
-        <View style={styles.banner}>
-          <Text style={styles.bannerText}>{error}</Text>
+        <View
+          style={[
+            styles.banner,
+            {
+              borderColor: 'rgba(239, 68, 68, 0.45)',
+              backgroundColor: 'rgba(220, 38, 38, 0.14)',
+            },
+          ]}
+        >
+          <Text style={[styles.bannerText, { color: colors.text }]}>{error}</Text>
         </View>
       ) : null}
 
-      <View style={styles.actions}>
+      <Card style={styles.actionsCard}>
         <Button label="Create a drop" variant="primary" onPress={onHost} />
         <Button label="Scan a QR code" onPress={onScan} />
         <Button label="Enter a code instead" variant="ghost" onPress={onJoinCode} />
-      </View>
+      </Card>
 
-      <View style={styles.note}>
-        <Text style={styles.noteText}>LocalDrop needs a development build or the APK — WebRTC does not run inside Expo Go.</Text>
+      <View style={[styles.note, { backgroundColor: colors.panel, borderColor: colors.border }]}>
+        <Text style={[styles.noteText, { color: colors.dim }]}>
+          Direct WebRTC transfers work in this APK/dev build over Wi-Fi or mobile data.
+        </Text>
       </View>
     </View>
   );
@@ -48,42 +62,35 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   title: {
-    color: colors.text,
-    fontSize: 34,
-    lineHeight: 35,
-    fontWeight: '800',
-    letterSpacing: -1.1,
+    fontSize: 31,
+    lineHeight: 36,
+    fontWeight: '700',
+    letterSpacing: -0.7,
   },
   lede: {
-    color: colors.muted,
     fontSize: 15,
-    lineHeight: 23,
+    lineHeight: 22,
   },
   banner: {
     padding: space.md,
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(225, 6, 0, 0.55)',
-    borderLeftWidth: 3,
-    borderLeftColor: colors.crimson,
-    backgroundColor: 'rgba(59, 13, 18, 0.72)',
   },
   bannerText: {
-    color: '#ffe4e2',
     fontSize: 13.5,
     lineHeight: 20,
   },
-  actions: {
+  actionsCard: {
     gap: space.md,
   },
   note: {
     padding: space.md,
     borderRadius: radius.md,
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    borderWidth: StyleSheet.hairlineWidth,
   },
   noteText: {
-    color: colors.dim,
     fontSize: 12.5,
     lineHeight: 18,
+    textAlign: 'center',
   },
 });

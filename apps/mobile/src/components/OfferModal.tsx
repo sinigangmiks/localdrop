@@ -1,7 +1,7 @@
 import { formatBytes, type OfferMessage } from '@localdrop/core';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { colors, radius, space } from '../theme';
-import { Button, Eyebrow } from './ui';
+import { radius, space } from '../theme';
+import { Button, Eyebrow, useTheme } from './ui';
 
 interface OfferModalProps {
   offer: OfferMessage | null;
@@ -10,27 +10,44 @@ interface OfferModalProps {
 }
 
 export function OfferModal({ offer, onAccept, onDecline }: OfferModalProps) {
+  const { colors } = useTheme();
+
   return (
     <Modal visible={offer !== null} transparent animationType="fade" onRequestClose={onDecline}>
-      <View style={styles.backdrop}>
-        <View style={styles.sheet}>
+      <View style={[styles.backdrop, { backgroundColor: colors.overlay }]}>
+        <View
+          style={[
+            styles.sheet,
+            { borderColor: colors.borderStrong, backgroundColor: colors.sheetBg },
+          ]}
+        >
           <Eyebrow>Incoming</Eyebrow>
-          <Text style={styles.title}>
-            {offer ? `${offer.files.length === 1 ? 'One file' : `${offer.files.length} files`} · ${formatBytes(offer.totalBytes)}` : ''}
+          <Text style={[styles.title, { color: colors.text }]}>
+            {offer
+              ? `${offer.files.length === 1 ? 'One file' : `${offer.files.length} files`} · ${formatBytes(offer.totalBytes)}`
+              : ''}
           </Text>
 
           <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
             {offer?.files.map((file) => (
-              <View key={file.id} style={styles.fileRow}>
-                <Text style={styles.fileName} numberOfLines={1}>
+              <View
+                key={file.id}
+                style={[
+                  styles.fileRow,
+                  { backgroundColor: colors.inputBg, borderColor: colors.border },
+                ]}
+              >
+                <Text style={[styles.fileName, { color: colors.text }]} numberOfLines={1}>
                   {file.name}
                 </Text>
-                <Text style={styles.fileSize}>{formatBytes(file.size)}</Text>
+                <Text style={[styles.fileSize, { color: colors.muted }]}>
+                  {formatBytes(file.size)}
+                </Text>
               </View>
             ))}
           </ScrollView>
 
-          <Text style={styles.note}>
+          <Text style={[styles.note, { color: colors.muted }]}>
             Accepted files are saved to this device's cache, then opened in the share sheet.
           </Text>
 
@@ -49,20 +66,14 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     padding: space.xl,
-    backgroundColor: 'rgba(4, 8, 16, 0.78)',
   },
   sheet: {
     padding: space.xl,
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
-    borderTopWidth: 3,
-    borderTopColor: colors.crimson,
-    backgroundColor: '#121318',
     gap: space.sm,
   },
   title: {
-    color: colors.text,
     fontSize: 19,
     fontWeight: '700',
   },
@@ -80,19 +91,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     paddingVertical: space.sm + 2,
     borderRadius: radius.sm,
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderWidth: StyleSheet.hairlineWidth,
   },
   fileName: {
     flex: 1,
-    color: colors.text,
     fontSize: 13.5,
   },
   fileSize: {
-    color: colors.muted,
     fontSize: 12.5,
   },
   note: {
-    color: colors.muted,
     fontSize: 12.5,
     lineHeight: 18,
     marginTop: space.md,

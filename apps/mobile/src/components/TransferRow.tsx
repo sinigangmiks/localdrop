@@ -1,7 +1,8 @@
 import { formatBytes, formatPercent } from '@localdrop/core';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { TransferStatus, TransferView } from '../lib/types';
-import { colors, radius, space } from '../theme';
+import { radius, space } from '../theme';
+import { useTheme } from './ui';
 
 const STATUS_TEXT: Record<TransferStatus, string> = {
   offered: 'Waiting for the other device',
@@ -19,39 +20,68 @@ interface TransferRowProps {
 }
 
 export function TransferRow({ transfer, onCancel, onSave }: TransferRowProps) {
+  const { colors } = useTheme();
   const percent = transfer.totalBytes > 0 ? (transfer.bytes / transfer.totalBytes) * 100 : 0;
   const title =
     transfer.files.length === 1 ? transfer.files[0]?.name ?? 'File' : `${transfer.files.length} files`;
   const active = transfer.status === 'offered' || transfer.status === 'active';
+  const idleFill =
+    transfer.status === 'failed' ||
+    transfer.status === 'cancelled' ||
+    transfer.status === 'declined';
 
   return (
-    <View style={styles.row}>
-      <View style={styles.badge}>
-        <Text style={styles.badgeText}>{transfer.direction === 'send' ? '↑' : '↓'}</Text>
+    <View style={[styles.row, { borderColor: colors.border, backgroundColor: colors.panel }]}>
+      <View
+        style={[
+          styles.badge,
+          {
+            backgroundColor:
+              transfer.direction === 'send'
+                ? 'rgba(234, 88, 12, 0.18)'
+                : 'rgba(220, 38, 38, 0.18)',
+          },
+        ]}
+      >
+        <Text
+          style={[
+            styles.badgeText,
+            { color: transfer.direction === 'send' ? colors.orange : colors.red },
+          ]}
+        >
+          {transfer.direction === 'send' ? '↑' : '↓'}
+        </Text>
       </View>
 
       <View style={styles.body}>
         <View style={styles.top}>
-          <Text style={styles.name} numberOfLines={1}>
+          <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
             {title}
           </Text>
-          <Text style={styles.size}>{formatBytes(transfer.totalBytes)}</Text>
+          <Text style={[styles.size, { color: colors.muted }]}>
+            {formatBytes(transfer.totalBytes)}
+          </Text>
         </View>
 
-        <View style={styles.track}>
+        <View style={[styles.track, { backgroundColor: colors.border }]}>
           <View
             style={[
               styles.fill,
-              { width: `${transfer.status === 'done' ? 100 : percent}%` },
-              (transfer.status === 'failed' ||
-                transfer.status === 'cancelled' ||
-                transfer.status === 'declined') && styles.fillIdle,
+              {
+                width: `${transfer.status === 'done' ? 100 : percent}%`,
+                backgroundColor:
+                  transfer.status === 'done'
+                    ? colors.live
+                    : idleFill
+                      ? colors.dim
+                      : colors.orange,
+              },
             ]}
           />
         </View>
 
         <View style={styles.metaRow}>
-          <Text style={styles.meta} numberOfLines={2}>
+          <Text style={[styles.meta, { color: colors.muted }]} numberOfLines={2}>
             {STATUS_TEXT[transfer.status]}
             {transfer.status === 'active'
               ? ` · ${formatBytes(transfer.bytes)} of ${formatBytes(transfer.totalBytes)} (${formatPercent(percent)})`
@@ -60,11 +90,11 @@ export function TransferRow({ transfer, onCancel, onSave }: TransferRowProps) {
           </Text>
           {active ? (
             <Pressable onPress={() => onCancel(transfer.id)} hitSlop={8}>
-              <Text style={styles.cancel}>Cancel</Text>
+              <Text style={[styles.actionText, { color: colors.orange }]}>Cancel</Text>
             </Pressable>
           ) : onSave ? (
             <Pressable onPress={onSave} hitSlop={8}>
-              <Text style={styles.cancel}>Save</Text>
+              <Text style={[styles.actionText, { color: colors.orange }]}>Save</Text>
             </Pressable>
           ) : null}
         </View>
@@ -80,19 +110,15 @@ const styles = StyleSheet.create({
     padding: space.md,
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    backgroundColor: 'rgba(255, 255, 255, 0.025)',
   },
   badge: {
-    width: 34,
-    height: 34,
-    borderRadius: radius.sm,
+    width: 36,
+    height: 36,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(225, 6, 0, 0.2)',
   },
   badgeText: {
-    color: colors.text,
     fontSize: 16,
     fontWeight: '700',
   },
@@ -107,27 +133,21 @@ const styles = StyleSheet.create({
   },
   name: {
     flex: 1,
-    color: colors.text,
     fontSize: 14,
     fontWeight: '600',
   },
   size: {
-    color: colors.muted,
     fontSize: 12.5,
+    fontVariant: ['tabular-nums'],
   },
   track: {
-    height: 4,
-    borderRadius: 0,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    height: 7,
+    borderRadius: radius.pill,
     overflow: 'hidden',
   },
   fill: {
     height: '100%',
-    borderRadius: 0,
-    backgroundColor: colors.yellow,
-  },
-  fillIdle: {
-    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    borderRadius: radius.pill,
   },
   metaRow: {
     flexDirection: 'row',
@@ -137,16 +157,12 @@ const styles = StyleSheet.create({
   },
   meta: {
     flex: 1,
-    color: colors.muted,
     fontSize: 12,
     lineHeight: 17,
     fontVariant: ['tabular-nums'],
   },
-  cancel: {
-    color: colors.yellow,
-    fontSize: 12,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
+  actionText: {
+    fontSize: 12.5,
+    fontWeight: '600',
   },
 });

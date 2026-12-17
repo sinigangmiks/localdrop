@@ -1,9 +1,9 @@
 import { formatRoomCode, type SessionStatus } from '@localdrop/core';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { TransferView } from '../lib/types';
-import { colors, space } from '../theme';
-import { Button, Card, Eyebrow, StatusDot } from './ui';
+import { radius, space } from '../theme';
 import { TransferRow } from './TransferRow';
+import { Button, Card, Eyebrow, StatusDot, useTheme } from './ui';
 
 interface RoomScreenProps {
   code: string;
@@ -53,17 +53,74 @@ export function RoomScreen({
   onShareCode,
   onLeave,
 }: RoomScreenProps) {
+  const { colors } = useTheme();
   const tone = connected ? 'live' : status === 'error' || status === 'closed' ? 'bad' : 'wait';
+
+  const hasActive = transfers.some((t) => t.status === 'active' || t.status === 'offered');
+  const hasDone = transfers.some((t) => t.status === 'done');
+  const currentStep = hasDone && !hasActive ? 4 : hasActive ? 3 : connected ? 2 : 1;
+
+  const steps = [
+    { id: 1, label: 'Pairing' },
+    { id: 2, label: 'Connected' },
+    { id: 3, label: 'Sending' },
+    { id: 4, label: 'Done' },
+  ];
 
   return (
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <View style={[styles.stepper, { borderColor: colors.border, backgroundColor: colors.panel }]}>
+        {steps.map((step) => {
+          const done = step.id < currentStep || (step.id === 4 && currentStep === 4);
+          const active = !done && step.id === currentStep;
+          return (
+            <View key={step.id} style={styles.step}>
+              <View
+                style={[
+                  styles.stepDot,
+                  {
+                    borderColor: done
+                      ? colors.live
+                      : active
+                        ? colors.orange
+                        : colors.borderStrong,
+                    backgroundColor: done
+                      ? colors.live
+                      : active
+                        ? colors.orange
+                        : colors.inputBg,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.stepNum,
+                    { color: done || active ? '#ffffff' : colors.dim },
+                  ]}
+                >
+                  {done ? '✓' : step.id}
+                </Text>
+              </View>
+              <Text
+                style={[
+                  styles.stepLabel,
+                  { color: done || active ? colors.text : colors.dim },
+                ]}
+              >
+                {step.label}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+
       <Card>
         <Eyebrow>{role === 'host' ? 'Your code' : 'Joined with'}</Eyebrow>
-        <Text style={styles.code}>{formatRoomCode(code)}</Text>
+        <Text style={[styles.code, { color: colors.orange }]}>{formatRoomCode(code)}</Text>
 
         <View style={styles.statusRow}>
           <StatusDot tone={tone} />
-          <Text style={styles.status}>
+          <Text style={[styles.status, { color: colors.muted }]}>
             {connected ? `Connected to ${peerName ?? 'the other device'}` : statusLabel(status)}
           </Text>
         </View>
@@ -73,12 +130,12 @@ export function RoomScreen({
           <Button label="Leave" variant="ghost" onPress={onLeave} style={styles.action} />
         </View>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? <Text style={[styles.error, { color: colors.red }]}>{error}</Text> : null}
       </Card>
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Send files</Text>
-        <Text style={styles.sectionHint}>
+      <Card style={styles.section}>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>Send files</Text>
+        <Text style={[styles.sectionHint, { color: colors.muted }]}>
           {connected
             ? 'Pick anything from this device — photos, video, documents.'
             : 'You can pick files as soon as the other device joins.'}
@@ -89,12 +146,14 @@ export function RoomScreen({
           disabled={!connected}
           onPress={onChooseFiles}
         />
-      </View>
+      </Card>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>This session</Text>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>Activity</Text>
         {transfers.length === 0 ? (
-          <Text style={styles.sectionHint}>Nothing yet. Transfers appear here in both directions.</Text>
+          <Text style={[styles.sectionHint, { color: colors.muted }]}>
+            Nothing yet. Transfers appear here in both directions.
+          </Text>
         ) : (
           <View style={styles.list}>
             {transfers.map((transfer) => (
@@ -118,16 +177,43 @@ export function RoomScreen({
 
 const styles = StyleSheet.create({
   content: {
-    gap: space.xl,
+    gap: space.lg,
     paddingBottom: space.xxl,
   },
+  stepper: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    padding: space.md,
+    borderRadius: radius.md + 2,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  step: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  stepDot: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepNum: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  stepLabel: {
+    fontSize: 11.5,
+    fontWeight: '600',
+  },
   code: {
-    color: colors.yellow,
-    fontSize: 44,
+    fontSize: 40,
     fontWeight: '700',
     letterSpacing: 6,
     textAlign: 'center',
-    marginTop: space.sm,
+    marginTop: space.xs,
     fontVariant: ['tabular-nums'],
   },
   statusRow: {
@@ -138,7 +224,6 @@ const styles = StyleSheet.create({
     marginTop: space.md,
   },
   status: {
-    color: colors.muted,
     fontSize: 13.5,
   },
   actions: {
@@ -151,7 +236,6 @@ const styles = StyleSheet.create({
   },
   error: {
     marginTop: space.md,
-    color: '#ffb4b4',
     fontSize: 12.5,
     lineHeight: 18,
   },
@@ -159,12 +243,10 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   sectionTitle: {
-    color: colors.text,
     fontSize: 16,
     fontWeight: '700',
   },
   sectionHint: {
-    color: colors.muted,
     fontSize: 13.5,
     lineHeight: 20,
   },

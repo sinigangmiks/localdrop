@@ -31,6 +31,7 @@ const messages: ControlMessage[] = [
   { t: 'complete', transferId: 'aaaa1111' },
   { t: 'cancel', transferId: 'aaaa1111', reason: 'changed my mind' },
   { t: 'ping', ts: 1_700_000_000_000 },
+  { t: 'request-drop', fromName: 'Alex Laptop', note: 'Send the photos?' },
 ];
 
 describe('control messages', () => {

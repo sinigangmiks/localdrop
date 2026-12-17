@@ -62,6 +62,12 @@ export interface PingMessage {
   ts: number;
 }
 
+export interface RequestDropMessage {
+  t: 'request-drop';
+  fromName: string;
+  note?: string;
+}
+
 export type ControlMessage =
   | HelloMessage
   | OfferMessage
@@ -70,7 +76,8 @@ export type ControlMessage =
   | ProgressMessage
   | CompleteMessage
   | CancelMessage
-  | PingMessage;
+  | PingMessage
+  | RequestDropMessage;
 
 export function encodeControl(message: ControlMessage): string {
   return JSON.stringify(message);
@@ -186,6 +193,15 @@ export function parseControl(raw: string): ControlMessage | null {
     case 'ping': {
       if (!isNumber(parsed.ts)) return null;
       return { t: 'ping', ts: parsed.ts };
+    }
+    case 'request-drop': {
+      if (!isString(parsed.fromName) || !optionalString(parsed.note)) return null;
+      const message: RequestDropMessage = {
+        t: 'request-drop',
+        fromName: parsed.fromName.slice(0, 64),
+      };
+      if (isString(parsed.note)) message.note = parsed.note.slice(0, 200);
+      return message;
     }
     default:
       return null;
