@@ -1,4 +1,5 @@
 import { formatBytes, formatPercent } from '@localdrop/core';
+import { useEffect, useRef, useState } from 'react';
 import type { TransferStatus, TransferView } from '../lib/types';
 
 const STATUS_TEXT: Record<TransferStatus, string> = {
@@ -16,6 +17,22 @@ interface TransferListProps {
 }
 
 export function TransferList({ transfers, onCancel }: TransferListProps) {
+  const startedAtRef = useRef<Record<string, number>>({});
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    const hasActive = transfers.some((t) => t.status === 'active');
+    if (!hasActive) return;
+    const now = Date.now();
+    for (const t of transfers) {
+      if (t.status === 'active' && !startedAtRef.current[t.id]) {
+        startedAtRef.current[t.id] = now;
+      }
+    }
+    const timer = window.setInterval(() => setTick((v) => v + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [transfers]);
+
   if (transfers.length === 0) {
     return (
       <p className="empty-state">
@@ -34,8 +51,15 @@ export function TransferList({ transfers, onCancel }: TransferListProps) {
             : `${transfer.files.length} files`;
         const active = transfer.status === 'offered' || transfer.status === 'active';
 
+        const startedAt = startedAtRef.current[transfer.id];
+        const elapsedSec = startedAt ? Math.max(0.4, (Date.now() - startedAt) / 1000) : 0;
+        const speedBps =
+          transfer.status === 'active' && elapsedSec > 0 && transfer.bytes > 0
+            ? transfer.bytes / elapsedSec
+            : 0;
+
         return (
-          <li key={transfer.id} className={`transfer transfer-${transfer.status}`}>
+          <li key={transfer.id} className={`transfer transfer-${transfer.status} fade-in`}>
             <div className={`transfer-badge ${transfer.direction}`} aria-hidden>
               {transfer.direction === 'send' ? '↑' : '↓'}
             </div>
@@ -48,7 +72,13 @@ export function TransferList({ transfers, onCancel }: TransferListProps) {
                 <span className="transfer-size">{formatBytes(transfer.totalBytes)}</span>
               </div>
 
-              <div className="progress" role="progressbar" aria-valuenow={Math.round(percent)} aria-valuemin={0} aria-valuemax={100}>
+              <div
+                className="progress"
+                role="progressbar"
+                aria-valuenow={Math.round(percent)}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
                 <span
                   className={`progress-fill ${transfer.status}`}
                   style={{ width: `${transfer.status === 'done' ? 100 : percent}%` }}
@@ -59,7 +89,9 @@ export function TransferList({ transfers, onCancel }: TransferListProps) {
                 <span>
                   {STATUS_TEXT[transfer.status]}
                   {transfer.status === 'active' &&
-                    ` · ${formatBytes(transfer.bytes)} of ${formatBytes(transfer.totalBytes)} (${formatPercent(percent)})`}
+                    ` · ${formatBytes(transfer.bytes)} / ${formatBytes(transfer.totalBytes)} (${formatPercent(percent)})${
+                      speedBps > 0 ? ` · ${formatBytes(speedBps)}/s` : ''
+                    }`}
                   {transfer.error ? ` · ${transfer.error}` : ''}
                 </span>
                 {active && (

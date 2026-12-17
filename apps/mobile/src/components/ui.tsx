@@ -8,18 +8,34 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { darkColors, radius, space, type AppColors, type ThemeMode } from '../theme';
+import {
+  darkColors,
+  radius,
+  space,
+  type AccentPreset,
+  type AppColors,
+  type IconStyle,
+  type ThemeMode,
+} from '../theme';
 
 interface ThemeContextValue {
   mode: ThemeMode;
+  accent: AccentPreset;
+  icon: IconStyle;
   colors: AppColors;
   toggle: () => void;
+  setAccent: (accent: AccentPreset) => void;
+  setIcon: (icon: IconStyle) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
   mode: 'dark',
+  accent: 'ember',
+  icon: 'arrows',
   colors: darkColors,
   toggle: () => undefined,
+  setAccent: () => undefined,
+  setIcon: () => undefined,
 });
 
 export const ThemeProvider = ThemeContext.Provider;

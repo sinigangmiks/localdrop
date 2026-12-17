@@ -1,5 +1,5 @@
 import { parseRoomFromUrl } from '@localdrop/core';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { HomeScreen } from './components/HomeScreen';
@@ -7,16 +7,35 @@ import { JoinCodeModal } from './components/JoinCodeModal';
 import { OfferModal } from './components/OfferModal';
 import { RoomScreen } from './components/RoomScreen';
 import { ScannerModal } from './components/ScannerModal';
+import { SettingsModal } from './components/SettingsModal';
 import { StatusDot, ThemeProvider } from './components/ui';
 import { useDrop } from './hooks/use-drop';
-import { darkColors, lightColors, radius, space, type ThemeMode } from './theme';
+import { useAppUpdates } from './hooks/use-updates';
+import { platform } from './lib/env';
+import {
+  ICON_GLYPHS,
+  buildColors,
+  radius,
+  space,
+  type AccentPreset,
+  type IconStyle,
+  type ThemeMode,
+} from './theme';
 
 export function DropRoot() {
   const [mode, setMode] = useState<ThemeMode>('dark');
-  const activeColors = mode === 'dark' ? darkColors : lightColors;
+  const [accent, setAccent] = useState<AccentPreset>('ember');
+  const [icon, setIcon] = useState<IconStyle>('arrows');
+  const [deviceName, setDeviceName] = useState(
+    platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android phone' : 'Mobile device',
+  );
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const activeColors = useMemo(() => buildColors(mode, accent), [mode, accent]);
   const toggleTheme = useCallback(() => setMode((m) => (m === 'dark' ? 'light' : 'dark')), []);
 
-  const drop = useDrop();
+  const drop = useDrop(deviceName);
+  const updates = useAppUpdates();
   const [scanning, setScanning] = useState(false);
   const [joining, setJoining] = useState(false);
 
@@ -41,7 +60,9 @@ export function DropRoot() {
       : 'wait';
 
   return (
-    <ThemeProvider value={{ mode, colors: activeColors, toggle: toggleTheme }}>
+    <ThemeProvider
+      value={{ mode, accent, icon, colors: activeColors, toggle: toggleTheme, setAccent, setIcon }}
+    >
       <SafeAreaView style={[styles.safe, { backgroundColor: activeColors.bg }]} edges={['top', 'bottom']}>
         <View
           style={[
@@ -51,11 +72,11 @@ export function DropRoot() {
         >
           <View style={styles.brandRow}>
             <View style={[styles.brandBadge, { backgroundColor: activeColors.orange }]}>
-              <Text style={styles.brandArrow}>⇄</Text>
+              <Text style={styles.brandArrow}>{ICON_GLYPHS[icon].glyph}</Text>
             </View>
             <View>
               <Text style={[styles.brand, { color: activeColors.text }]}>LocalDrop</Text>
-              <Text style={[styles.brandTag, { color: activeColors.muted }]}>Direct sharing</Text>
+              <Text style={[styles.brandTag, { color: activeColors.muted }]}>{deviceName || 'Direct sharing'}</Text>
             </View>
           </View>
 
@@ -79,16 +100,44 @@ export function DropRoot() {
               accessibilityLabel={`Switch to ${mode === 'dark' ? 'light' : 'dark'} theme`}
               onPress={toggleTheme}
               style={[
-                styles.themeBtn,
+                styles.iconBtn,
                 { borderColor: activeColors.borderStrong, backgroundColor: activeColors.panelStrong },
               ]}
             >
-              <Text style={[styles.themeBtnText, { color: activeColors.text }]}>
+              <Text style={[styles.iconBtnText, { color: activeColors.text }]}>
                 {mode === 'dark' ? '☀' : '☾'}
               </Text>
             </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Customize and check updates"
+              onPress={() => setSettingsOpen(true)}
+              style={[
+                styles.iconBtn,
+                { borderColor: activeColors.borderStrong, backgroundColor: activeColors.panelStrong },
+              ]}
+            >
+              <Text style={[styles.iconBtnText, { color: activeColors.text }]}>⚙</Text>
+            </Pressable>
           </View>
         </View>
+
+        {updates.state === 'ready' ? (
+          <View
+            style={[
+              styles.updateBanner,
+              { borderColor: activeColors.orange, backgroundColor: activeColors.panel },
+            ]}
+          >
+            <Text style={[styles.updateBannerText, { color: activeColors.text }]}>
+              Update downloaded and ready
+            </Text>
+            <Pressable onPress={updates.applyUpdate} hitSlop={8}>
+              <Text style={[styles.updateBannerCta, { color: activeColors.orange }]}>Restart</Text>
+            </Pressable>
+          </View>
+        ) : null}
 
         <View style={styles.body}>
           {drop.phase === 'home' ? (
@@ -133,6 +182,20 @@ export function DropRoot() {
           onAccept={drop.acceptOffer}
           onDecline={drop.declineOffer}
         />
+
+        <SettingsModal
+          visible={settingsOpen}
+          deviceName={deviceName}
+          onDeviceNameChange={setDeviceName}
+          updateState={updates.state}
+          updateMessage={updates.message}
+          lastChecked={updates.lastChecked}
+          channel={updates.channel}
+          runtimeVersion={updates.runtimeVersion}
+          onCheckUpdate={updates.checkNow}
+          onApplyUpdate={updates.applyUpdate}
+          onClose={() => setSettingsOpen(false)}
+        />
       </SafeAreaView>
     </ThemeProvider>
   );
@@ -148,7 +211,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginHorizontal: space.lg,
     marginTop: space.sm,
-    marginBottom: space.lg,
+    marginBottom: space.md,
     paddingHorizontal: space.md,
     paddingVertical: space.sm + 2,
     borderRadius: 18,
@@ -182,22 +245,22 @@ const styles = StyleSheet.create({
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.sm,
+    gap: space.xs + 2,
   },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: space.md,
+    paddingHorizontal: space.sm + 2,
     paddingVertical: 6,
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
   },
   pillText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '600',
   },
-  themeBtn: {
+  iconBtn: {
     width: 34,
     height: 34,
     borderRadius: radius.pill,
@@ -205,8 +268,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  themeBtnText: {
+  iconBtnText: {
     fontSize: 15,
+  },
+  updateBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginHorizontal: space.lg,
+    marginBottom: space.md,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm + 2,
+    borderRadius: radius.md,
+    borderWidth: 1,
+  },
+  updateBannerText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  updateBannerCta: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   body: {
     flex: 1,

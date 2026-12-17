@@ -58,7 +58,7 @@ interface UseDropResult {
   dismissError: () => void;
 }
 
-export function useDrop(): UseDropResult {
+export function useDrop(displayName?: string): UseDropResult {
   const [phase, setPhase] = useState<'home' | 'room'>('home');
   const [role, setRole] = useState<'host' | 'guest'>('host');
   const [code, setCode] = useState('');
@@ -75,6 +75,8 @@ export function useDrop(): UseDropResult {
   const receiverRef = useRef<ActiveReceiver | null>(null);
   const incomingRef = useRef<OfferMessage | null>(null);
   const receivedUrisRef = useRef<Record<string, string[]>>({});
+  const displayNameRef = useRef(displayName);
+  displayNameRef.current = displayName;
 
   const patchTransfer = useCallback((id: string, patch: Partial<TransferView>) => {
     setTransfers((current) =>
@@ -215,8 +217,9 @@ export function useDrop(): UseDropResult {
         onStatus: (next) => {
           setStatus(next);
           if (next === 'connected') {
-            const label =
+            const fallback =
               platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android phone' : 'Mobile device';
+            const label = displayNameRef.current?.trim() || fallback;
             session.sendControl(createHello(label, platform));
           }
         },

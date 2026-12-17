@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { radius, space } from '../theme';
 import { Button, Card, Eyebrow, useTheme } from './ui';
 
@@ -9,11 +10,18 @@ interface HomeScreenProps {
   onJoinCode: () => void;
 }
 
+const STEPS = [
+  { num: '1', text: 'Tap Create a drop to generate a 6-character code & QR.' },
+  { num: '2', text: 'Scan or enter the code on the second device.' },
+  { num: '3', text: 'Send photos, videos, or any file directly over P2P.' },
+];
+
 export function HomeScreen({ error, onHost, onScan, onJoinCode }: HomeScreenProps) {
   const { colors } = useTheme();
+  const [showGuide, setShowGuide] = useState(true);
 
   return (
-    <View style={styles.container}>
+    <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
       <View style={styles.hero}>
         <Eyebrow>Peer to peer · no accounts</Eyebrow>
         <Text style={[styles.title, { color: colors.text }]}>
@@ -45,18 +53,38 @@ export function HomeScreen({ error, onHost, onScan, onJoinCode }: HomeScreenProp
         <Button label="Enter a code instead" variant="ghost" onPress={onJoinCode} />
       </Card>
 
-      <View style={[styles.note, { backgroundColor: colors.panel, borderColor: colors.border }]}>
-        <Text style={[styles.noteText, { color: colors.dim }]}>
-          Direct WebRTC transfers work in this APK/dev build over Wi-Fi or mobile data.
-        </Text>
-      </View>
-    </View>
+      {showGuide ? (
+        <Card style={styles.guideCard}>
+          <View style={styles.guideHead}>
+            <Eyebrow>How it works</Eyebrow>
+            <Pressable onPress={() => setShowGuide(false)} hitSlop={8}>
+              <Text style={[styles.hideText, { color: colors.muted }]}>Hide</Text>
+            </Pressable>
+          </View>
+          <View style={styles.steps}>
+            {STEPS.map((step) => (
+              <View key={step.num} style={styles.stepRow}>
+                <View style={[styles.stepBadge, { backgroundColor: colors.orange }]}>
+                  <Text style={styles.stepNum}>{step.num}</Text>
+                </View>
+                <Text style={[styles.stepText, { color: colors.muted }]}>{step.text}</Text>
+              </View>
+            ))}
+          </View>
+        </Card>
+      ) : (
+        <Pressable onPress={() => setShowGuide(true)} style={styles.showGuideBtn}>
+          <Text style={[styles.showGuideText, { color: colors.orange }]}>Show quick-start guide</Text>
+        </Pressable>
+      )}
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    gap: space.xl,
+    gap: space.lg,
+    paddingBottom: space.xxl,
   },
   hero: {
     gap: space.sm,
@@ -83,14 +111,49 @@ const styles = StyleSheet.create({
   actionsCard: {
     gap: space.md,
   },
-  note: {
-    padding: space.md,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
+  guideCard: {
+    gap: space.sm,
   },
-  noteText: {
+  guideHead: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  hideText: {
     fontSize: 12.5,
+    fontWeight: '600',
+  },
+  steps: {
+    gap: space.sm + 2,
+  },
+  stepRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm + 2,
+  },
+  stepBadge: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepNum: {
+    color: '#ffffff',
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  stepText: {
+    flex: 1,
+    fontSize: 13,
     lineHeight: 18,
-    textAlign: 'center',
+  },
+  showGuideBtn: {
+    alignItems: 'center',
+    paddingVertical: space.xs,
+  },
+  showGuideText: {
+    fontSize: 13,
+    fontWeight: '600',
   },
 });

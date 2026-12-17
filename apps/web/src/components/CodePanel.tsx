@@ -1,6 +1,6 @@
 import { formatRoomCode, roomJoinUrl } from '@localdrop/core';
 import { QRCodeSVG } from 'qrcode.react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { copyText } from '../lib/clipboard';
 
 interface CodePanelProps {
@@ -8,22 +8,46 @@ interface CodePanelProps {
   connected: boolean;
   peerName: string | null;
   role: 'host' | 'guest';
+  autoCopy?: boolean;
 }
 
 type Copied = 'code' | 'link' | null;
 
-export function CodePanel({ code, connected, peerName, role }: CodePanelProps) {
+export function CodePanel({ code, connected, peerName, role, autoCopy = false }: CodePanelProps) {
   const [copied, setCopied] = useState<Copied>(null);
+  const autoCopiedRef = useRef<string>('');
   const joinUrl = roomJoinUrl(window.location.origin, code);
+  const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+  useEffect(() => {
+    if (!autoCopy || role !== 'host' || !code || autoCopiedRef.current === code) return;
+    autoCopiedRef.current = code;
+    void copyText(code).then((ok) => {
+      if (ok) setCopied('code');
+    });
+  }, [autoCopy, code, role]);
 
   useEffect(() => {
     if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(null), 1600);
+    const timer = window.setTimeout(() => setCopied(null), 1800);
     return () => window.clearTimeout(timer);
   }, [copied]);
 
   const handleCopy = async (value: string, kind: Exclude<Copied, null>) => {
     if (await copyText(value)) setCopied(kind);
+  };
+
+  const handleNativeShare = async () => {
+    if (!canShare) return;
+    try {
+      await navigator.share({
+        title: 'LocalDrop',
+        text: `Join my LocalDrop (${formatRoomCode(code)})`,
+        url: joinUrl,
+      });
+    } catch {
+      // User cancelled share sheet.
+    }
   };
 
   return (
@@ -38,24 +62,21 @@ export function CodePanel({ code, connected, peerName, role }: CodePanelProps) {
       </div>
 
       <div className="qr-frame">
-        <QRCodeSVG value={joinUrl} size={168} bgColor="#ffffff" fgColor="#0b1020" level="M" />
+        <QRCodeSVG value={joinUrl} size={168} bgColor="#ffffff" fgColor="#1a0e0b" level="M" />
       </div>
 
       <div className="pair-actions">
-        <button
-          type="button"
-          className="btn"
-          onClick={() => void handleCopy(code, 'code')}
-        >
-          {copied === 'code' ? 'Code copied' : 'Copy code'}
+        <button type="button" className="btn" onClick={() => void handleCopy(code, 'code')}>
+          {copied === 'code' ? '✓ Code copied' : 'Copy code'}
         </button>
-        <button
-          type="button"
-          className="btn ghost"
-          onClick={() => void handleCopy(joinUrl, 'link')}
-        >
-          {copied === 'link' ? 'Link copied' : 'Copy link'}
+        <button type="button" className="btn ghost" onClick={() => void handleCopy(joinUrl, 'link')}>
+          {copied === 'link' ? '✓ Link copied' : 'Copy link'}
         </button>
+        {canShare && (
+          <button type="button" className="btn ghost" onClick={() => void handleNativeShare()}>
+            Share
+          </button>
+        )}
       </div>
 
       <p className="pair-status">
@@ -67,7 +88,7 @@ export function CodePanel({ code, connected, peerName, role }: CodePanelProps) {
         ) : (
           <>
             <span className="dot dot-wait" aria-hidden />
-            Open localdrop on the other device and enter this code, or scan the QR.
+            Open LocalDrop on the other device and enter this code, or scan the QR.
           </>
         )}
       </p>

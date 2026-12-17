@@ -50,6 +50,14 @@
         "projectId": "b56c8027-909d-4949-9549-fd553d504169"
       }
     },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/b56c8027-909d-4949-9549-fd553d504169",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "owner": "agentx44"
   }
 }

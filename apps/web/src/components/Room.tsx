@@ -1,4 +1,5 @@
 import type { SessionStatus } from '@localdrop/core';
+import { useEffect, useState } from 'react';
 import type { TransferView } from '../lib/types';
 import { CodePanel } from './CodePanel';
 import { DropZone } from './DropZone';
@@ -12,6 +13,7 @@ interface RoomProps {
   peerName: string | null;
   transfers: TransferView[];
   connected: boolean;
+  autoCopyCode: boolean;
   onSendFiles: (files: File[]) => void;
   onRequestFiles: () => void;
   onCancel: (id: string) => void;
@@ -25,11 +27,55 @@ export function Room({
   peerName,
   transfers,
   connected,
+  autoCopyCode,
   onSendFiles,
   onRequestFiles,
   onCancel,
   onLeave,
 }: RoomProps) {
+  const [windowDragging, setWindowDragging] = useState(false);
+
+  useEffect(() => {
+    if (!connected) {
+      setWindowDragging(false);
+      return;
+    }
+
+    let depth = 0;
+    const onDragEnter = (event: DragEvent) => {
+      if (!event.dataTransfer?.types.includes('Files')) return;
+      event.preventDefault();
+      depth += 1;
+      setWindowDragging(true);
+    };
+    const onDragOver = (event: DragEvent) => {
+      if (!event.dataTransfer?.types.includes('Files')) return;
+      event.preventDefault();
+    };
+    const onDragLeave = () => {
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) setWindowDragging(false);
+    };
+    const onDrop = (event: DragEvent) => {
+      if (!event.dataTransfer?.files?.length) return;
+      event.preventDefault();
+      depth = 0;
+      setWindowDragging(false);
+      onSendFiles(Array.from(event.dataTransfer.files));
+    };
+
+    window.addEventListener('dragenter', onDragEnter);
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('dragleave', onDragLeave);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('dragenter', onDragEnter);
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('dragleave', onDragLeave);
+      window.removeEventListener('drop', onDrop);
+    };
+  }, [connected, onSendFiles]);
+
   const hint = connected
     ? 'or click to browse — any file type, any size'
     : status === 'reconnecting'
@@ -40,9 +86,26 @@ export function Room({
     <div className="room fade-in">
       <StepIndicator status={status} transfers={transfers} />
 
+      {!connected && (
+        <div className="info-banner fade-in">
+          <span className="dot dot-wait" aria-hidden />
+          <span>
+            {role === 'host'
+              ? 'Share the 6-character code or QR below with your other device. The connection opens automatically.'
+              : 'Connecting to the host device. Keep this tab open until pairing completes.'}
+          </span>
+        </div>
+      )}
+
       <div className="room-grid">
         <div className="card pair-card">
-          <CodePanel code={code} connected={connected} peerName={peerName} role={role} />
+          <CodePanel
+            code={code}
+            connected={connected}
+            peerName={peerName}
+            role={role}
+            autoCopy={autoCopyCode}
+          />
         </div>
 
         <div className="card send-card">
@@ -72,6 +135,16 @@ export function Room({
           Leave this drop
         </button>
       </div>
+
+      {windowDragging && (
+        <div className="drag-overlay fade-in" aria-hidden>
+          <div className="drag-overlay-card">
+            <div className="drag-overlay-icon">↑</div>
+            <h3>Drop files anywhere to send</h3>
+            <p>Sending directly to {peerName ?? 'your connected device'}</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

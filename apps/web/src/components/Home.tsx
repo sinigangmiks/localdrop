@@ -1,6 +1,7 @@
 import { sanitizeRoomInput } from '@localdrop/core';
 import { useState, type FormEvent } from 'react';
 import type { NearbyPeer } from '../lib/use-nearby';
+import { GuideBanner } from './GuideBanner';
 import { NearbyPanel } from './NearbyPanel';
 
 interface HomeProps {
@@ -15,6 +16,8 @@ interface HomeProps {
   peers: NearbyPeer[];
   onRequestDrop: (peer: NearbyPeer) => void;
   nearbySupported: boolean;
+  guideDismissed: boolean;
+  onDismissGuide: () => void;
 }
 
 const FEATURES = [
@@ -44,6 +47,8 @@ export function Home({
   peers,
   onRequestDrop,
   nearbySupported,
+  guideDismissed,
+  onDismissGuide,
 }: HomeProps) {
   const [code, setCode] = useState('');
   const ready = code.length === 6;
@@ -76,6 +81,8 @@ export function Home({
           </button>
         </div>
       )}
+
+      <GuideBanner dismissed={guideDismissed} onDismiss={onDismissGuide} />
 
       <NearbyPanel
         deviceName={deviceName}
