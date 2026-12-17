@@ -786,6 +786,16 @@ export class LocalDropSession {
       );
       return;
     }
+    if (type === 'webrtc') {
+      if (this.statusValue === 'connected') return;
+      this.setStatus('error');
+      this.emitError(
+        'connection-lost',
+        'Could not establish direct peer-to-peer connection. Check Wi-Fi or firewall.',
+        error,
+      );
+      return;
+    }
     if (
       type === 'network' ||
       type === 'socket-error' ||
@@ -796,14 +806,14 @@ export class LocalDropSession {
       if (this.statusValue === 'connected') {
         return;
       }
-      if (this.peer?.reconnect && this.reconnectAttempts < 3) {
-        this.handleDisconnect();
+      if (this.reconnectAttempts < 3) {
+        this.restartSignaling();
         return;
       }
       this.setStatus('error');
       this.emitError(
         'peer-error',
-        `Could not reach the signaling server (${type}). Check your connection or custom server.`,
+        `Could not reach the signaling server (${type}). Check your internet or custom server.`,
         error,
       );
       return;
@@ -813,6 +823,25 @@ export class LocalDropSession {
       type ? `Signaling error (${type}).` : 'The signaling server reported an error.',
       error,
     );
+  }
+
+  private restartSignaling(): void {
+    if (this.closed || this.reconnectTimer) return;
+    const delay = 800 * Math.pow(2, this.reconnectAttempts);
+    this.reconnectAttempts += 1;
+    this.setStatus('reconnecting');
+    try {
+      this.peer?.destroy();
+    } catch {
+      // Ignore.
+    }
+    this.peer = null;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (!this.closed && this.connections.size === 0) {
+        this.start();
+      }
+    }, delay);
   }
 
   private handleDisconnect(): void {

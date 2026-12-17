@@ -24,6 +24,8 @@ export const DEFAULT_ICE_SERVERS = [
   'stun:stun.l.google.com:19302',
   'stun:stun1.l.google.com:19302',
   'stun:stun2.l.google.com:19302',
+  'stun:stun3.l.google.com:19302',
+  'stun:stun4.l.google.com:19302',
 ] as const;
 
 export const KEEPALIVE_INTERVAL_MS = 15_000;
