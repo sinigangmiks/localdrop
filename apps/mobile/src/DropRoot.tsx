@@ -27,7 +27,6 @@ import {
   clearLocalDropCache,
   clearStoredAvatar,
   getOrAssignStoredDeviceName,
-  getStoredAvatarDataUrl,
   getStoredAvatarUri,
   pickAndStoreAvatar,
   saveStoredDeviceName,
@@ -50,7 +49,6 @@ export function DropRoot() {
   const [icon, setIcon] = useState<IconStyle>('arrows');
   const [launcherIcon, setLauncherIcon] = useState<LauncherIconKey>('match');
   const [avatarUri, setAvatarUri] = useState<string | null>(() => getStoredAvatarUri());
-  const [avatarDataUrl, setAvatarDataUrl] = useState<string | undefined>(() => getStoredAvatarDataUrl());
   const [autoAccept, setAutoAccept] = useState(false);
   const [autoUpdate, setAutoUpdate] = useState(true);
   const [customServer, setCustomServer] = useState('');
@@ -75,8 +73,8 @@ export function DropRoot() {
   const activeColors = useMemo(() => buildColors(mode, accent), [mode, accent]);
   const toggleTheme = useCallback(() => setMode((m) => (m === 'dark' ? 'light' : 'dark')), []);
 
-  const drop = useDrop(deviceName, customServer, avatarDataUrl);
-  const radar = useMobileRadar(deviceName, customServer, avatarDataUrl);
+  const drop = useDrop(deviceName, customServer);
+  const radar = useMobileRadar(deviceName, customServer);
   const updates = useAppUpdates(autoUpdate);
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntent();
 
@@ -206,17 +204,13 @@ export function DropRoot() {
 
   const handlePickAvatar = useCallback(() => {
     void pickAndStoreAvatar().then((uri) => {
-      if (uri) {
-        setAvatarUri(uri);
-        setAvatarDataUrl(getStoredAvatarDataUrl());
-      }
+      if (uri) setAvatarUri(uri);
     });
   }, []);
 
   const handleRemoveAvatar = useCallback(() => {
     clearStoredAvatar();
     setAvatarUri(null);
-    setAvatarDataUrl(undefined);
   }, []);
 
   const [overNotif, setOverNotif] = useState<MobileOverAppNotification | null>(null);
@@ -496,7 +490,6 @@ export function DropRoot() {
                 peerName={drop.peerName}
                 peerCount={drop.peerCount}
                 members={drop.members}
-                myAvatar={avatarUri}
                 transfers={drop.transfers}
                 messages={drop.messages}
                 connected={connected}

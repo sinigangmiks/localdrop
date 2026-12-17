@@ -63,8 +63,8 @@ export default function App() {
   const overNotifTimerRef = useRef<number | null>(null);
   const lastMsgCountRef = useRef(0);
   const lastDoneCountRef = useRef(0);
-  const nearby = useNearby(prefs.customServer, prefs.avatarDataUrl);
-  const drop = useLocalDrop(nearby.deviceName, prefs.customServer, prefs.avatarDataUrl);
+  const nearby = useNearby(prefs.customServer);
+  const drop = useLocalDrop(nearby.deviceName, prefs.customServer);
   const connected = drop.status === 'connected';
 
   const pushOverNotif = useCallback((next: Omit<OverAppNotification, 'id'>) => {
@@ -346,7 +346,6 @@ export default function App() {
                 peerName={drop.peerName}
                 peerCount={drop.peerCount}
                 members={drop.members}
-                myAvatar={prefs.avatarDataUrl}
                 transfers={drop.transfers}
                 messages={drop.messages}
                 connected={connected}

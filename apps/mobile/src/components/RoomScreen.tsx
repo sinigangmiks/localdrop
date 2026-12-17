@@ -2,7 +2,6 @@ import { formatRoomCode, roomJoinUrl, type GroupMember, type SessionStatus } fro
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
-  Image,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -18,7 +17,6 @@ import { webAppUrl } from '../lib/env';
 import type { TransferView } from '../lib/types';
 import { radius, space } from '../theme';
 import { QrMatrix } from './QrMatrix';
-import { RoomIcon } from './Icons';
 import { TransferRow } from './TransferRow';
 import { Button, Card, Eyebrow, StatusDot, useTheme } from './ui';
 
@@ -29,7 +27,6 @@ interface RoomScreenProps {
   peerName: string | null;
   peerCount: number;
   members: GroupMember[];
-  myAvatar?: string | null;
   transfers: TransferView[];
   messages: SessionChatMessage[];
   connected: boolean;
@@ -72,7 +69,6 @@ export function RoomScreen({
   peerName,
   peerCount,
   members,
-  myAvatar,
   transfers,
   messages,
   connected,
@@ -203,10 +199,7 @@ export function RoomScreen({
       </View>
 
       <Card>
-        <View style={styles.roomEyebrowRow}>
-          <RoomIcon color={colors.orange} size={14} />
-          <Eyebrow>{role === 'host' ? 'Your room code' : 'Joined room'}</Eyebrow>
-        </View>
+        <Eyebrow>{role === 'host' ? 'Your code' : 'Joined with'}</Eyebrow>
         <Text style={[styles.code, { color: colors.orange }]}>{formatRoomCode(code)}</Text>
 
         {!connected ? (
@@ -346,8 +339,6 @@ export function RoomScreen({
           <View style={styles.chatList}>
             {messages.map((msg) => {
               const isMe = msg.sender === 'me';
-              const author = isMe ? 'You' : msg.senderName ?? peerName ?? 'Peer';
-              const avatar = isMe ? msg.senderAvatar ?? myAvatar : msg.senderAvatar;
               return (
                 <View
                   key={msg.id}
@@ -360,18 +351,9 @@ export function RoomScreen({
                     },
                   ]}
                 >
-                  <View style={styles.chatAuthorRow}>
-                    {avatar ? (
-                      <Image source={{ uri: avatar }} style={styles.chatAvatar} />
-                    ) : (
-                      <View style={[styles.chatAvatarFallback, { backgroundColor: colors.orange }]}>
-                        <Text style={styles.chatAvatarFallbackText}>
-                          {author.slice(0, 1).toUpperCase()}
-                        </Text>
-                      </View>
-                    )}
-                    <Text style={[styles.chatSender, { color: colors.muted }]}>{author}</Text>
-                  </View>
+                  <Text style={[styles.chatSender, { color: colors.muted }]}>
+                    {isMe ? 'You' : msg.senderName ?? peerName ?? 'Peer'}
+                  </Text>
                   <Text style={[styles.chatText, { color: colors.text }]}>{msg.text}</Text>
                   <Pressable onPress={() => void handleCopyMessage(msg.id, msg.text)} hitSlop={8}>
                     <Text style={[styles.chatCopy, { color: colors.orange }]}>
@@ -636,32 +618,5 @@ const styles = StyleSheet.create({
   recipientPillText: {
     fontSize: 12.5,
     fontWeight: '600',
-  },
-  roomEyebrowRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  chatAuthorRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  chatAvatar: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-  },
-  chatAvatarFallback: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chatAvatarFallbackText: {
-    color: '#ffffff',
-    fontSize: 10,
-    fontWeight: '700',
   },
 });

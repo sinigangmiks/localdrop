@@ -51,7 +51,6 @@ export interface SessionChatMessage {
   id: string;
   sender: 'me' | 'peer';
   senderName?: string;
-  senderAvatar?: string;
   text: string;
   ts: number;
 }
@@ -94,7 +93,7 @@ interface UseDropResult {
   dismissNotice: () => void;
 }
 
-export function useDrop(displayName?: string, customServer?: string, avatar?: string): UseDropResult {
+export function useDrop(displayName?: string, customServer?: string): UseDropResult {
   const [phase, setPhase] = useState<'home' | 'room'>('home');
   const [role, setRole] = useState<'host' | 'guest'>('host');
   const [code, setCode] = useState('');
@@ -121,8 +120,6 @@ export function useDrop(displayName?: string, customServer?: string, avatar?: st
   const receivedRecordsRef = useRef<Record<string, ReceivedFileRecord[]>>({});
   const displayNameRef = useRef(displayName);
   displayNameRef.current = displayName;
-  const avatarRef = useRef(avatar);
-  avatarRef.current = avatar;
   const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const touchActivityRef = useRef<() => void>(() => undefined);
 
@@ -321,14 +318,7 @@ export function useDrop(displayName?: string, customServer?: string, avatar?: st
           Vibration.vibrate(40);
           setMessages((current) => [
             ...current,
-            {
-              id: message.id,
-              sender: 'peer',
-              senderName: message.fromName,
-              senderAvatar: message.fromAvatar,
-              text: message.text,
-              ts: message.ts,
-            },
+            { id: message.id, sender: 'peer', senderName: message.fromName, text: message.text, ts: message.ts },
           ]);
           break;
 
@@ -372,7 +362,7 @@ export function useDrop(displayName?: string, customServer?: string, avatar?: st
             const fallback =
               platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android phone' : 'Mobile device';
             const label = displayNameRef.current?.trim() || fallback;
-            session.sendControl(createHello(label, platform, session.selfId, avatarRef.current));
+            session.sendControl(createHello(label, platform, session.selfId));
           }
         },
         onControl: handleControl,
@@ -561,17 +551,8 @@ export function useDrop(displayName?: string, customServer?: string, avatar?: st
     const fallback =
       platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android phone' : 'Mobile device';
     const label = displayNameRef.current?.trim() || fallback;
-    const fromAvatar = avatarRef.current;
-    session.sendControl({
-      t: 'chat',
-      id,
-      text,
-      ts,
-      fromName: label,
-      fromPeerId: session.selfId,
-      fromAvatar,
-    });
-    setMessages((current) => [...current, { id, sender: 'me', senderAvatar: fromAvatar, text, ts }]);
+    session.sendControl({ t: 'chat', id, text, ts, fromName: label, fromPeerId: session.selfId });
+    setMessages((current) => [...current, { id, sender: 'me', text, ts }]);
     touchActivity();
   }, [touchActivity]);
 

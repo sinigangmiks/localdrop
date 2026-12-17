@@ -1,16 +1,15 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { memo, useEffect, useRef, useState, type FormEvent } from 'react';
 import { copyText } from '../lib/clipboard';
 import type { SessionChatMessage } from '../lib/use-local-drop';
 
 interface TempChatProps {
   messages: SessionChatMessage[];
   peerName: string | null;
-  myAvatar?: string;
   connected: boolean;
   onSend: (text: string) => void;
 }
 
-export function TempChat({ messages, peerName, myAvatar, connected, onSend }: TempChatProps) {
+export const TempChat = memo(function TempChat({ messages, peerName, connected, onSend }: TempChatProps) {
   const [draft, setDraft] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -56,26 +55,14 @@ export function TempChat({ messages, peerName, myAvatar, connected, onSend }: Te
         </p>
       ) : (
         <ul className="chat-list" ref={listRef}>
-          {messages.map((msg) => {
-            const avatar = msg.sender === 'me' ? msg.senderAvatar || myAvatar : msg.senderAvatar;
-            const author = msg.sender === 'me' ? 'You' : msg.senderName ?? peerName ?? 'Peer';
-            return (
-              <li key={msg.id} className={`chat-bubble ${msg.sender === 'me' ? 'is-me' : 'is-peer'}`}>
-                <div className="chat-meta">
-                  <span className="chat-author">
-                    {avatar ? (
-                      <img src={avatar} alt="" className="chat-avatar" />
-                    ) : (
-                      <span className="chat-avatar-fallback" aria-hidden>
-                        {author.slice(0, 1).toUpperCase()}
-                      </span>
-                    )}
-                    {author}
-                  </span>
-                  <span>
-                    {new Date(msg.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  </span>
-                </div>
+          {messages.map((msg) => (
+            <li key={msg.id} className={`chat-bubble ${msg.sender === 'me' ? 'is-me' : 'is-peer'}`}>
+              <div className="chat-meta">
+                <span>{msg.sender === 'me' ? 'You' : msg.senderName ?? peerName ?? 'Peer'}</span>
+                <span>
+                  {new Date(msg.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                </span>
+              </div>
               <p className="chat-text">{msg.text}</p>
               <div className="chat-actions">
                 <button
@@ -87,8 +74,7 @@ export function TempChat({ messages, peerName, myAvatar, connected, onSend }: Te
                 </button>
               </div>
             </li>
-            );
-          })}
+          ))}
         </ul>
       )}
 
@@ -108,4 +94,4 @@ export function TempChat({ messages, peerName, myAvatar, connected, onSend }: Te
       </form>
     </section>
   );
-}
+});

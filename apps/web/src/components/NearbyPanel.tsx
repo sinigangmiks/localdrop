@@ -1,7 +1,7 @@
 import type { RadarStatus } from '@localdrop/core';
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import type { NearbyPeer } from '../lib/use-nearby';
-import { DiceIcon, RadarIcon, RoomIcon, UsersIcon } from './Icons';
+import { DiceIcon, RadarIcon, UsersIcon } from './Icons';
 
 interface NearbyPanelProps {
   deviceName: string;
@@ -31,7 +31,7 @@ function peerPosition(id: string, index: number, total: number): { x: number; y:
   };
 }
 
-export function NearbyPanel({
+export const NearbyPanel = memo(function NearbyPanel({
   deviceName,
   onDeviceNameChange,
   onRandomizeName,
@@ -172,17 +172,7 @@ export function NearbyPanel({
               >
                 <span className="radar-node-pulse" aria-hidden />
                 <span className="radar-node-avatar" aria-hidden>
-                  {peer.avatar ? (
-                    <img src={peer.avatar} alt="" className="radar-node-img" />
-                  ) : hasRoom ? (
-                    isGroup ? (
-                      <UsersIcon size={16} />
-                    ) : (
-                      <RoomIcon size={16} />
-                    )
-                  ) : (
-                    peer.name.slice(0, 1).toUpperCase()
-                  )}
+                  {hasRoom ? <UsersIcon size={16} /> : peer.name.slice(0, 1).toUpperCase()}
                 </span>
                 <span className="radar-node-name">
                   {peer.name}
@@ -205,14 +195,8 @@ export function NearbyPanel({
                   className={`peer-avatar peer-avatar-lg ${selectedPeer.room ? 'is-group' : ''}`}
                   aria-hidden
                 >
-                  {selectedPeer.avatar ? (
-                    <img src={selectedPeer.avatar} alt="" className="radar-node-img" />
-                  ) : selectedPeer.room ? (
-                    selectedPeer.room.isGroup ? (
-                      <UsersIcon size={20} />
-                    ) : (
-                      <RoomIcon size={20} />
-                    )
+                  {selectedPeer.room ? (
+                    <UsersIcon size={20} />
                   ) : (
                     selectedPeer.name.slice(0, 1).toUpperCase()
                   )}
@@ -264,4 +248,4 @@ export function NearbyPanel({
       </div>
     </section>
   );
-}
+});

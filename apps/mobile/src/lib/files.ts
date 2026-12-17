@@ -256,19 +256,6 @@ export function getStoredAvatarUri(): string | null {
   }
 }
 
-export function getStoredAvatarDataUrl(): string | undefined {
-  try {
-    const file = new File(Paths.document, AVATAR_FILENAME);
-    if (!file.exists) return undefined;
-    const size = file.size ?? 0;
-    if (size === 0 || size > 24_000) return undefined;
-    const b64 = file.base64Sync();
-    return b64 ? `data:image/jpeg;base64,${b64}` : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 export async function pickAndStoreAvatar(): Promise<string | null> {
   const result = await DocumentPicker.getDocumentAsync({
     type: 'image/*',

@@ -49,7 +49,7 @@ function resizeAvatarToDataUrl(file: File): Promise<string> {
     const img = new Image();
     img.onload = () => {
       try {
-        const size = 96;
+        const size = 128;
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
@@ -64,7 +64,7 @@ function resizeAvatarToDataUrl(file: File): Promise<string> {
         const sy = (img.naturalHeight - side) / 2;
         ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
         URL.revokeObjectURL(url);
-        resolve(canvas.toDataURL('image/jpeg', 0.78));
+        resolve(canvas.toDataURL('image/jpeg', 0.84));
       } catch (err) {
         URL.revokeObjectURL(url);
         reject(err);

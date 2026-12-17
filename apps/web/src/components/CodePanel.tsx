@@ -1,8 +1,7 @@
 import { formatRoomCode, roomJoinUrl } from '@localdrop/core';
 import { QRCodeSVG } from 'qrcode.react';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { copyText } from '../lib/clipboard';
-import { RoomIcon } from './Icons';
 
 interface CodePanelProps {
   code: string;
@@ -15,7 +14,7 @@ interface CodePanelProps {
 
 type Copied = 'code' | 'link' | null;
 
-export function CodePanel({
+export const CodePanel = memo(function CodePanel({
   code,
   connected,
   peerName,
@@ -62,9 +61,7 @@ export function CodePanel({
   return (
     <section className="pair">
       <div className="pair-head">
-        <span className="eyebrow eyebrow-icon">
-          <RoomIcon size={14} /> {role === 'host' ? 'Your room code' : 'Joined room'}
-        </span>
+        <span className="eyebrow">{role === 'host' ? 'Your code' : 'You joined'}</span>
         <h2>{connected ? 'Paired' : 'Pair with this code'}</h2>
       </div>
 
@@ -107,4 +104,4 @@ export function CodePanel({
       </p>
     </section>
   );
-}
+});

@@ -1,9 +1,9 @@
 import type { RadarPeer, RadarStatus } from '@localdrop/core';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Animated, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { radius, space } from '../theme';
-import { RoomIcon, UsersIcon } from './Icons';
+import { UsersIcon } from './Icons';
 import { Button, Card, Eyebrow, useTheme } from './ui';
 
 interface RadarCardProps {
@@ -15,7 +15,7 @@ interface RadarCardProps {
   onRequestDrop: (peer: RadarPeer) => void;
 }
 
-export function RadarCard({
+export const RadarCard = memo(function RadarCard({
   visible,
   status,
   peers,
@@ -228,14 +228,8 @@ export function RadarCard({
                       },
                     ]}
                   >
-                    {peer.avatar ? (
-                      <Image source={{ uri: peer.avatar }} style={styles.avatarImg} />
-                    ) : hasRoom ? (
-                      isGroup ? (
-                        <UsersIcon color="#ffffff" size={14} />
-                      ) : (
-                        <RoomIcon color="#ffffff" size={14} />
-                      )
+                    {hasRoom ? (
+                      <UsersIcon color="#ffffff" size={14} />
                     ) : (
                       <Text style={styles.avatarText}>{peer.name.slice(0, 1).toUpperCase()}</Text>
                     )}
@@ -258,14 +252,8 @@ export function RadarCard({
         <View style={[styles.inspector, { borderColor: colors.borderStrong, backgroundColor: colors.inputBg }]}>
           <View style={styles.inspectorRow}>
             <View style={[styles.avatarLg, { backgroundColor: colors.orange }]}>
-              {selected.avatar ? (
-                <Image source={{ uri: selected.avatar }} style={styles.avatarLgImg} />
-              ) : selected.room ? (
-                selected.room.isGroup ? (
-                  <UsersIcon color="#ffffff" size={18} />
-                ) : (
-                  <RoomIcon color="#ffffff" size={18} />
-                )
+              {selected.room ? (
+                <UsersIcon color="#ffffff" size={18} />
               ) : (
                 <Text style={styles.avatarLgText}>{selected.name.slice(0, 1).toUpperCase()}</Text>
               )}
@@ -300,7 +288,7 @@ export function RadarCard({
       )}
     </Card>
   );
-}
+});
 
 const styles = StyleSheet.create({
   card: {
@@ -471,11 +459,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  avatarImg: {
-    width: 24,
-    height: 24,
   },
   avatarText: {
     color: '#ffffff',
@@ -488,11 +471,6 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  avatarLgImg: {
-    width: 34,
-    height: 34,
   },
   avatarLgText: {
     color: '#ffffff',
