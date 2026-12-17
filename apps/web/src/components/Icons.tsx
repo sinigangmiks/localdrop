@@ -77,6 +77,18 @@ export function UsersIcon({ size = 16 }: { size?: number }) {
   );
 }
 
+export function RoomIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M13 4h3a2 2 0 0 1 2 2v14" />
+      <path d="M2 20h3" />
+      <path d="M13 20h9" />
+      <path d="M10 12v.01" />
+      <path d="M13 4.562v16.157a1 1 0 0 1-1.242.97L5 20V5.562a2 2 0 0 1 1.515-1.94l4-1A2 2 0 0 1 13 4.561Z" />
+    </svg>
+  );
+}
+
 export function RadarIcon({ size = 18 }: { size?: number }) {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -109,26 +121,14 @@ export function BrandIcon({ size = 38 }: { style?: string; size?: number }) {
   return (
     <svg className="brand-mark" viewBox="0 0 64 64" width={size} height={size} aria-hidden>
       <defs>
-        <linearGradient id="brand-gradient" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id="brand-gradient" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="var(--orange)" />
           <stop offset="1" stopColor="var(--red)" />
         </linearGradient>
       </defs>
-      <rect width="64" height="64" rx="16" fill="url(#brand-gradient)" />
-      <rect x="13" y="13" width="18" height="23" rx="4" fill="none" stroke="#ffffff" strokeWidth="3.5" opacity="0.92" />
-      <rect x="33" y="28" width="18" height="23" rx="4" fill="#ffffff" />
-      <path d="M23 26l14 13m0-7v7h-7" fill="none" stroke="#ffffff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-export function RoomIcon({ size = 16 }: { size?: number }) {
-  return (
-    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M13 4h3a2 2 0 0 1 2 2v14" />
-      <path d="M2 20h20" />
-      <path d="M13 20V4a1 1 0 0 0-1.2-.98l-6 1.2A1 1 0 0 0 5 5.2V20" />
-      <circle cx="10" cy="12" r="1" fill="currentColor" stroke="none" />
+      <rect width="64" height="64" rx="18" fill="url(#brand-gradient)" />
+      <path d="M18 25h20l-5-5 4-4 12 13-12 13-4-4 5-5H18z" fill="#ffffff" />
+      <path d="M46 41H26l5 5-4 4-12-13 12-13 4 4-5 5h20z" fill="#ffffff" opacity="0.58" />
     </svg>
   );
 }

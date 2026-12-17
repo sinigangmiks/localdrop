@@ -63,7 +63,6 @@ export default function App() {
   const overNotifTimerRef = useRef<number | null>(null);
   const lastMsgCountRef = useRef(0);
   const lastDoneCountRef = useRef(0);
-  const lastRoomCodeRef = useRef<string | null>(null);
   const nearby = useNearby(prefs.customServer, prefs.avatarDataUrl);
   const drop = useLocalDrop(nearby.deviceName, prefs.customServer, prefs.avatarDataUrl);
   const connected = drop.status === 'connected';
@@ -101,27 +100,18 @@ export default function App() {
 
   useEffect(() => {
     if (drop.phase === 'room' && drop.role === 'host' && drop.code) {
-      lastRoomCodeRef.current = drop.code;
       nearby.setActiveRoom({
         code: drop.code,
         memberCount: Math.max(1, drop.peerCount + 1),
         isGroup: drop.peerCount > 1,
       });
     } else {
-      if (drop.phase === 'home' && lastRoomCodeRef.current) {
-        nearby.suppressRoomCode(lastRoomCodeRef.current);
-        lastRoomCodeRef.current = null;
-      }
       nearby.setActiveRoom(undefined);
     }
-  }, [drop.code, drop.peerCount, drop.phase, drop.role, nearby.setActiveRoom, nearby.suppressRoomCode]);
+  }, [drop.code, drop.peerCount, drop.phase, drop.role, nearby.setActiveRoom]);
 
   useEffect(() => {
     if (nearby.incomingRequest) {
-      if (nearby.incomingRequest.kind === 'join' && drop.phase !== 'room') {
-        nearby.dismissRequest();
-        return;
-      }
       const title =
         nearby.incomingRequest.kind === 'join' ? 'Group join request' : 'Incoming drop request';
       const body =
@@ -131,7 +121,7 @@ export default function App() {
       sendBrowserNotification(`LocalDrop · ${title}`, body);
       pushOverNotif({ title, body, tone: 'accent' });
     }
-  }, [drop.phase, nearby.dismissRequest, nearby.incomingRequest, pushOverNotif]);
+  }, [nearby.incomingRequest, pushOverNotif]);
 
   useEffect(() => {
     if (drop.incomingOffer) {
@@ -398,7 +388,6 @@ export default function App() {
       )}
 
       {nearby.incomingRequest &&
-        !(nearby.incomingRequest.kind === 'join' && drop.phase !== 'room') &&
         !(drop.phase === 'room' && drop.code === nearby.incomingRequest.code) && (
         <div className="overlay fade-in" role="dialog" aria-modal="true" aria-labelledby="drop-request-title">
           <div className="sheet">

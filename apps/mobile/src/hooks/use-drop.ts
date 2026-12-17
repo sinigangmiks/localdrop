@@ -52,7 +52,6 @@ export interface SessionChatMessage {
   sender: 'me' | 'peer';
   senderName?: string;
   senderAvatar?: string;
-  senderPeerId?: string;
   text: string;
   ts: number;
 }
@@ -327,7 +326,6 @@ export function useDrop(displayName?: string, customServer?: string, avatar?: st
               sender: 'peer',
               senderName: message.fromName,
               senderAvatar: message.fromAvatar,
-              senderPeerId: message.fromPeerId,
               text: message.text,
               ts: message.ts,
             },
@@ -563,6 +561,7 @@ export function useDrop(displayName?: string, customServer?: string, avatar?: st
     const fallback =
       platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android phone' : 'Mobile device';
     const label = displayNameRef.current?.trim() || fallback;
+    const fromAvatar = avatarRef.current;
     session.sendControl({
       t: 'chat',
       id,
@@ -570,9 +569,9 @@ export function useDrop(displayName?: string, customServer?: string, avatar?: st
       ts,
       fromName: label,
       fromPeerId: session.selfId,
-      fromAvatar: avatarRef.current,
+      fromAvatar,
     });
-    setMessages((current) => [...current, { id, sender: 'me', text, ts }]);
+    setMessages((current) => [...current, { id, sender: 'me', senderAvatar: fromAvatar, text, ts }]);
     touchActivity();
   }, [touchActivity]);
 

@@ -49,7 +49,7 @@ function resizeAvatarToDataUrl(file: File): Promise<string> {
     const img = new Image();
     img.onload = () => {
       try {
-        const size = 128;
+        const size = 96;
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
@@ -64,7 +64,7 @@ function resizeAvatarToDataUrl(file: File): Promise<string> {
         const sy = (img.naturalHeight - side) / 2;
         ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
         URL.revokeObjectURL(url);
-        resolve(canvas.toDataURL('image/jpeg', 0.84));
+        resolve(canvas.toDataURL('image/jpeg', 0.78));
       } catch (err) {
         URL.revokeObjectURL(url);
         reject(err);
@@ -309,7 +309,10 @@ export function CustomizeModal({
               </div>
 
               <div className="pref-group">
-                <span className="pref-label">App theme</span>
+                <div className="pref-label-row">
+                  <span className="pref-label">App theme &amp; icon</span>
+                  <span className="pref-sub-note">Updates theme &amp; app icon</span>
+                </div>
                 <div className="theme-grid">
                   {ACCENTS.map((item) => {
                     const active = prefs.accent === item.id;

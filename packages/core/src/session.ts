@@ -217,10 +217,15 @@ export class LocalDropSession {
       message.t === 'accept' ||
       message.t === 'reject' ||
       message.t === 'complete' ||
-      message.t === 'cancel' ||
-      message.t === 'chat'
+      message.t === 'cancel'
     ) {
       outgoing = { ...message, fromPeerId: message.fromPeerId ?? this.selfId };
+    } else if (message.t === 'chat') {
+      outgoing = {
+        ...message,
+        fromPeerId: message.fromPeerId ?? this.selfId,
+        fromAvatar: message.fromAvatar ?? this.selfMember?.avatar,
+      };
     }
 
     if (

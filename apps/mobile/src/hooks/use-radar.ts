@@ -2,7 +2,6 @@ import {
   RadarClient,
   createTransferId,
   generateRoomCode,
-  normalizeRoomCode,
   type RadarDropRequest,
   type RadarPeer,
   type RadarRoomInfo,
@@ -18,30 +17,9 @@ const NAME_DEBOUNCE_MS = 650;
 export function useMobileRadar(deviceName: string, customServer?: string, avatar?: string) {
   const selfIdRef = useRef<string>(createTransferId());
   const radarRef = useRef<RadarClient | null>(null);
-  const activeRoomRef = useRef<RadarRoomInfo | undefined>(undefined);
   const avatarRef = useRef<string | undefined>(avatar);
   avatarRef.current = avatar;
-  const suppressedCodesRef = useRef<Map<string, number>>(new Map());
-
-  const isCodeSuppressed = useCallback((code: string) => {
-    const key = normalizeRoomCode(code);
-    const until = suppressedCodesRef.current.get(key);
-    if (!until) return false;
-    if (Date.now() > until) {
-      suppressedCodesRef.current.delete(key);
-      return false;
-    }
-    return true;
-  }, []);
-
-  const suppressRoomCode = useCallback((code: string) => {
-    const key = normalizeRoomCode(code);
-    if (!key) return;
-    suppressedCodesRef.current.set(key, Date.now() + 20_000);
-    setIncomingRequest((current) =>
-      current && normalizeRoomCode(current.code) === key ? null : current,
-    );
-  }, []);
+  const activeRoomRef = useRef<RadarRoomInfo | undefined>(undefined);
   const nameDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [visible, setVisible] = useState(true);
   const [status, setStatus] = useState<RadarStatus>('off');
@@ -62,13 +40,12 @@ export function useMobileRadar(deviceName: string, customServer?: string, avatar
       selfId: selfIdRef.current,
       name: deviceName.trim() || 'Mobile device',
       platform,
-      room: activeRoomRef.current,
       avatar: avatarRef.current,
+      room: activeRoomRef.current,
       peerOptions: getPeerOptions(customServer),
       iceServers,
       onPeers: (next) => setPeers(next),
       onRequest: (req) => {
-        if (isCodeSuppressed(req.code)) return;
         Vibration.vibrate([0, 120, 80, 120]);
         setIncomingRequest(req);
       },
@@ -124,7 +101,6 @@ export function useMobileRadar(deviceName: string, customServer?: string, avatar
     visible,
     setVisible,
     setActiveRoom,
-    suppressRoomCode,
     status,
     peers,
     incomingRequest,

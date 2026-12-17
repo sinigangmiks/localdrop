@@ -144,7 +144,7 @@ export function createHello(
 ): HelloMessage {
   const msg: HelloMessage = { t: 'hello', v: PROTOCOL_VERSION, name, platform };
   if (peerId) msg.peerId = peerId;
-  if (avatar && avatar.startsWith('data:image/') && avatar.length <= 36_000) msg.avatar = avatar;
+  if (avatar && avatar.startsWith('data:image/') && avatar.length <= 32_000) msg.avatar = avatar;
   return msg;
 }
 
@@ -180,6 +180,12 @@ function optionalString(value: unknown): boolean {
   return value === undefined || isString(value);
 }
 
+function safeAvatar(value: unknown): string | undefined {
+  if (!isString(value)) return undefined;
+  if (!value.startsWith('data:image/') || value.length > 32_000) return undefined;
+  return value;
+}
+
 /**
  * Parses an untrusted control payload. Returns null for anything malformed so
  * a hostile or buggy peer can never crash the receiving app.
@@ -201,9 +207,8 @@ export function parseControl(raw: string): ControlMessage | null {
         : 'unknown';
       const msg: HelloMessage = { t: 'hello', v: parsed.v, name: parsed.name.slice(0, 64), platform };
       if (isString(parsed.peerId)) msg.peerId = parsed.peerId.slice(0, 64);
-      if (isString(parsed.avatar) && parsed.avatar.startsWith('data:image/') && parsed.avatar.length <= 36_000) {
-        msg.avatar = parsed.avatar;
-      }
+      const avatar = safeAvatar(parsed.avatar);
+      if (avatar) msg.avatar = avatar;
       return msg;
     }
     case 'offer': {
@@ -305,13 +310,8 @@ export function parseControl(raw: string): ControlMessage | null {
       };
       if (isString(parsed.fromName)) msg.fromName = parsed.fromName.slice(0, 64);
       if (isString(parsed.fromPeerId)) msg.fromPeerId = parsed.fromPeerId.slice(0, 64);
-      if (
-        isString(parsed.fromAvatar) &&
-        parsed.fromAvatar.startsWith('data:image/') &&
-        parsed.fromAvatar.length <= 36_000
-      ) {
-        msg.fromAvatar = parsed.fromAvatar;
-      }
+      const fromAvatar = safeAvatar(parsed.fromAvatar);
+      if (fromAvatar) msg.fromAvatar = fromAvatar;
       return msg;
     }
     case 'roster': {
@@ -323,13 +323,8 @@ export function parseControl(raw: string): ControlMessage | null {
           ? (p.platform as Platform)
           : 'unknown';
         const member: GroupMember = { id: p.id.slice(0, 64), name: p.name.slice(0, 64), platform };
-        if (
-          isString(p.avatar) &&
-          p.avatar.startsWith('data:image/') &&
-          p.avatar.length <= 36_000
-        ) {
-          member.avatar = p.avatar;
-        }
+        const avatar = safeAvatar(p.avatar);
+        if (avatar) member.avatar = avatar;
         peers.push(member);
       }
       return { t: 'roster', peers };

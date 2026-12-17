@@ -192,7 +192,6 @@ export function Room({
       <TempChat
         messages={messages}
         peerName={peerName}
-        members={members}
         myAvatar={myAvatar}
         connected={connected}
         onSend={onSendChat}

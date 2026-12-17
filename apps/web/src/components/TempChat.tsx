@@ -1,4 +1,3 @@
-import type { GroupMember } from '@localdrop/core';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { copyText } from '../lib/clipboard';
 import type { SessionChatMessage } from '../lib/use-local-drop';
@@ -6,20 +5,12 @@ import type { SessionChatMessage } from '../lib/use-local-drop';
 interface TempChatProps {
   messages: SessionChatMessage[];
   peerName: string | null;
-  members?: GroupMember[];
   myAvatar?: string;
   connected: boolean;
   onSend: (text: string) => void;
 }
 
-export function TempChat({
-  messages,
-  peerName,
-  members = [],
-  myAvatar,
-  connected,
-  onSend,
-}: TempChatProps) {
+export function TempChat({ messages, peerName, myAvatar, connected, onSend }: TempChatProps) {
   const [draft, setDraft] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -66,40 +57,36 @@ export function TempChat({
       ) : (
         <ul className="chat-list" ref={listRef}>
           {messages.map((msg) => {
-            const isMe = msg.sender === 'me';
-            const senderLabel = isMe ? 'You' : msg.senderName ?? peerName ?? 'Peer';
-            const matchedMember = msg.senderPeerId
-              ? members.find((m) => m.id === msg.senderPeerId)
-              : undefined;
-            const avatar = isMe ? myAvatar : msg.senderAvatar ?? matchedMember?.avatar;
+            const avatar = msg.sender === 'me' ? msg.senderAvatar || myAvatar : msg.senderAvatar;
+            const author = msg.sender === 'me' ? 'You' : msg.senderName ?? peerName ?? 'Peer';
             return (
-              <li key={msg.id} className={`chat-bubble ${isMe ? 'is-me' : 'is-peer'}`}>
+              <li key={msg.id} className={`chat-bubble ${msg.sender === 'me' ? 'is-me' : 'is-peer'}`}>
                 <div className="chat-meta">
-                  <span className="chat-sender-row">
+                  <span className="chat-author">
                     {avatar ? (
-                      <img src={avatar} alt={senderLabel} className="chat-avatar-img" />
+                      <img src={avatar} alt="" className="chat-avatar" />
                     ) : (
-                      <span className="chat-avatar" aria-hidden>
-                        {senderLabel.slice(0, 1).toUpperCase()}
+                      <span className="chat-avatar-fallback" aria-hidden>
+                        {author.slice(0, 1).toUpperCase()}
                       </span>
                     )}
-                    <span>{senderLabel}</span>
+                    {author}
                   </span>
                   <span>
                     {new Date(msg.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
-                <p className="chat-text">{msg.text}</p>
-                <div className="chat-actions">
-                  <button
-                    type="button"
-                    className="link-button chat-copy-btn"
-                    onClick={() => void handleCopy(msg.id, msg.text)}
-                  >
-                    {copiedId === msg.id ? '✓ Copied' : 'Copy text'}
-                  </button>
-                </div>
-              </li>
+              <p className="chat-text">{msg.text}</p>
+              <div className="chat-actions">
+                <button
+                  type="button"
+                  className="link-button chat-copy-btn"
+                  onClick={() => void handleCopy(msg.id, msg.text)}
+                >
+                  {copiedId === msg.id ? '✓ Copied' : 'Copy text'}
+                </button>
+              </div>
+            </li>
             );
           })}
         </ul>

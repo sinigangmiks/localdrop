@@ -49,6 +49,43 @@
           "androidIntentFilters": ["*/*"],
           "androidMultiIntentFilters": ["*/*"]
         }
+      ],
+      [
+        "expo-alternate-app-icons",
+        [
+          {
+            "name": "Crimson",
+            "ios": "./assets/icon-crimson.png",
+            "android": {
+              "foregroundImage": "./assets/icon-crimson.png",
+              "backgroundColor": "#7f1009"
+            }
+          },
+          {
+            "name": "Solar",
+            "ios": "./assets/icon-solar.png",
+            "android": {
+              "foregroundImage": "./assets/icon-solar.png",
+              "backgroundColor": "#9a2a0a"
+            }
+          },
+          {
+            "name": "Glass",
+            "ios": "./assets/icon-glass.png",
+            "android": {
+              "foregroundImage": "./assets/icon-glass.png",
+              "backgroundColor": "#18181e"
+            }
+          },
+          {
+            "name": "Monochrome",
+            "ios": "./assets/icon-monochrome.png",
+            "android": {
+              "foregroundImage": "./assets/icon-monochrome.png",
+              "backgroundColor": "#0e0e10"
+            }
+          }
+        ]
       ]
     ],
     "extra": {

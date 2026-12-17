@@ -422,27 +422,24 @@ export function DiceIcon({ color = '#ffffff', size = 18 }: IconProps) {
   );
 }
 
-export function RoomIcon({ color = '#ffffff', size = 16 }: IconProps) {
+export function RoomIcon({ color = '#ffffff', size = 18 }: IconProps) {
   const stroke = Math.max(1.6, Math.round(size * 0.1 * 10) / 10);
   const doorW = Math.round(size * 0.56);
   const doorH = Math.round(size * 0.78);
-  const knob = Math.max(2.2, Math.round(size * 0.13));
+  const knob = Math.max(2.2, Math.round(size * 0.14));
 
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'flex-end' }}>
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <View
         style={{
           width: doorW,
           height: doorH,
-          borderTopWidth: stroke,
-          borderLeftWidth: stroke,
-          borderRightWidth: stroke,
+          borderWidth: stroke,
           borderColor: color,
-          borderTopLeftRadius: 3,
-          borderTopRightRadius: 3,
+          borderRadius: Math.round(size * 0.16),
           justifyContent: 'center',
           alignItems: 'flex-end',
-          paddingRight: Math.max(2, Math.round(size * 0.12)),
+          paddingRight: Math.round(size * 0.1),
         }}
       >
         <View
@@ -456,7 +453,9 @@ export function RoomIcon({ color = '#ffffff', size = 16 }: IconProps) {
       </View>
       <View
         style={{
-          width: size * 0.85,
+          position: 'absolute',
+          bottom: Math.round(size * 0.08),
+          width: Math.round(size * 0.8),
           height: stroke,
           backgroundColor: color,
           borderRadius: 1,

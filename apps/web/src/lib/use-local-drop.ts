@@ -45,7 +45,6 @@ export interface SessionChatMessage {
   sender: 'me' | 'peer';
   senderName?: string;
   senderAvatar?: string;
-  senderPeerId?: string;
   text: string;
   ts: number;
 }
@@ -82,11 +81,7 @@ export interface LocalDropController {
   dismissNotice: () => void;
 }
 
-export function useLocalDrop(
-  displayName?: string,
-  customServer?: string,
-  avatar?: string,
-): LocalDropController {
+export function useLocalDrop(displayName?: string, customServer?: string, avatar?: string): LocalDropController {
   const [phase, setPhase] = useState<Phase>('home');
   const [role, setRole] = useState<'host' | 'guest'>('host');
   const [code, setCode] = useState('');
@@ -291,7 +286,6 @@ export function useLocalDrop(
               sender: 'peer',
               senderName: message.fromName,
               senderAvatar: message.fromAvatar,
-              senderPeerId: message.fromPeerId,
               text: message.text,
               ts: message.ts,
             },
@@ -462,6 +456,7 @@ export function useLocalDrop(
     const id = createTransferId();
     const ts = Date.now();
     const label = displayNameRef.current?.trim() || 'Web browser';
+    const fromAvatar = avatarRef.current || undefined;
     session.sendControl({
       t: 'chat',
       id,
@@ -469,9 +464,9 @@ export function useLocalDrop(
       ts,
       fromName: label,
       fromPeerId: session.selfId,
-      fromAvatar: avatarRef.current || undefined,
+      fromAvatar,
     });
-    setMessages((current) => [...current, { id, sender: 'me', text, ts }]);
+    setMessages((current) => [...current, { id, sender: 'me', senderAvatar: fromAvatar, text, ts }]);
     touchActivity();
   }, [touchActivity]);
 

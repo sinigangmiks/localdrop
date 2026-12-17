@@ -9,6 +9,7 @@ export type AccentPreset =
   | 'cyber'
   | 'sunset';
 export type IconStyle = 'arrows' | 'bolt' | 'orb' | 'pulse';
+export type LauncherIconKey = 'match' | 'default' | 'Crimson' | 'Solar' | 'Glass' | 'Monochrome';
 
 export interface ThemePalette {
   primary: string;
@@ -83,6 +84,14 @@ export const ICON_GLYPHS: Record<IconStyle, { glyph: string; label: string }> = 
   orb: { glyph: '◉', label: 'Beacon' },
   pulse: { glyph: '◈', label: 'Wave' },
 };
+
+export function launcherIconForAccent(accent: AccentPreset): string | null {
+  if (accent === 'ember') return null;
+  if (accent === 'crimson' || accent === 'cyber') return 'Crimson';
+  if (accent === 'solar' || accent === 'sunset') return 'Solar';
+  if (accent === 'glass' || accent === 'aurora') return 'Glass';
+  return 'Monochrome';
+}
 
 export const darkColors = {
   bg: '#0f0a09',

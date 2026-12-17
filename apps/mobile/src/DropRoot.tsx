@@ -4,6 +4,7 @@ import {
   parseRoomFromUrl,
   type RadarPeer,
 } from '@localdrop/core';
+import { setAlternateAppIcon, supportsAlternateIcons } from 'expo-alternate-app-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useShareIntent } from 'expo-share-intent';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -34,10 +35,12 @@ import {
 import {
   ICON_GLYPHS,
   buildColors,
+  launcherIconForAccent,
   radius,
   space,
   type AccentPreset,
   type IconStyle,
+  type LauncherIconKey,
   type ThemeMode,
 } from './theme';
 
@@ -45,8 +48,9 @@ export function DropRoot() {
   const [mode, setMode] = useState<ThemeMode>('dark');
   const [accent, setAccent] = useState<AccentPreset>('ember');
   const [icon, setIcon] = useState<IconStyle>('arrows');
+  const [launcherIcon, setLauncherIcon] = useState<LauncherIconKey>('match');
   const [avatarUri, setAvatarUri] = useState<string | null>(() => getStoredAvatarUri());
-  const avatarDataUrl = useMemo(() => getStoredAvatarDataUrl(), [avatarUri]);
+  const [avatarDataUrl, setAvatarDataUrl] = useState<string | undefined>(() => getStoredAvatarDataUrl());
   const [autoAccept, setAutoAccept] = useState(false);
   const [autoUpdate, setAutoUpdate] = useState(true);
   const [customServer, setCustomServer] = useState('');
@@ -79,7 +83,43 @@ export function DropRoot() {
   const [scanning, setScanning] = useState(false);
   const [joining, setJoining] = useState(false);
   const autoSentOfferRef = useRef<string | null>(null);
-  const lastRoomCodeRef = useRef<string | null>(null);
+
+  // Sync Android/iOS launcher icon when user picks a theme or icon option.
+  const applyLauncherIcon = useCallback(
+    async (key: LauncherIconKey, currentAccent: AccentPreset) => {
+      if (!supportsAlternateIcons) return;
+      const targetName =
+        key === 'match'
+          ? launcherIconForAccent(currentAccent)
+          : key === 'default'
+            ? null
+            : key;
+      try {
+        await setAlternateAppIcon(targetName);
+      } catch {
+        // Ignore on unsupported launchers or dev clients.
+      }
+    },
+    [],
+  );
+
+  const handleAccentChange = useCallback(
+    (next: AccentPreset) => {
+      setAccent(next);
+      if (launcherIcon === 'match') {
+        void applyLauncherIcon('match', next);
+      }
+    },
+    [applyLauncherIcon, launcherIcon],
+  );
+
+  const handleLauncherIconChange = useCallback(
+    (key: LauncherIconKey) => {
+      setLauncherIcon(key);
+      void applyLauncherIcon(key, accent);
+    },
+    [accent, applyLauncherIcon],
+  );
 
   // Auto-accept incoming offers when enabled in Settings.
   useEffect(() => {
@@ -140,20 +180,15 @@ export function DropRoot() {
 
   useEffect(() => {
     if (drop.phase === 'room' && drop.role === 'host' && drop.code) {
-      lastRoomCodeRef.current = drop.code;
       radar.setActiveRoom({
         code: drop.code,
         memberCount: Math.max(1, drop.peerCount + 1),
         isGroup: drop.peerCount > 1,
       });
     } else {
-      if (drop.phase === 'home' && lastRoomCodeRef.current) {
-        radar.suppressRoomCode(lastRoomCodeRef.current);
-        lastRoomCodeRef.current = null;
-      }
       radar.setActiveRoom(undefined);
     }
-  }, [drop.code, drop.peerCount, drop.phase, drop.role, radar.setActiveRoom, radar.suppressRoomCode]);
+  }, [drop.code, drop.peerCount, drop.phase, drop.role, radar.setActiveRoom]);
 
   const handleAcceptRequest = useCallback(() => {
     if (!radar.incomingRequest) return;
@@ -171,13 +206,17 @@ export function DropRoot() {
 
   const handlePickAvatar = useCallback(() => {
     void pickAndStoreAvatar().then((uri) => {
-      if (uri) setAvatarUri(uri);
+      if (uri) {
+        setAvatarUri(uri);
+        setAvatarDataUrl(getStoredAvatarDataUrl());
+      }
     });
   }, []);
 
   const handleRemoveAvatar = useCallback(() => {
     clearStoredAvatar();
     setAvatarUri(null);
+    setAvatarDataUrl(undefined);
   }, []);
 
   const [overNotif, setOverNotif] = useState<MobileOverAppNotification | null>(null);
@@ -211,10 +250,6 @@ export function DropRoot() {
 
   useEffect(() => {
     if (radar.incomingRequest) {
-      if (radar.incomingRequest.kind === 'join' && drop.phase !== 'room') {
-        radar.dismissRequest();
-        return;
-      }
       pushOverNotif({
         title: radar.incomingRequest.kind === 'join' ? 'Group join request' : 'Incoming drop request',
         body:
@@ -224,7 +259,7 @@ export function DropRoot() {
         tone: 'accent',
       });
     }
-  }, [drop.phase, pushOverNotif, radar.dismissRequest, radar.incomingRequest]);
+  }, [pushOverNotif, radar.incomingRequest]);
 
   useEffect(() => {
     if (drop.incomingOffer) {
@@ -291,7 +326,7 @@ export function DropRoot() {
         icon,
         colors: activeColors,
         toggle: toggleTheme,
-        setAccent,
+        setAccent: handleAccentChange,
         setIcon,
       }}
     >
@@ -502,7 +537,6 @@ export function DropRoot() {
         <Modal
           visible={
             radar.incomingRequest !== null &&
-            !(radar.incomingRequest.kind === 'join' && drop.phase !== 'room') &&
             !(drop.phase === 'room' && drop.code === radar.incomingRequest.code)
           }
           transparent
@@ -589,6 +623,8 @@ export function DropRoot() {
           onAutoUpdateChange={setAutoUpdate}
           customServer={customServer}
           onCustomServerChange={setCustomServer}
+          launcherIcon={launcherIcon}
+          onLauncherIconChange={handleLauncherIconChange}
           onClearCache={handleClearCache}
           cacheStatus={cacheStatus}
           updateState={updates.state}

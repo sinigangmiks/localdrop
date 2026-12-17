@@ -2,6 +2,7 @@ import { formatRoomCode, roomJoinUrl } from '@localdrop/core';
 import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useRef, useState } from 'react';
 import { copyText } from '../lib/clipboard';
+import { RoomIcon } from './Icons';
 
 interface CodePanelProps {
   code: string;
@@ -61,7 +62,9 @@ export function CodePanel({
   return (
     <section className="pair">
       <div className="pair-head">
-        <span className="eyebrow">{role === 'host' ? 'Your code' : 'You joined'}</span>
+        <span className="eyebrow eyebrow-icon">
+          <RoomIcon size={14} /> {role === 'host' ? 'Your room code' : 'Joined room'}
+        </span>
         <h2>{connected ? 'Paired' : 'Pair with this code'}</h2>
       </div>
 
