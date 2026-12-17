@@ -37,6 +37,13 @@ interface ActiveReceiver {
   receiver: TransferReceiver;
 }
 
+export interface SessionChatMessage {
+  id: string;
+  sender: 'me' | 'peer';
+  text: string;
+  ts: number;
+}
+
 export interface LocalDropController {
   phase: Phase;
   role: 'host' | 'guest';
@@ -46,11 +53,13 @@ export interface LocalDropController {
   peerName: string | null;
   incomingOffer: OfferMessage | null;
   transfers: TransferView[];
+  messages: SessionChatMessage[];
   startHosting: () => void;
   startHostingWithCode: (code: string) => void;
   join: (code: string) => void;
   leave: () => void;
   sendFiles: (files: File[]) => void;
+  sendChat: (text: string) => void;
   requestFiles: () => void;
   acceptOffer: () => void;
   declineOffer: () => void;
@@ -73,6 +82,7 @@ export function useLocalDrop(displayName?: string): LocalDropController {
   const [peerName, setPeerName] = useState<string | null>(null);
   const [incomingOffer, setIncomingOffer] = useState<OfferMessage | null>(null);
   const [transfers, setTransfers] = useState<TransferView[]>([]);
+  const [messages, setMessages] = useState<SessionChatMessage[]>([]);
 
   const displayNameRef = useRef(displayName);
   displayNameRef.current = displayName;
@@ -196,6 +206,13 @@ export function useLocalDrop(displayName?: string): LocalDropController {
         case 'request-drop':
           setNotice(`${message.fromName} requested you to send a file.`);
           break;
+
+        case 'chat':
+          setMessages((current) => [
+            ...current,
+            { id: message.id, sender: 'peer', text: message.text, ts: message.ts },
+          ]);
+          break;
       }
     },
     [patchTransfer, startSender],
@@ -216,6 +233,7 @@ export function useLocalDrop(displayName?: string): LocalDropController {
 
       setIncomingOffer(null);
       setTransfers([]);
+      setMessages([]);
       setError(null);
       setPeerName(null);
       setRole(nextRole);
@@ -263,6 +281,7 @@ export function useLocalDrop(displayName?: string): LocalDropController {
 
     setIncomingOffer(null);
     setTransfers([]);
+    setMessages([]);
     setStatus('idle');
     setPeerName(null);
     setError(null);
@@ -282,6 +301,16 @@ export function useLocalDrop(displayName?: string): LocalDropController {
     },
     [connect],
   );
+
+  const sendChat = useCallback((rawText: string) => {
+    const session = sessionRef.current;
+    const text = rawText.trim().slice(0, 4000);
+    if (!session || !text) return;
+    const id = createTransferId();
+    const ts = Date.now();
+    session.sendControl({ t: 'chat', id, text, ts });
+    setMessages((current) => [...current, { id, sender: 'me', text, ts }]);
+  }, []);
 
   const requestFiles = useCallback(() => {
     const session = sessionRef.current;
@@ -478,11 +507,13 @@ export function useLocalDrop(displayName?: string): LocalDropController {
     peerName,
     incomingOffer,
     transfers,
+    messages,
     startHosting,
     startHostingWithCode,
     join,
     leave,
     sendFiles,
+    sendChat,
     requestFiles,
     acceptOffer,
     declineOffer,

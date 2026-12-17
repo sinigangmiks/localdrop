@@ -68,6 +68,13 @@ export interface RequestDropMessage {
   note?: string;
 }
 
+export interface ChatMessage {
+  t: 'chat';
+  id: string;
+  text: string;
+  ts: number;
+}
+
 export type ControlMessage =
   | HelloMessage
   | OfferMessage
@@ -77,7 +84,8 @@ export type ControlMessage =
   | CompleteMessage
   | CancelMessage
   | PingMessage
-  | RequestDropMessage;
+  | RequestDropMessage
+  | ChatMessage;
 
 export function encodeControl(message: ControlMessage): string {
   return JSON.stringify(message);
@@ -202,6 +210,17 @@ export function parseControl(raw: string): ControlMessage | null {
       };
       if (isString(parsed.note)) message.note = parsed.note.slice(0, 200);
       return message;
+    }
+    case 'chat': {
+      if (!isString(parsed.id) || !isString(parsed.text) || !isNumber(parsed.ts)) return null;
+      const text = parsed.text.slice(0, 4000);
+      if (text.trim().length === 0) return null;
+      return {
+        t: 'chat',
+        id: parsed.id.slice(0, 64),
+        text,
+        ts: parsed.ts,
+      };
     }
     default:
       return null;

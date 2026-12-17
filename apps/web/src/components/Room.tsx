@@ -1,9 +1,11 @@
 import type { SessionStatus } from '@localdrop/core';
 import { useEffect, useState } from 'react';
 import type { TransferView } from '../lib/types';
+import type { SessionChatMessage } from '../lib/use-local-drop';
 import { CodePanel } from './CodePanel';
 import { DropZone } from './DropZone';
 import { StepIndicator } from './StepIndicator';
+import { TempChat } from './TempChat';
 import { TransferList } from './TransferList';
 
 interface RoomProps {
@@ -12,9 +14,11 @@ interface RoomProps {
   status: SessionStatus;
   peerName: string | null;
   transfers: TransferView[];
+  messages: SessionChatMessage[];
   connected: boolean;
   autoCopyCode: boolean;
   onSendFiles: (files: File[]) => void;
+  onSendChat: (text: string) => void;
   onRequestFiles: () => void;
   onCancel: (id: string) => void;
   onSave: (id: string) => void;
@@ -29,9 +33,11 @@ export function Room({
   status,
   peerName,
   transfers,
+  messages,
   connected,
   autoCopyCode,
   onSendFiles,
+  onSendChat,
   onRequestFiles,
   onCancel,
   onSave,
@@ -141,6 +147,13 @@ export function Room({
           />
         </div>
       </div>
+
+      <TempChat
+        messages={messages}
+        peerName={peerName}
+        connected={connected}
+        onSend={onSendChat}
+      />
 
       <div className="room-footer">
         <button type="button" className="btn ghost" onClick={onLeave}>

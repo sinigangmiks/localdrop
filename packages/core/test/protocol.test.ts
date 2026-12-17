@@ -32,6 +32,7 @@ const messages: ControlMessage[] = [
   { t: 'cancel', transferId: 'aaaa1111', reason: 'changed my mind' },
   { t: 'ping', ts: 1_700_000_000_000 },
   { t: 'request-drop', fromName: 'Alex Laptop', note: 'Send the photos?' },
+  { t: 'chat', id: 'msg1', text: 'https://localdrop-web.vercel.app', ts: 1_700_000_000_123 },
 ];
 
 describe('control messages', () => {

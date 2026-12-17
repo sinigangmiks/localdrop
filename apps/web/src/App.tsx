@@ -228,9 +228,11 @@ export default function App() {
                 status={drop.status}
                 peerName={drop.peerName}
                 transfers={drop.transfers}
+                messages={drop.messages}
                 connected={connected}
                 autoCopyCode={prefs.autoCopyCode}
                 onSendFiles={drop.sendFiles}
+                onSendChat={drop.sendChat}
                 onRequestFiles={drop.requestFiles}
                 onCancel={drop.cancelTransfer}
                 onSave={drop.saveTransfer}

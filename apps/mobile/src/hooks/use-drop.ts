@@ -44,6 +44,13 @@ interface ActiveReceiver {
   receiver: TransferReceiver;
 }
 
+export interface SessionChatMessage {
+  id: string;
+  sender: 'me' | 'peer';
+  text: string;
+  ts: number;
+}
+
 interface UseDropResult {
   phase: 'home' | 'room';
   role: 'host' | 'guest';
@@ -54,6 +61,7 @@ interface UseDropResult {
   peerName: string | null;
   incomingOffer: OfferMessage | null;
   transfers: TransferView[];
+  messages: SessionChatMessage[];
   receivedFiles: Record<string, number>;
   startHosting: () => void;
   startHostingWithCode: (code: string) => void;
@@ -63,6 +71,7 @@ interface UseDropResult {
   sendSharedFiles: (
     items: readonly { uri: string; name: string; size?: number | null; mime?: string | null }[],
   ) => void;
+  sendChat: (text: string) => void;
   requestFiles: () => void;
   acceptOffer: () => void;
   declineOffer: () => void;
@@ -85,6 +94,7 @@ export function useDrop(displayName?: string): UseDropResult {
   const [peerName, setPeerName] = useState<string | null>(null);
   const [incomingOffer, setIncomingOffer] = useState<OfferMessage | null>(null);
   const [transfers, setTransfers] = useState<TransferView[]>([]);
+  const [messages, setMessages] = useState<SessionChatMessage[]>([]);
   const [receivedFiles, setReceivedFiles] = useState<Record<string, number>>({});
 
   const sessionRef = useRef<LocalDropSession | null>(null);
@@ -231,6 +241,14 @@ export function useDrop(displayName?: string): UseDropResult {
           Vibration.vibrate([0, 100, 60, 100]);
           setNotice(`${message.fromName} requested you to send a file.`);
           break;
+
+        case 'chat':
+          Vibration.vibrate(40);
+          setMessages((current) => [
+            ...current,
+            { id: message.id, sender: 'peer', text: message.text, ts: message.ts },
+          ]);
+          break;
       }
     },
     [patchTransfer, startSender],
@@ -242,6 +260,7 @@ export function useDrop(displayName?: string): UseDropResult {
 
       setIncomingOffer(null);
       setTransfers([]);
+      setMessages([]);
       setReceivedFiles({});
       setError(null);
       setNotice(null);
@@ -284,6 +303,7 @@ export function useDrop(displayName?: string): UseDropResult {
 
     setIncomingOffer(null);
     setTransfers([]);
+    setMessages([]);
     setReceivedFiles({});
     setStatus('idle');
     setPeerName(null);
@@ -370,6 +390,16 @@ export function useDrop(displayName?: string): UseDropResult {
     },
     [queueOutgoingPicked],
   );
+
+  const sendChat = useCallback((rawText: string) => {
+    const session = sessionRef.current;
+    const text = rawText.trim().slice(0, 4000);
+    if (!session || !text) return;
+    const id = createTransferId();
+    const ts = Date.now();
+    session.sendControl({ t: 'chat', id, text, ts });
+    setMessages((current) => [...current, { id, sender: 'me', text, ts }]);
+  }, []);
 
   const requestFiles = useCallback(() => {
     const session = sessionRef.current;
@@ -519,6 +549,7 @@ export function useDrop(displayName?: string): UseDropResult {
     peerName,
     incomingOffer,
     transfers,
+    messages,
     receivedFiles,
     startHosting,
     startHostingWithCode,
@@ -526,6 +557,7 @@ export function useDrop(displayName?: string): UseDropResult {
     leave,
     chooseAndSend,
     sendSharedFiles,
+    sendChat,
     requestFiles,
     acceptOffer,
     declineOffer,

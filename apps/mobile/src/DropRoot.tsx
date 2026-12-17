@@ -329,11 +329,13 @@ export function DropRoot() {
                 status={drop.status}
                 peerName={drop.peerName}
                 transfers={drop.transfers}
+                messages={drop.messages}
                 connected={connected}
                 error={drop.error}
                 notice={drop.notice}
                 onDismissNotice={drop.dismissNotice}
                 onChooseFiles={drop.chooseAndSend}
+                onSendChat={drop.sendChat}
                 onRequestFiles={drop.requestFiles}
                 onCancelTransfer={drop.cancelTransfer}
                 onSaveTransfer={drop.saveReceived}

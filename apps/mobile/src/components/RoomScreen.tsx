@@ -1,5 +1,8 @@
 import { formatRoomCode, roomJoinUrl, type SessionStatus } from '@localdrop/core';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import type { SessionChatMessage } from '../hooks/use-drop';
 import { webAppUrl } from '../lib/env';
 import type { TransferView } from '../lib/types';
 import { radius, space } from '../theme';
@@ -13,11 +16,13 @@ interface RoomScreenProps {
   status: SessionStatus;
   peerName: string | null;
   transfers: TransferView[];
+  messages: SessionChatMessage[];
   connected: boolean;
   error: string | null;
   notice: string | null;
   onDismissNotice: () => void;
   onChooseFiles: () => void;
+  onSendChat: (text: string) => void;
   onRequestFiles: () => void;
   onCancelTransfer: (id: string) => void;
   onSaveTransfer: (id: string) => void;
@@ -51,11 +56,13 @@ export function RoomScreen({
   status,
   peerName,
   transfers,
+  messages,
   connected,
   error,
   notice,
   onDismissNotice,
   onChooseFiles,
+  onSendChat,
   onRequestFiles,
   onCancelTransfer,
   onSaveTransfer,
@@ -64,7 +71,21 @@ export function RoomScreen({
   onLeave,
 }: RoomScreenProps) {
   const { colors } = useTheme();
+  const [chatDraft, setChatDraft] = useState('');
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const tone = connected ? 'live' : status === 'error' || status === 'closed' ? 'bad' : 'wait';
+
+  const handleSendChat = () => {
+    if (!connected || !chatDraft.trim()) return;
+    onSendChat(chatDraft);
+    setChatDraft('');
+  };
+
+  const handleCopyMessage = async (id: string, text: string) => {
+    await Clipboard.setStringAsync(text);
+    setCopiedMsgId(id);
+    setTimeout(() => setCopiedMsgId((curr) => (curr === id ? null : curr)), 1500);
+  };
 
   const hasActive = transfers.some((t) => t.status === 'active' || t.status === 'offered');
   const hasDone = transfers.some((t) => t.status === 'done');
@@ -176,6 +197,87 @@ export function RoomScreen({
           disabled={!connected}
           onPress={onChooseFiles}
         />
+      </Card>
+
+      <Card style={styles.section}>
+        <View style={styles.sectionHeadRow}>
+          <View>
+            <Eyebrow>Temporary chat</Eyebrow>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>Quick text &amp; links</Text>
+          </View>
+          <Text style={[styles.ephemeralTag, { color: colors.muted }]}>Clears on leave</Text>
+        </View>
+
+        {messages.length === 0 ? (
+          <Text style={[styles.sectionHint, { color: colors.muted }]}>
+            {connected
+              ? `Send a link, note, or snippet straight to ${peerName ?? 'your other device'}.`
+              : 'Connect with a device to send temporary text snippets.'}
+          </Text>
+        ) : (
+          <View style={styles.chatList}>
+            {messages.map((msg) => {
+              const isMe = msg.sender === 'me';
+              return (
+                <View
+                  key={msg.id}
+                  style={[
+                    styles.chatBubble,
+                    {
+                      alignSelf: isMe ? 'flex-end' : 'flex-start',
+                      borderColor: isMe ? colors.orange : colors.border,
+                      backgroundColor: isMe ? colors.panelStrong : colors.inputBg,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.chatSender, { color: colors.muted }]}>
+                    {isMe ? 'You' : peerName ?? 'Peer'}
+                  </Text>
+                  <Text style={[styles.chatText, { color: colors.text }]}>{msg.text}</Text>
+                  <Pressable onPress={() => void handleCopyMessage(msg.id, msg.text)} hitSlop={8}>
+                    <Text style={[styles.chatCopy, { color: colors.orange }]}>
+                      {copiedMsgId === msg.id ? '✓ Copied' : 'Copy text'}
+                    </Text>
+                  </Pressable>
+                </View>
+              );
+            })}
+          </View>
+        )}
+
+        <View style={styles.chatRow}>
+          <TextInput
+            value={chatDraft}
+            onChangeText={setChatDraft}
+            placeholder={connected ? 'Paste link or quick note…' : 'Waiting for connection…'}
+            placeholderTextColor={colors.dim}
+            editable={connected}
+            maxLength={4000}
+            returnKeyType="send"
+            onSubmitEditing={handleSendChat}
+            style={[
+              styles.chatInput,
+              {
+                borderColor: colors.borderStrong,
+                backgroundColor: colors.inputBg,
+                color: colors.text,
+              },
+            ]}
+          />
+          <Pressable
+            onPress={handleSendChat}
+            disabled={!connected || !chatDraft.trim()}
+            style={[
+              styles.chatSendBtn,
+              {
+                backgroundColor: colors.orange,
+                opacity: !connected || !chatDraft.trim() ? 0.45 : 1,
+              },
+            ]}
+          >
+            <Text style={[styles.chatSendText, { color: colors.onAccent }]}>Send</Text>
+          </Pressable>
+        </View>
       </Card>
 
       <View style={styles.section}>
@@ -314,5 +416,57 @@ const styles = StyleSheet.create({
   },
   list: {
     gap: space.sm + 2,
+  },
+  ephemeralTag: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  chatList: {
+    gap: space.sm,
+  },
+  chatBubble: {
+    maxWidth: '86%',
+    padding: space.md,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    gap: 4,
+  },
+  chatSender: {
+    fontSize: 11.5,
+    fontWeight: '600',
+  },
+  chatText: {
+    fontSize: 14.5,
+    lineHeight: 20,
+  },
+  chatCopy: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    marginTop: 2,
+  },
+  chatRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  chatInput: {
+    flex: 1,
+    minHeight: 44,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    fontSize: 14.5,
+  },
+  chatSendBtn: {
+    minHeight: 44,
+    paddingHorizontal: space.lg,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chatSendText: {
+    fontSize: 14,
+    fontWeight: '700',
   },
 });
