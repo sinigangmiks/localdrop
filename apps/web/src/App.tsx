@@ -3,6 +3,15 @@ import { parseRoomFromUrl } from '@localdrop/core';
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { BrandIcon, CustomizeModal } from './components/CustomizeModal';
 import { Home } from './components/Home';
+import {
+  ArrowDownLeftIcon,
+  ArrowUpRightIcon,
+  BellIcon,
+  GearIcon,
+  MoonIcon,
+  QrScanIcon,
+  SunIcon,
+} from './components/Icons';
 import { IncomingOffer } from './components/IncomingOffer';
 import { Room } from './components/Room';
 
@@ -129,7 +138,7 @@ export default function App() {
                   aria-label="Enable notifications"
                   title="Enable notifications for incoming drops"
                 >
-                  🔔
+                  <BellIcon size={18} />
                 </button>
               )}
               <button
@@ -139,7 +148,7 @@ export default function App() {
                 aria-label={`Switch to ${prefs.theme === 'dark' ? 'light' : 'dark'} theme`}
                 title={`Switch to ${prefs.theme === 'dark' ? 'light' : 'dark'} theme`}
               >
-                {prefs.theme === 'dark' ? '☀' : '☾'}
+                {prefs.theme === 'dark' ? <SunIcon size={18} /> : <MoonIcon size={18} />}
               </button>
               <button
                 type="button"
@@ -148,7 +157,7 @@ export default function App() {
                 aria-label="Customize appearance and preferences"
                 title="Customize appearance and preferences"
               >
-                ⚙
+                <GearIcon size={18} />
               </button>
             </div>
           </header>
@@ -204,7 +213,7 @@ export default function App() {
           {drop.phase === 'home' && (
             <div className="pill-action-bar">
               <button type="button" className="pill-action-btn primary" onClick={drop.startHosting}>
-                <span>↗</span> Create drop code
+                <ArrowUpRightIcon size={17} /> Create drop
               </button>
               <button
                 type="button"
@@ -213,7 +222,7 @@ export default function App() {
                 title="Scan QR code"
                 aria-label="Scan QR code"
               >
-                ⌖
+                <QrScanIcon size={20} />
               </button>
               <button
                 type="button"
@@ -224,7 +233,7 @@ export default function App() {
                   input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 }}
               >
-                <span>↘</span> Join with code
+                <ArrowDownLeftIcon size={17} /> Join drop
               </button>
             </div>
           )}
@@ -254,6 +263,7 @@ export default function App() {
                 status={drop.status}
                 peerName={drop.peerName}
                 peerCount={drop.peerCount}
+                members={drop.members}
                 transfers={drop.transfers}
                 messages={drop.messages}
                 connected={connected}

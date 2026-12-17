@@ -58,7 +58,7 @@ export function TempChat({ messages, peerName, connected, onSend }: TempChatProp
           {messages.map((msg) => (
             <li key={msg.id} className={`chat-bubble ${msg.sender === 'me' ? 'is-me' : 'is-peer'}`}>
               <div className="chat-meta">
-                <span>{msg.sender === 'me' ? 'You' : peerName ?? 'Peer'}</span>
+                <span>{msg.sender === 'me' ? 'You' : msg.senderName ?? peerName ?? 'Peer'}</span>
                 <span>
                   {new Date(msg.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </span>

@@ -1,4 +1,4 @@
-import type { SessionStatus } from '@localdrop/core';
+import type { GroupMember, SessionStatus } from '@localdrop/core';
 import { useEffect, useState } from 'react';
 import type { TransferView } from '../lib/types';
 import type { SessionChatMessage } from '../lib/use-local-drop';
@@ -14,11 +14,12 @@ interface RoomProps {
   status: SessionStatus;
   peerName: string | null;
   peerCount: number;
+  members: GroupMember[];
   transfers: TransferView[];
   messages: SessionChatMessage[];
   connected: boolean;
   autoCopyCode: boolean;
-  onSendFiles: (files: File[]) => void;
+  onSendFiles: (files: File[], targetPeerId?: string) => void;
   onSendChat: (text: string) => void;
   onRequestFiles: () => void;
   onCancel: (id: string) => void;
@@ -34,6 +35,7 @@ export function Room({
   status,
   peerName,
   peerCount,
+  members,
   transfers,
   messages,
   connected,
@@ -48,6 +50,17 @@ export function Room({
   onLeave,
 }: RoomProps) {
   const [windowDragging, setWindowDragging] = useState(false);
+  const [targetPeerId, setTargetPeerId] = useState<string>('all');
+
+  useEffect(() => {
+    if (targetPeerId !== 'all' && !members.some((m) => m.id === targetPeerId)) {
+      setTargetPeerId('all');
+    }
+  }, [members, targetPeerId]);
+
+  const sendWithTarget = (files: File[]) => {
+    onSendFiles(files, targetPeerId === 'all' ? undefined : targetPeerId);
+  };
 
   useEffect(() => {
     if (!connected) {
@@ -75,7 +88,7 @@ export function Room({
       setWindowDragging(false);
       if (!event.dataTransfer?.files?.length) return;
       event.preventDefault();
-      onSendFiles(Array.from(event.dataTransfer.files));
+      onSendFiles(Array.from(event.dataTransfer.files), targetPeerId === 'all' ? undefined : targetPeerId);
     };
 
     window.addEventListener('dragenter', onDragEnter);
@@ -88,7 +101,7 @@ export function Room({
       window.removeEventListener('dragleave', onDragLeave);
       window.removeEventListener('drop', onDrop);
     };
-  }, [connected, onSendFiles]);
+  }, [connected, onSendFiles, targetPeerId]);
 
   const hint = connected
     ? 'or click to browse — any file type, any size'
@@ -136,7 +149,30 @@ export function Room({
             )}
           </div>
 
-          <DropZone onFiles={onSendFiles} disabled={!connected} hint={hint} />
+          {connected && members.length > 1 && (
+            <div className="recipient-row" role="group" aria-label="Choose recipient">
+              <span className="recipient-label">Send to:</span>
+              <button
+                type="button"
+                className={`seg-btn ${targetPeerId === 'all' ? 'is-selected' : ''}`}
+                onClick={() => setTargetPeerId('all')}
+              >
+                Everyone ({members.length})
+              </button>
+              {members.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  className={`seg-btn ${targetPeerId === m.id ? 'is-selected' : ''}`}
+                  onClick={() => setTargetPeerId(m.id)}
+                >
+                  {m.name}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <DropZone onFiles={sendWithTarget} disabled={!connected} hint={hint} />
 
           <div className="list-head">
             <span className="eyebrow">Activity</span>

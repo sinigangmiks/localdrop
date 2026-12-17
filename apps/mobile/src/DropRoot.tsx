@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { HomeScreen } from './components/HomeScreen';
+import { GearIcon, MoonIcon, SunIcon } from './components/Icons';
 import { JoinCodeModal } from './components/JoinCodeModal';
 import { OfferModal } from './components/OfferModal';
 import { RoomScreen } from './components/RoomScreen';
@@ -213,7 +214,7 @@ export function DropRoot() {
                 onPress={toggleTheme}
                 style={styles.iconBtn}
               >
-                <Text style={styles.iconBtnText}>{mode === 'dark' ? '☀' : '☾'}</Text>
+                {mode === 'dark' ? <SunIcon color="#ffffff" size={18} /> : <MoonIcon color="#ffffff" size={18} />}
               </Pressable>
 
               <Pressable
@@ -222,7 +223,7 @@ export function DropRoot() {
                 onPress={() => setSettingsOpen(true)}
                 style={styles.iconBtn}
               >
-                <Text style={styles.iconBtnText}>⚙</Text>
+                <GearIcon color="#ffffff" size={18} />
               </Pressable>
             </View>
           </View>
@@ -336,6 +337,7 @@ export function DropRoot() {
                 status={drop.status}
                 peerName={drop.peerName}
                 peerCount={drop.peerCount}
+                members={drop.members}
                 transfers={drop.transfers}
                 messages={drop.messages}
                 connected={connected}

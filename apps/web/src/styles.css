@@ -2479,3 +2479,17 @@ main {
 .step-active .step-dot {
   transform: scale(1.12);
 }
+
+.recipient-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.recipient-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}

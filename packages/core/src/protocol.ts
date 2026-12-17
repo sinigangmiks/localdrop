@@ -17,6 +17,7 @@ export interface HelloMessage {
   v: number;
   name: string;
   platform: Platform;
+  peerId?: string;
 }
 
 export interface OfferMessage {
@@ -26,6 +27,8 @@ export interface OfferMessage {
   files: FileMeta[];
   totalBytes: number;
   chunkSize: number;
+  targetPeerId?: string;
+  fromPeerId?: string;
 }
 
 export interface AcceptMessage {
@@ -73,6 +76,19 @@ export interface ChatMessage {
   id: string;
   text: string;
   ts: number;
+  fromName?: string;
+  fromPeerId?: string;
+}
+
+export interface GroupMember {
+  id: string;
+  name: string;
+  platform: Platform;
+}
+
+export interface RosterMessage {
+  t: 'roster';
+  peers: GroupMember[];
 }
 
 export type ControlMessage =
@@ -85,14 +101,15 @@ export type ControlMessage =
   | CancelMessage
   | PingMessage
   | RequestDropMessage
-  | ChatMessage;
+  | ChatMessage
+  | RosterMessage;
 
 export function encodeControl(message: ControlMessage): string {
   return JSON.stringify(message);
 }
 
-export function createHello(name: string, platform: Platform): HelloMessage {
-  return { t: 'hello', v: PROTOCOL_VERSION, name, platform };
+export function createHello(name: string, platform: Platform, peerId?: string): HelloMessage {
+  return peerId ? { t: 'hello', v: PROTOCOL_VERSION, name, platform, peerId } : { t: 'hello', v: PROTOCOL_VERSION, name, platform };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -146,7 +163,9 @@ export function parseControl(raw: string): ControlMessage | null {
       const platform = PLATFORMS.includes(parsed.platform as Platform)
         ? (parsed.platform as Platform)
         : 'unknown';
-      return { t: 'hello', v: parsed.v, name: parsed.name.slice(0, 64), platform };
+      const msg: HelloMessage = { t: 'hello', v: parsed.v, name: parsed.name.slice(0, 64), platform };
+      if (isString(parsed.peerId)) msg.peerId = parsed.peerId.slice(0, 64);
+      return msg;
     }
     case 'offer': {
       if (!isString(parsed.transferId) || !Array.isArray(parsed.files)) return null;
@@ -158,7 +177,7 @@ export function parseControl(raw: string): ControlMessage | null {
         files.push({ id: candidate.id, name: candidate.name, size: candidate.size, mime: candidate.mime });
       }
       if (files.length === 0 || files.length > 65_535) return null;
-      return {
+      const msg: OfferMessage = {
         t: 'offer',
         v: isNumber(parsed.v) ? parsed.v : PROTOCOL_VERSION,
         transferId: parsed.transferId.slice(0, 64),
@@ -166,6 +185,9 @@ export function parseControl(raw: string): ControlMessage | null {
         totalBytes: parsed.totalBytes,
         chunkSize: parsed.chunkSize,
       };
+      if (isString(parsed.targetPeerId)) msg.targetPeerId = parsed.targetPeerId.slice(0, 64);
+      if (isString(parsed.fromPeerId)) msg.fromPeerId = parsed.fromPeerId.slice(0, 64);
+      return msg;
     }
     case 'accept': {
       if (!isString(parsed.transferId)) return null;
@@ -215,12 +237,27 @@ export function parseControl(raw: string): ControlMessage | null {
       if (!isString(parsed.id) || !isString(parsed.text) || !isNumber(parsed.ts)) return null;
       const text = parsed.text.slice(0, 4000);
       if (text.trim().length === 0) return null;
-      return {
+      const msg: ChatMessage = {
         t: 'chat',
         id: parsed.id.slice(0, 64),
         text,
         ts: parsed.ts,
       };
+      if (isString(parsed.fromName)) msg.fromName = parsed.fromName.slice(0, 64);
+      if (isString(parsed.fromPeerId)) msg.fromPeerId = parsed.fromPeerId.slice(0, 64);
+      return msg;
+    }
+    case 'roster': {
+      if (!Array.isArray(parsed.peers)) return null;
+      const peers: GroupMember[] = [];
+      for (const p of parsed.peers) {
+        if (!isRecord(p) || !isString(p.id) || !isString(p.name)) return null;
+        const platform = PLATFORMS.includes(p.platform as Platform)
+          ? (p.platform as Platform)
+          : 'unknown';
+        peers.push({ id: p.id.slice(0, 64), name: p.name.slice(0, 64), platform });
+      }
+      return { t: 'roster', peers };
     }
     default:
       return null;

@@ -14,6 +14,7 @@ import {
   roomJoinUrl,
   type ControlMessage,
   type FileMeta,
+  type GroupMember,
   type OfferMessage,
   type OutgoingFile,
   type SessionStatus,
@@ -38,6 +39,7 @@ interface OutgoingOffer {
   transferId: string;
   files: OutgoingFile[];
   totalBytes: number;
+  targetPeerId?: string;
 }
 
 interface ActiveReceiver {
@@ -48,6 +50,7 @@ interface ActiveReceiver {
 export interface SessionChatMessage {
   id: string;
   sender: 'me' | 'peer';
+  senderName?: string;
   text: string;
   ts: number;
 }
@@ -61,6 +64,7 @@ interface UseDropResult {
   notice: string | null;
   peerName: string | null;
   peerCount: number;
+  members: GroupMember[];
   pendingGroupCount: number;
   respondGroupRequest: (allow: boolean) => void;
   incomingOffer: OfferMessage | null;
@@ -71,9 +75,10 @@ interface UseDropResult {
   startHostingWithCode: (code: string) => void;
   join: (code: string) => void;
   leave: () => void;
-  chooseAndSend: () => void;
+  chooseAndSend: (targetPeerId?: string) => void;
   sendSharedFiles: (
     items: readonly { uri: string; name: string; size?: number | null; mime?: string | null }[],
+    targetPeerId?: string,
   ) => void;
   sendChat: (text: string) => void;
   requestFiles: () => void;
@@ -97,6 +102,7 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
   const [notice, setNotice] = useState<string | null>(null);
   const [peerName, setPeerName] = useState<string | null>(null);
   const [peerCount, setPeerCount] = useState(0);
+  const [members, setMembers] = useState<GroupMember[]>([]);
   const [pendingGroupCount, setPendingGroupCount] = useState(0);
   const [incomingOffer, setIncomingOffer] = useState<OfferMessage | null>(null);
   const [transfers, setTransfers] = useState<TransferView[]>([]);
@@ -105,6 +111,7 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
 
   const sessionRef = useRef<LocalDropSession | null>(null);
   const senderRef = useRef<TransferSender | null>(null);
+  const startedSendersRef = useRef<Set<string>>(new Set());
   const outgoingOffersRef = useRef<Map<string, OutgoingOffer>>(new Map());
   const receiverRef = useRef<ActiveReceiver | null>(null);
   const incomingRef = useRef<OfferMessage | null>(null);
@@ -130,6 +137,7 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
     sessionRef.current = null;
     senderRef.current = null;
     receiverRef.current = null;
+    startedSendersRef.current.clear();
     outgoingOffersRef.current.forEach((offer) => offer.files.forEach((f) => f.dispose?.()));
     outgoingOffersRef.current.clear();
     incomingRef.current = null;
@@ -154,13 +162,15 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
 
   const startSender = useCallback(
     async (transferId: string) => {
+      if (startedSendersRef.current.has(transferId)) return;
       const outgoing = outgoingOffersRef.current.get(transferId);
       const session = sessionRef.current;
       if (!outgoing || !session) return;
+      startedSendersRef.current.add(transferId);
 
       const sender = new TransferSender({
         channel: {
-          send: (frame) => session.sendFrame(frame),
+          send: (frame) => session.sendFrame(frame, outgoing.targetPeerId),
           bufferedAmount: () => session.bufferedAmount(),
         },
         files: outgoing.files,
@@ -171,12 +181,14 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
         onDone: () => {
           session.sendControl({ t: 'complete', transferId });
           senderRef.current = null;
+          startedSendersRef.current.delete(transferId);
           outgoingOffersRef.current.delete(transferId);
           patchTransfer(transferId, { bytes: outgoing.totalBytes, status: 'done' });
         },
         onError: (cause) => {
           session.sendControl({ t: 'cancel', transferId, reason: 'sender failed' });
           senderRef.current = null;
+          startedSendersRef.current.delete(transferId);
           outgoingOffersRef.current.delete(transferId);
           patchTransfer(transferId, {
             status: 'failed',
@@ -219,10 +231,12 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
           break;
 
         case 'reject': {
-          const rejected = outgoingOffersRef.current.get(message.transferId);
-          rejected?.files.forEach((f) => f.dispose?.());
-          outgoingOffersRef.current.delete(message.transferId);
-          patchTransfer(message.transferId, { status: 'declined' });
+          if (!startedSendersRef.current.has(message.transferId)) {
+            const rejected = outgoingOffersRef.current.get(message.transferId);
+            rejected?.files.forEach((f) => f.dispose?.());
+            outgoingOffersRef.current.delete(message.transferId);
+            patchTransfer(message.transferId, { status: 'declined' });
+          }
           break;
         }
 
@@ -266,8 +280,12 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
           Vibration.vibrate(40);
           setMessages((current) => [
             ...current,
-            { id: message.id, sender: 'peer', text: message.text, ts: message.ts },
+            { id: message.id, sender: 'peer', senderName: message.fromName, text: message.text, ts: message.ts },
           ]);
+          break;
+
+        case 'roster':
+          setMembers(message.peers.filter((m) => m.id !== sessionRef.current?.selfId));
           break;
       }
     },
@@ -286,6 +304,7 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
       setNotice(null);
       setPeerName(null);
       setPeerCount(0);
+      setMembers([]);
       setPendingGroupCount(0);
       setRole(nextRole);
       setCode(nextCode);
@@ -305,7 +324,7 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
             const fallback =
               platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android phone' : 'Mobile device';
             const label = displayNameRef.current?.trim() || fallback;
-            session.sendControl(createHello(label, platform));
+            session.sendControl(createHello(label, platform, session.selfId));
           }
         },
         onControl: handleControl,
@@ -319,6 +338,9 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
         },
         onPeersChange: (count) => {
           setPeerCount(count);
+        },
+        onRosterChange: (nextMembers) => {
+          setMembers(nextMembers.filter((m) => m.id !== session.selfId));
         },
       });
 
@@ -339,6 +361,7 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
     setStatus('idle');
     setPeerName(null);
     setPeerCount(0);
+    setMembers([]);
     setPendingGroupCount(0);
     setError(null);
     setNotice(null);
@@ -383,7 +406,7 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
   );
 
   const queueOutgoingPicked = useCallback(
-    (picked: PickedFile[]) => {
+    (picked: PickedFile[], targetPeerId?: string) => {
       const session = sessionRef.current;
       if (!session || picked.length === 0) return;
 
@@ -392,7 +415,7 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
       const metas: FileMeta[] = picked.map((entry) => entry.meta);
       const totalBytes = metas.reduce((total, meta) => total + meta.size, 0);
 
-      outgoingOffersRef.current.set(transferId, { transferId, files, totalBytes });
+      outgoingOffersRef.current.set(transferId, { transferId, files, totalBytes, targetPeerId });
       touchActivity();
       addTransfer({
         id: transferId,
@@ -410,28 +433,35 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
         files: metas,
         totalBytes,
         chunkSize: DEFAULT_CHUNK_SIZE,
+        targetPeerId,
       });
     },
-    [addTransfer],
+    [addTransfer, touchActivity],
   );
 
-  const chooseAndSend = useCallback(() => {
-    void (async () => {
-      try {
-        if (!sessionRef.current) return;
-        const picked = await pickFiles(0);
-        queueOutgoingPicked(picked);
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : 'Could not open the file picker.');
-      }
-    })();
-  }, [queueOutgoingPicked]);
+  const chooseAndSend = useCallback(
+    (targetPeerId?: string) => {
+      void (async () => {
+        try {
+          if (!sessionRef.current) return;
+          const picked = await pickFiles(0);
+          queueOutgoingPicked(picked, targetPeerId);
+        } catch (cause) {
+          setError(cause instanceof Error ? cause.message : 'Could not open the file picker.');
+        }
+      })();
+    },
+    [queueOutgoingPicked],
+  );
 
   const sendSharedFiles = useCallback(
-    (items: readonly { uri: string; name: string; size?: number | null; mime?: string | null }[]) => {
+    (
+      items: readonly { uri: string; name: string; size?: number | null; mime?: string | null }[],
+      targetPeerId?: string,
+    ) => {
       if (!sessionRef.current || items.length === 0) return;
       const picked = buildOutgoingFromUris(items, 0);
-      queueOutgoingPicked(picked);
+      queueOutgoingPicked(picked, targetPeerId);
     },
     [queueOutgoingPicked],
   );
@@ -442,7 +472,10 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
     if (!session || !text) return;
     const id = createTransferId();
     const ts = Date.now();
-    session.sendControl({ t: 'chat', id, text, ts });
+    const fallback =
+      platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android phone' : 'Mobile device';
+    const label = displayNameRef.current?.trim() || fallback;
+    session.sendControl({ t: 'chat', id, text, ts, fromName: label, fromPeerId: session.selfId });
     setMessages((current) => [...current, { id, sender: 'me', text, ts }]);
     touchActivity();
   }, [touchActivity]);
@@ -607,6 +640,7 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
     notice,
     peerName,
     peerCount,
+    members,
     pendingGroupCount,
     respondGroupRequest,
     incomingOffer,

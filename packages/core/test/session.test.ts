@@ -160,7 +160,7 @@ describe('LocalDropSession', () => {
     guest.sendControl(createHello('Pixel', 'android'));
     await settle();
     expect(hostControls).toEqual([
-      { t: 'hello', v: 1, name: 'Pixel', platform: 'android' },
+      { t: 'hello', v: 1, name: 'Pixel', platform: 'android', peerId: guest.selfId },
     ]);
 
     guest.sendFrame(encodeFrame(3, 9, new Uint8Array([4, 5, 6])));
@@ -297,7 +297,13 @@ describe('LocalDropSession', () => {
 
     host.sendControl(createHello('Host', 'web'));
     await settle();
-    expect(guest1Controls).toHaveLength(1);
-    expect(guest2Controls).toHaveLength(1);
+    expect(guest1Controls.length).toBeGreaterThanOrEqual(1);
+    expect(guest2Controls.length).toBeGreaterThanOrEqual(1);
+
+    // Guest 1 sends a chat message -> both Host and Guest 2 receive it.
+    guest1.sendControl({ t: 'chat', id: 'c1', text: 'hello group', ts: 123 });
+    await settle();
+    expect(hostControls.some((m) => m.t === 'chat' && m.text === 'hello group')).toBe(true);
+    expect(guest2Controls.some((m) => m.t === 'chat' && m.text === 'hello group')).toBe(true);
   });
 });

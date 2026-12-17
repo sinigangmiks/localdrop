@@ -3,6 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRef, useState } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { radius, space } from '../theme';
+import { ArrowDownLeftIcon, ArrowUpRightIcon, QrScanIcon } from './Icons';
 import { RadarCard } from './RadarCard';
 import { Button, Card, Eyebrow, useTheme } from './ui';
 
@@ -19,7 +20,7 @@ interface HomeScreenProps {
 }
 
 const STEPS = [
-  { num: '1', text: 'Tap Create a drop to generate a 6-character code & QR.' },
+  { num: '1', text: 'Tap Create drop to generate a 6-character code & QR.' },
   { num: '2', text: 'Scan or enter the code on the second device.' },
   { num: '3', text: 'Send photos, videos, or any file directly over P2P.' },
 ];
@@ -75,9 +76,12 @@ export function HomeScreen({
               end={{ x: 1, y: 1 }}
               style={StyleSheet.absoluteFill}
             />
-            <Text style={[styles.pillActionPrimaryText, { color: colors.onAccent }]}>
-              ↗ Create drop code
-            </Text>
+            <View style={styles.pillInner}>
+              <ArrowUpRightIcon color={colors.onAccent} size={16} />
+              <Text style={[styles.pillActionPrimaryText, { color: colors.onAccent }]}>
+                Create drop
+              </Text>
+            </View>
           </Pressable>
         </Animated.View>
 
@@ -95,7 +99,7 @@ export function HomeScreen({
             ]}
             accessibilityLabel="Scan QR code"
           >
-            <Text style={[styles.pillSwapText, { color: colors.text }]}>⌖</Text>
+            <QrScanIcon color={colors.text} size={20} />
           </Pressable>
         </Animated.View>
 
@@ -113,7 +117,10 @@ export function HomeScreen({
               },
             ]}
           >
-            <Text style={[styles.pillActionText, { color: colors.text }]}>↘ Join with code</Text>
+            <View style={styles.pillInner}>
+              <ArrowDownLeftIcon color={colors.text} size={16} />
+              <Text style={[styles.pillActionText, { color: colors.text }]}>Join drop</Text>
+            </View>
           </Pressable>
         </Animated.View>
       </View>
@@ -196,6 +203,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: space.md,
     overflow: 'hidden',
+  },
+  pillInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
   },
   pillActionPrimaryText: {
     color: '#ffffff',

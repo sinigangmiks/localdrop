@@ -1,6 +1,6 @@
 import { DEFAULT_ICE_SERVERS, KEEPALIVE_INTERVAL_MS } from './constants';
-import { encodeControl, parseControl, type ControlMessage } from './protocol';
-import { peerIdForRoom } from './room';
+import { encodeControl, parseControl, type ControlMessage, type GroupMember } from './protocol';
+import { createTransferId, peerIdForRoom } from './room';
 
 export type SessionRole = 'host' | 'guest';
 
@@ -67,6 +67,8 @@ export interface SessionOptions {
   onGroupRequest?: (pendingCount: number) => void;
   /** Fires whenever the number of connected peers changes. */
   onPeersChange?: (count: number) => void;
+  /** Fires whenever the group member roster updates. */
+  onRosterChange?: (members: GroupMember[]) => void;
 }
 
 export function defaultPeerOptions(
@@ -112,9 +114,13 @@ function errorTypeOf(error: unknown): string | undefined {
  */
 export class LocalDropSession {
   readonly roomId: string;
+  readonly selfId: string = createTransferId();
   private readonly options: SessionOptions;
   private peer: PeerLike | null = null;
   private connections = new Set<PeerDataConnectionLike>();
+  private peerMeta = new Map<PeerDataConnectionLike, GroupMember>();
+  private selfMember: GroupMember | null = null;
+  private targetedSenderTarget = new Map<PeerDataConnectionLike, string>();
   private pendingGroupPeers: PeerDataConnectionLike[] = [];
   private groupAllowed = false;
   private statusValue: SessionStatus = 'idle';
@@ -178,10 +184,39 @@ export class LocalDropSession {
   }
 
   sendControl(message: ControlMessage): void {
+    if (message.t === 'hello') {
+      const enriched: ControlMessage = { ...message, peerId: this.selfId };
+      this.selfMember = { id: this.selfId, name: message.name, platform: message.platform };
+      this.sendRaw(encodeControl(enriched));
+      if (this.options.role === 'host') this.broadcastRoster();
+      return;
+    }
+    if (message.t === 'offer' && message.targetPeerId) {
+      const targetConn = this.findConnByPeerId(message.targetPeerId);
+      if (targetConn) {
+        try {
+          targetConn.send(encodeControl(message));
+        } catch (error) {
+          this.emitError('connection-lost', 'The connection dropped while sending.', error);
+        }
+        return;
+      }
+    }
     this.sendRaw(encodeControl(message));
   }
 
-  sendFrame(frame: ArrayBuffer): void {
+  sendFrame(frame: ArrayBuffer, targetPeerId?: string): void {
+    if (targetPeerId) {
+      const targetConn = this.findConnByPeerId(targetPeerId);
+      if (targetConn) {
+        try {
+          targetConn.send(frame);
+        } catch (error) {
+          this.emitError('connection-lost', 'The connection dropped while sending.', error);
+        }
+        return;
+      }
+    }
     this.sendRaw(frame);
   }
 
@@ -263,6 +298,8 @@ export class LocalDropSession {
       }
     }
     this.connections.clear();
+    this.peerMeta.clear();
+    this.targetedSenderTarget.clear();
     this.pendingGroupPeers = [];
     this.options.onPeersChange?.(0);
     try {
@@ -335,12 +372,15 @@ export class LocalDropSession {
     connection.on('open', markOpen);
 
     connection.on('data', (data) => {
-      void this.handleData(data);
+      void this.handleData(data, connection);
     });
 
     connection.on('close', () => {
       if (!this.connections.delete(connection)) return;
+      this.peerMeta.delete(connection);
+      this.targetedSenderTarget.delete(connection);
       this.options.onPeersChange?.(this.connections.size);
+      if (this.options.role === 'host') this.broadcastRoster();
       if (this.connections.size > 0) return;
 
       this.stopKeepAlive();
@@ -369,14 +409,126 @@ export class LocalDropSession {
     });
   }
 
-  private async handleData(data: unknown): Promise<void> {
+  private async handleData(data: unknown, sourceConn: PeerDataConnectionLike): Promise<void> {
     if (typeof data === 'string') {
       const message = parseControl(data);
-      if (message) this.options.onControl?.(message);
+      if (!message) return;
+
+      if (this.options.role === 'host') {
+        if (message.t === 'hello') {
+          this.peerMeta.set(sourceConn, {
+            id: message.peerId ?? createTransferId(),
+            name: message.name,
+            platform: message.platform,
+          });
+          this.broadcastRoster();
+          if (this.connections.size <= 1) {
+            this.options.onControl?.(message);
+          }
+          return;
+        }
+
+        if (message.t === 'offer' && message.targetPeerId) {
+          this.targetedSenderTarget.set(sourceConn, message.targetPeerId);
+          if (message.targetPeerId === this.selfId) {
+            this.options.onControl?.(message);
+          } else {
+            const targetConn = this.findConnByPeerId(message.targetPeerId);
+            if (targetConn) {
+              try {
+                targetConn.send(data);
+              } catch {
+                // Ignore stale peer.
+              }
+            }
+          }
+          return;
+        }
+
+        if (message.t === 'offer') {
+          this.targetedSenderTarget.delete(sourceConn);
+        }
+
+        // Relay group chat, broadcast offers, accepts, cancels, completes to other peers.
+        if (
+          message.t === 'chat' ||
+          message.t === 'offer' ||
+          message.t === 'accept' ||
+          message.t === 'reject' ||
+          message.t === 'complete' ||
+          message.t === 'cancel' ||
+          message.t === 'request-drop'
+        ) {
+          this.relayRaw(data, sourceConn);
+        }
+      }
+
+      if (message.t === 'roster') {
+        this.options.onRosterChange?.(message.peers.filter((p) => p.id !== this.selfId));
+        return;
+      }
+
+      this.options.onControl?.(message);
       return;
     }
+
     const buffer = await toArrayBuffer(data);
-    if (buffer) this.options.onBinary?.(buffer);
+    if (!buffer) return;
+
+    if (this.options.role === 'host') {
+      const targetId = this.targetedSenderTarget.get(sourceConn);
+      if (targetId) {
+        if (targetId === this.selfId) {
+          this.options.onBinary?.(buffer);
+        } else {
+          const targetConn = this.findConnByPeerId(targetId);
+          try {
+            targetConn?.send(buffer);
+          } catch {
+            // Ignore stale peer.
+          }
+        }
+        return;
+      }
+      this.relayRaw(buffer, sourceConn);
+    }
+
+    this.options.onBinary?.(buffer);
+  }
+
+  private findConnByPeerId(peerId: string): PeerDataConnectionLike | null {
+    for (const [conn, meta] of this.peerMeta.entries()) {
+      if (meta.id === peerId) return conn;
+    }
+    return null;
+  }
+
+  private relayRaw(payload: string | ArrayBuffer, excludeConn: PeerDataConnectionLike): void {
+    for (const conn of this.connections) {
+      if (conn === excludeConn) continue;
+      try {
+        conn.send(payload);
+      } catch {
+        // Ignore stale peer.
+      }
+    }
+  }
+
+  private broadcastRoster(): void {
+    const all: GroupMember[] = [];
+    if (this.selfMember) all.push(this.selfMember);
+    for (const meta of this.peerMeta.values()) {
+      all.push(meta);
+    }
+    this.options.onRosterChange?.([...this.peerMeta.values()]);
+    const packet = encodeControl({ t: 'roster', peers: all });
+    for (const conn of this.connections) {
+      try {
+        conn.send(packet);
+      } catch {
+        // Ignore stale peer.
+      }
+    }
   }
 
   private sendRaw(data: string | ArrayBuffer): void {

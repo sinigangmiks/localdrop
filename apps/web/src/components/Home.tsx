@@ -65,6 +65,7 @@ export function Home({
 
 import { sanitizeRoomInput } from '@localdrop/core';
 import { useState, type FormEvent } from 'react';
+import { ArrowDownLeftIcon, ArrowUpRightIcon, QrScanIcon } from './Icons';
 
 function JoinCodeCard({
   onHost,
@@ -95,7 +96,7 @@ function JoinCodeCard({
           WebRTC.
         </p>
         <button type="button" className="btn primary wide" onClick={onHost}>
-          ↗ Create a drop code
+          <ArrowUpRightIcon size={17} /> Create drop
         </button>
       </section>
 
@@ -120,10 +121,10 @@ function JoinCodeCard({
         </label>
         <div className="join-actions">
           <button type="submit" className="btn" disabled={!ready}>
-            {ready ? '↘ Join this drop' : 'Enter 6 characters'}
+            <ArrowDownLeftIcon size={17} /> {ready ? 'Join drop' : 'Enter 6 characters'}
           </button>
           <button type="button" className="btn ghost" onClick={onOpenScanner}>
-            ⌖ Scan QR
+            <QrScanIcon size={18} /> Scan QR
           </button>
         </div>
       </form>

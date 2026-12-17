@@ -1,4 +1,4 @@
-import { formatRoomCode, roomJoinUrl, type SessionStatus } from '@localdrop/core';
+import { formatRoomCode, roomJoinUrl, type GroupMember, type SessionStatus } from '@localdrop/core';
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
@@ -26,13 +26,14 @@ interface RoomScreenProps {
   status: SessionStatus;
   peerName: string | null;
   peerCount: number;
+  members: GroupMember[];
   transfers: TransferView[];
   messages: SessionChatMessage[];
   connected: boolean;
   error: string | null;
   notice: string | null;
   onDismissNotice: () => void;
-  onChooseFiles: () => void;
+  onChooseFiles: (targetPeerId?: string) => void;
   onSendChat: (text: string) => void;
   onRequestFiles: () => void;
   onCancelTransfer: (id: string) => void;
@@ -67,6 +68,7 @@ export function RoomScreen({
   status,
   peerName,
   peerCount,
+  members,
   transfers,
   messages,
   connected,
@@ -85,9 +87,16 @@ export function RoomScreen({
   const { colors } = useTheme();
   const [chatDraft, setChatDraft] = useState('');
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+  const [targetPeerId, setTargetPeerId] = useState<string>('all');
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const tone = connected ? 'live' : status === 'error' || status === 'closed' ? 'bad' : 'wait';
+
+  useEffect(() => {
+    if (targetPeerId !== 'all' && !members.some((m) => m.id === targetPeerId)) {
+      setTargetPeerId('all');
+    }
+  }, [members, targetPeerId]);
 
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -239,11 +248,62 @@ export function RoomScreen({
             ? 'Pick anything from this device — photos, video, documents.'
             : 'You can pick files as soon as the other device joins.'}
         </Text>
+        {connected && members.length > 1 ? (
+          <View style={styles.recipientRow}>
+            <Text style={[styles.recipientLabel, { color: colors.muted }]}>Send to</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.recipientPills}>
+              <Pressable
+                onPress={() => setTargetPeerId('all')}
+                style={[
+                  styles.recipientPill,
+                  {
+                    borderColor: targetPeerId === 'all' ? colors.orange : colors.borderStrong,
+                    backgroundColor: targetPeerId === 'all' ? colors.orange : colors.inputBg,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.recipientPillText,
+                    { color: targetPeerId === 'all' ? colors.onAccent : colors.text },
+                  ]}
+                >
+                  Everyone ({members.length})
+                </Text>
+              </Pressable>
+              {members.map((m) => {
+                const selected = targetPeerId === m.id;
+                return (
+                  <Pressable
+                    key={m.id}
+                    onPress={() => setTargetPeerId(m.id)}
+                    style={[
+                      styles.recipientPill,
+                      {
+                        borderColor: selected ? colors.orange : colors.borderStrong,
+                        backgroundColor: selected ? colors.orange : colors.inputBg,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.recipientPillText,
+                        { color: selected ? colors.onAccent : colors.text },
+                      ]}
+                    >
+                      {m.name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        ) : null}
         <Button
           label={connected ? 'Choose files' : 'Waiting to connect…'}
           variant="primary"
           disabled={!connected}
-          onPress={onChooseFiles}
+          onPress={() => onChooseFiles(targetPeerId === 'all' ? undefined : targetPeerId)}
         />
       </Card>
 
@@ -279,7 +339,7 @@ export function RoomScreen({
                   ]}
                 >
                   <Text style={[styles.chatSender, { color: colors.muted }]}>
-                    {isMe ? 'You' : peerName ?? 'Peer'}
+                    {isMe ? 'You' : msg.senderName ?? peerName ?? 'Peer'}
                   </Text>
                   <Text style={[styles.chatText, { color: colors.text }]}>{msg.text}</Text>
                   <Pressable onPress={() => void handleCopyMessage(msg.id, msg.text)} hitSlop={8}>
@@ -521,5 +581,29 @@ const styles = StyleSheet.create({
   chatSendText: {
     fontSize: 14,
     fontWeight: '700',
+  },
+  recipientRow: {
+    gap: 6,
+  },
+  recipientLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  recipientPills: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  recipientPill: {
+    minHeight: 34,
+    paddingHorizontal: 12,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  recipientPillText: {
+    fontSize: 12.5,
+    fontWeight: '600',
   },
 });
