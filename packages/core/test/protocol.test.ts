@@ -68,6 +68,8 @@ describe('control messages', () => {
     expect(
       parseControl(JSON.stringify({ ...base, files: [{ id: 0, name: 'a', size: -1, mime: 'x' }] })),
     ).toBeNull();
+    expect(parseControl(JSON.stringify({ ...base, totalBytes: -5 }))).toBeNull();
+    expect(parseControl('{"t":"progress","transferId":"x","fileId":0,"received":-1}')).toBeNull();
   });
 
   it('coerces unknown platforms to unknown', () => {

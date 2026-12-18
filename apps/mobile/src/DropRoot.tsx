@@ -7,6 +7,7 @@ import {
 import { setAlternateAppIcon, supportsAlternateIcons } from 'expo-alternate-app-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useShareIntent } from 'expo-share-intent';
+import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -125,7 +126,7 @@ export function DropRoot() {
     if (autoSentOfferRef.current === drop.incomingOffer.transferId) return;
     autoSentOfferRef.current = drop.incomingOffer.transferId;
     drop.acceptOffer();
-  }, [autoAccept, drop]);
+  }, [autoAccept, drop.acceptOffer, drop.incomingOffer]);
 
   const sharedItems = useMemo(() => {
     if (!hasShareIntent || !shareIntent?.files?.length) return [];
@@ -143,7 +144,7 @@ export function DropRoot() {
       drop.sendSharedFiles(sharedItems);
       resetShareIntent();
     }
-  }, [drop, resetShareIntent, sharedItems]);
+  }, [drop.sendSharedFiles, drop.status, resetShareIntent, sharedItems]);
 
   const fadeAnim = useRef(new Animated.Value(1)).current;
   useEffect(() => {
@@ -161,7 +162,7 @@ export function DropRoot() {
         drop.reportError('That QR code is not a LocalDrop pairing code.');
       }
     },
-    [drop],
+    [drop.join, drop.reportError],
   );
 
   const handleRequestDrop = useCallback(
@@ -173,7 +174,7 @@ export function DropRoot() {
         drop.startHostingWithCode(code);
       }
     },
-    [drop, radar],
+    [drop.join, drop.startHostingWithCode, radar.requestDrop],
   );
 
   useEffect(() => {
@@ -193,7 +194,7 @@ export function DropRoot() {
     const code = radar.incomingRequest.code;
     radar.dismissRequest();
     drop.join(code);
-  }, [drop, radar]);
+  }, [drop.join, radar.dismissRequest, radar.incomingRequest]);
 
   const handleClearCache = useCallback(() => {
     const count = clearLocalDropCache();
@@ -227,6 +228,12 @@ export function DropRoot() {
     }, 4200);
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (overNotifTimerRef.current) clearTimeout(overNotifTimerRef.current);
+    };
+  }, []);
+
   const dismissOverNotif = useCallback(() => {
     if (overNotifTimerRef.current) {
       clearTimeout(overNotifTimerRef.current);
@@ -234,7 +241,7 @@ export function DropRoot() {
     }
     setOverNotif(null);
     if (drop.notice) drop.dismissNotice();
-  }, [drop]);
+  }, [drop.dismissNotice, drop.notice]);
 
   useEffect(() => {
     if (drop.notice) {
@@ -312,18 +319,22 @@ export function DropRoot() {
       ? 'bad'
       : 'wait';
 
+  const themeValue = useMemo(
+    () => ({
+      mode,
+      accent,
+      icon,
+      colors: activeColors,
+      toggle: toggleTheme,
+      setAccent: handleAccentChange,
+      setIcon,
+    }),
+    [mode, accent, icon, activeColors, toggleTheme, handleAccentChange],
+  );
+
   return (
-    <ThemeProvider
-      value={{
-        mode,
-        accent,
-        icon,
-        colors: activeColors,
-        toggle: toggleTheme,
-        setAccent: handleAccentChange,
-        setIcon,
-      }}
-    >
+    <ThemeProvider value={themeValue}>
+      <StatusBar style="light" />
       <OverAppNotif notification={overNotif} onDismiss={dismissOverNotif} />
       <SafeAreaView style={[styles.safe, { backgroundColor: activeColors.heroGradient[0] }]} edges={['top']}>
         <LinearGradient

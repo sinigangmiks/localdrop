@@ -1,4 +1,5 @@
 import { formatBytes, type OfferMessage } from '@localdrop/core';
+import { useEffect } from 'react';
 
 interface IncomingOfferProps {
   offer: OfferMessage;
@@ -7,6 +8,14 @@ interface IncomingOfferProps {
 }
 
 export function IncomingOffer({ offer, onAccept, onDecline }: IncomingOfferProps) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onDecline();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onDecline]);
+
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="incoming-title">
       <div className="sheet">

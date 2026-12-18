@@ -25,7 +25,7 @@ export function JoinCodeModal({ visible, error, onClose, onJoin }: JoinCodeModal
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <KeyboardAvoidingView
         style={[styles.backdrop, { backgroundColor: colors.overlay }]}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View
           style={[
@@ -42,6 +42,10 @@ export function JoinCodeModal({ visible, error, onClose, onJoin }: JoinCodeModal
             autoCapitalize="characters"
             autoCorrect={false}
             maxLength={6}
+            returnKeyType="go"
+            onSubmitEditing={() => {
+              if (ready) onJoin(code);
+            }}
             placeholder="K7M-2QA"
             placeholderTextColor={colors.dim}
             style={[

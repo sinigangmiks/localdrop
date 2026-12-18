@@ -44,7 +44,6 @@ export interface RadarClientOptions {
 type RadarPacket =
   | { t: 'radar-hello'; id: string; name: string; platform: string; room?: RadarRoomInfo }
   | { t: 'radar-roster'; peers: RadarPeer[] }
-  | { t: 'radar-ping'; ts: number }
   | {
       t: 'radar-request';
       id: string;
@@ -85,10 +84,20 @@ function parseRadarPacket(raw: unknown): RadarPacket | null {
       };
     }
     if (parsed.t === 'radar-roster' && Array.isArray(parsed.peers)) {
-      return { t: 'radar-roster', peers: parsed.peers };
-    }
-    if (parsed.t === 'radar-ping') {
-      return { t: 'radar-ping', ts: typeof parsed.ts === 'number' ? parsed.ts : Date.now() };
+      const peers: RadarPeer[] = [];
+      for (const entry of parsed.peers) {
+        if (!entry || typeof entry !== 'object') continue;
+        const p = entry as Partial<RadarPeer>;
+        if (typeof p.id !== 'string' || typeof p.name !== 'string') continue;
+        peers.push({
+          id: p.id.slice(0, 64),
+          name: p.name.slice(0, 32),
+          platform: typeof p.platform === 'string' ? p.platform.slice(0, 16) : 'unknown',
+          lastSeen: typeof p.lastSeen === 'number' && Number.isFinite(p.lastSeen) ? p.lastSeen : Date.now(),
+          room: parseRoomInfo(p.room),
+        });
+      }
+      return { t: 'radar-roster', peers };
     }
     if (
       parsed.t === 'radar-request' &&
@@ -140,8 +149,6 @@ export class RadarClient {
   private stopped = true;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private connectTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
-  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
-  private lastHostSeenAt = 0;
   private guests = new Map<PeerDataConnectionLike, RadarPeer>();
 
   constructor(options: RadarClientOptions) {
@@ -162,31 +169,6 @@ export class RadarClient {
     this.teardown();
     this.options.onPeers?.([]);
     this.options.onStatus?.('off');
-  }
-
-  ensureAlive(): void {
-    if (this.stopped) return;
-    if (!this.peer) {
-      this.connectAsGuest();
-      return;
-    }
-    if (this.peer.open === false && this.peer.reconnect) {
-      try {
-        this.peer.reconnect();
-      } catch {
-        // Error handler handles reconnect failures.
-      }
-    }
-    if (this.isHost) {
-      this.pruneStaleGuests();
-      this.broadcastRoster();
-      return;
-    }
-    if (!this.hostConn || this.hostConn.open === false) {
-      this.connectAsGuest();
-      return;
-    }
-    this.announceSelf();
   }
 
   updateName(name: string): void {
@@ -240,18 +222,18 @@ export class RadarClient {
     };
   }
 
-  private teardown(): void {
-    if (this.retryTimer) {
-      clearTimeout(this.retryTimer);
-      this.retryTimer = null;
-    }
+  private clearConnectTimeout(): void {
     if (this.connectTimeoutTimer) {
       clearTimeout(this.connectTimeoutTimer);
       this.connectTimeoutTimer = null;
     }
-    if (this.heartbeatTimer) {
-      clearInterval(this.heartbeatTimer);
-      this.heartbeatTimer = null;
+  }
+
+  private teardown(): void {
+    this.clearConnectTimeout();
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
     }
     try {
       this.hostConn?.close();
@@ -285,60 +267,6 @@ export class RadarClient {
     }, wait);
   }
 
-  private startHeartbeat(): void {
-    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
-    this.heartbeatTimer = setInterval(() => {
-      if (this.stopped) return;
-      if (this.peer && this.peer.open === false && this.peer.reconnect) {
-        try {
-          this.peer.reconnect();
-        } catch {
-          // Ignore.
-        }
-      }
-      if (this.isHost) {
-        if (this.pruneStaleGuests()) {
-          this.broadcastRoster();
-        }
-        const ping = JSON.stringify({ t: 'radar-ping', ts: Date.now() } satisfies RadarPacket);
-        for (const conn of this.guests.keys()) {
-          try {
-            conn.send(ping);
-          } catch {
-            // Close handler will clean up.
-          }
-        }
-        return;
-      }
-      if (
-        !this.hostConn ||
-        this.hostConn.open === false ||
-        (this.lastHostSeenAt > 0 && Date.now() - this.lastHostSeenAt > 16_000)
-      ) {
-        this.connectAsGuest();
-        return;
-      }
-      this.announceSelf();
-    }, 5_000);
-  }
-
-  private pruneStaleGuests(): boolean {
-    const cutoff = Date.now() - 16_000;
-    let changed = false;
-    for (const [conn, meta] of this.guests.entries()) {
-      if (meta.lastSeen < cutoff || conn.open === false) {
-        this.guests.delete(conn);
-        try {
-          conn.close();
-        } catch {
-          // Ignore.
-        }
-        changed = true;
-      }
-    }
-    return changed;
-  }
-
   private connectAsGuest(): void {
     if (this.stopped) return;
     this.teardown();
@@ -352,23 +280,18 @@ export class RadarClient {
       try {
         const conn = peer.connect(this.lobbyId, { reliable: true, serialization: 'raw' });
         this.hostConn = conn;
-        if (this.connectTimeoutTimer) clearTimeout(this.connectTimeoutTimer);
+
+        this.clearConnectTimeout();
         this.connectTimeoutTimer = setTimeout(() => {
           this.connectTimeoutTimer = null;
-          if (!this.stopped && this.hostConn === conn && conn.open === false) {
-            this.scheduleRetry(() => this.connectAsGuest(), 200);
-          }
-        }, 4_500);
+          if (this.stopped || this.hostConn !== conn) return;
+          this.scheduleRetry(() => this.connectAsGuest(), 200);
+        }, 8000);
 
         conn.on('open', () => {
           if (this.stopped || this.hostConn !== conn) return;
-          if (this.connectTimeoutTimer) {
-            clearTimeout(this.connectTimeoutTimer);
-            this.connectTimeoutTimer = null;
-          }
-          this.lastHostSeenAt = Date.now();
+          this.clearConnectTimeout();
           this.options.onStatus?.('online');
-          this.startHeartbeat();
           this.sendToHost({
             t: 'radar-hello',
             id: this.options.selfId,
@@ -379,7 +302,7 @@ export class RadarClient {
         });
 
         conn.on('data', (raw) => {
-          this.lastHostSeenAt = Date.now();
+          if (this.stopped || this.hostConn !== conn) return;
           const packet = parseRadarPacket(raw);
           if (!packet) return;
           if (packet.t === 'radar-roster') {
@@ -399,12 +322,14 @@ export class RadarClient {
 
         conn.on('close', () => {
           if (this.stopped || this.hostConn !== conn) return;
+          this.clearConnectTimeout();
           this.options.onPeers?.([]);
           this.scheduleRetry(() => this.connectAsGuest());
         });
 
         conn.on('error', () => {
           if (this.stopped || this.hostConn !== conn) return;
+          this.clearConnectTimeout();
           this.scheduleRetry(() => this.connectAsGuest(), 600);
         });
       } catch {
@@ -414,11 +339,15 @@ export class RadarClient {
 
     peer.on('disconnected', () => {
       if (this.stopped || this.peer !== peer) return;
-      try {
-        peer.reconnect?.();
-      } catch {
-        this.scheduleRetry(() => this.connectAsGuest(), 800);
+      if (peer.reconnect) {
+        try {
+          peer.reconnect();
+          return;
+        } catch {
+          // Fall through to retry.
+        }
       }
+      this.scheduleRetry(() => this.connectAsGuest(), 800);
     });
 
     peer.on('error', (error) => {
@@ -444,17 +373,7 @@ export class RadarClient {
     peer.on('open', () => {
       if (this.stopped || this.peer !== peer) return;
       this.options.onStatus?.('online');
-      this.startHeartbeat();
       this.broadcastRoster();
-    });
-
-    peer.on('disconnected', () => {
-      if (this.stopped || this.peer !== peer) return;
-      try {
-        peer.reconnect?.();
-      } catch {
-        this.scheduleRetry(() => this.connectAsGuest(), 800);
-      }
     });
 
     peer.on('connection', (rawConn) => {
@@ -462,12 +381,18 @@ export class RadarClient {
       const conn = rawConn as PeerDataConnectionLike;
 
       conn.on('data', (raw) => {
+        if (this.stopped || this.peer !== peer) return;
         const packet = parseRadarPacket(raw);
         if (!packet) return;
         if (packet.t === 'radar-hello') {
-          for (const [existingConn, existingMeta] of this.guests.entries()) {
-            if (existingConn !== conn && existingMeta.id === packet.id) {
+          for (const [existingConn, existingGuest] of this.guests.entries()) {
+            if (existingConn !== conn && existingGuest.id === packet.id) {
               this.guests.delete(existingConn);
+              try {
+                existingConn.close();
+              } catch {
+                // Ignore.
+              }
             }
           }
           this.guests.set(conn, {
@@ -484,16 +409,31 @@ export class RadarClient {
       });
 
       conn.on('close', () => {
+        if (this.stopped || this.peer !== peer) return;
         if (this.guests.delete(conn)) {
           this.broadcastRoster();
         }
       });
 
       conn.on('error', () => {
+        if (this.stopped || this.peer !== peer) return;
         if (this.guests.delete(conn)) {
           this.broadcastRoster();
         }
       });
+    });
+
+    peer.on('disconnected', () => {
+      if (this.stopped || this.peer !== peer) return;
+      if (peer.reconnect) {
+        try {
+          peer.reconnect();
+          return;
+        } catch {
+          // Fall through to retry.
+        }
+      }
+      this.scheduleRetry(() => this.connectAsGuest(), 800);
     });
 
     peer.on('error', (error) => {
@@ -509,7 +449,7 @@ export class RadarClient {
   }
 
   private sendToHost(packet: RadarPacket): void {
-    if (!this.hostConn) return;
+    if (!this.hostConn || this.hostConn.open === false) return;
     try {
       this.hostConn.send(JSON.stringify(packet));
     } catch {
@@ -549,8 +489,12 @@ export class RadarClient {
       lastSeen: Date.now(),
       room: this.room,
     };
-    const all: RadarPeer[] = [selfEntry, ...this.guests.values()];
-    const others = [...this.guests.values()];
+    const deduped = new Map<string, RadarPeer>();
+    for (const guest of this.guests.values()) {
+      deduped.set(guest.id, guest);
+    }
+    const others = [...deduped.values()];
+    const all: RadarPeer[] = [selfEntry, ...others];
     this.options.onPeers?.(others);
 
     const serialized = JSON.stringify({ t: 'radar-roster', peers: all } satisfies RadarPacket);

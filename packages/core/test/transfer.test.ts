@@ -311,4 +311,64 @@ describe('transfer engine', () => {
 
     expect(errors).toHaveLength(1);
   });
+
+  it('does not fire onFileDone or onDone when cancelled on the final chunk', async () => {
+    const data = bytes(256);
+    const receiver = new TransferReceiver({
+      createSink: () => ({ write: () => undefined, close: () => undefined }),
+    });
+    receiver.setFiles([metaFor(0, 'last.bin', data.byteLength)], 256);
+    const channel = wire(receiver);
+
+    let fileDone = false;
+    let done = false;
+    const sender = new TransferSender({
+      channel,
+      files: [makeFile(0, 'last.bin', data)],
+      chunkSize: 256,
+      throttleMs: 0,
+      onProgress: () => sender.cancel(),
+      onFileDone: () => {
+        fileDone = true;
+      },
+      onDone: () => {
+        done = true;
+      },
+    });
+    await sender.start();
+
+    expect(fileDone).toBe(false);
+    expect(done).toBe(false);
+  });
+
+  it('aborts an async sink if disposed while createSink is pending', async () => {
+    let aborted = false;
+    let written = false;
+    let resolveSink!: (sink: FileSink) => void;
+    const receiver = new TransferReceiver({
+      createSink: () =>
+        new Promise<FileSink>((resolve) => {
+          resolveSink = resolve;
+        }),
+    });
+    receiver.setFiles([metaFor(0, 'race.bin', 256)], 256);
+    receiver.handleFrame(encodeFrame(0, 0, new Uint8Array(256)));
+    await Promise.resolve();
+
+    // Dispose while createSink is still pending.
+    receiver.dispose(new Error('cancelled'));
+    resolveSink({
+      write: () => {
+        written = true;
+      },
+      close: () => undefined,
+      abort: () => {
+        aborted = true;
+      },
+    });
+    await receiver.flush();
+
+    expect(aborted).toBe(true);
+    expect(written).toBe(false);
+  });
 });

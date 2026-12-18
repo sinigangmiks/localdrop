@@ -1,5 +1,5 @@
 import QRCode from 'qrcode';
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { radius } from '../theme';
 
@@ -8,7 +8,7 @@ interface QrMatrixProps {
   size?: number;
 }
 
-export function QrMatrix({ value, size = 152 }: QrMatrixProps) {
+export const QrMatrix = memo(function QrMatrix({ value, size = 152 }: QrMatrixProps) {
   const { modules, count } = useMemo(() => {
     const qr = QRCode.create(value, { errorCorrectionLevel: 'M' });
     const n = qr.modules.size;
@@ -46,7 +46,7 @@ export function QrMatrix({ value, size = 152 }: QrMatrixProps) {
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   frame: {

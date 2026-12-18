@@ -1,12 +1,12 @@
 import type { SessionStatus } from '@localdrop/core';
 import { parseRoomFromUrl } from '@localdrop/core';
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { BrandIcon, CustomizeModal } from './components/CustomizeModal';
 import { Home } from './components/Home';
 import {
   ArrowDownLeftIcon,
   ArrowUpRightIcon,
   BellIcon,
-  BrandIcon,
   GearIcon,
   MoonIcon,
   QrScanIcon,
@@ -16,9 +16,6 @@ import { IncomingOffer } from './components/IncomingOffer';
 import { OverAppNotif, type OverAppNotification } from './components/OverAppNotif';
 import { Room } from './components/Room';
 
-const CustomizeModal = lazy(() =>
-  import('./components/CustomizeModal').then((m) => ({ default: m.CustomizeModal })),
-);
 const ScannerModal = lazy(() =>
   import('./components/ScannerModal').then((m) => ({ default: m.ScannerModal })),
 );
@@ -63,9 +60,16 @@ export default function App() {
   const overNotifTimerRef = useRef<number | null>(null);
   const lastMsgCountRef = useRef(0);
   const lastDoneCountRef = useRef(0);
+  const lastNoticeRef = useRef<string | null>(null);
   const nearby = useNearby(prefs.customServer);
   const drop = useLocalDrop(nearby.deviceName, prefs.customServer);
   const connected = drop.status === 'connected';
+
+  useEffect(() => {
+    return () => {
+      if (overNotifTimerRef.current) window.clearTimeout(overNotifTimerRef.current);
+    };
+  }, []);
 
   const pushOverNotif = useCallback((next: Omit<OverAppNotification, 'id'>) => {
     if (overNotifTimerRef.current) window.clearTimeout(overNotifTimerRef.current);
@@ -76,26 +80,28 @@ export default function App() {
     }, 4200);
   }, []);
 
+  const { notice: dropNotice, dismissNotice, join: dropJoin, dismissError: dropDismissError } = drop;
+
   const dismissOverNotif = useCallback(() => {
     if (overNotifTimerRef.current) {
       window.clearTimeout(overNotifTimerRef.current);
       overNotifTimerRef.current = null;
     }
     setOverNotif(null);
-    if (drop.notice) drop.dismissNotice();
-  }, [drop]);
+    if (dropNotice) dismissNotice();
+  }, [dismissNotice, dropNotice]);
 
   const handleScanned = useCallback(
     (payload: string) => {
       setScannerOpen(false);
       const parsed = parseRoomFromUrl(payload);
       if (parsed) {
-        drop.join(parsed);
+        dropJoin(parsed);
       } else {
-        drop.dismissError();
+        dropDismissError();
       }
     },
-    [drop],
+    [dropDismissError, dropJoin],
   );
 
   useEffect(() => {
@@ -139,10 +145,14 @@ export default function App() {
 
   useEffect(() => {
     const noticeText = drop.notice ?? nearby.sentNotice;
-    if (noticeText) {
-      if (drop.notice) sendBrowserNotification('LocalDrop', noticeText);
-      pushOverNotif({ title: 'LocalDrop', body: noticeText, tone: 'accent' });
+    if (!noticeText) {
+      lastNoticeRef.current = null;
+      return;
     }
+    if (noticeText === lastNoticeRef.current) return;
+    lastNoticeRef.current = noticeText;
+    if (drop.notice) sendBrowserNotification('LocalDrop', noticeText);
+    pushOverNotif({ title: 'LocalDrop', body: noticeText, tone: 'accent' });
   }, [drop.notice, nearby.sentNotice, pushOverNotif]);
 
   useEffect(() => {
@@ -189,6 +199,24 @@ export default function App() {
     nearby.dismissRequest();
     drop.join(code);
   };
+
+  const hasDropRequest =
+    Boolean(nearby.incomingRequest) &&
+    !(drop.phase === 'room' && drop.code === nearby.incomingRequest?.code);
+
+  useEffect(() => {
+    if (!hasDropRequest && drop.pendingGroupCount === 0) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (drop.pendingGroupCount > 0) {
+        drop.respondGroupRequest(false);
+      } else if (hasDropRequest) {
+        nearby.dismissRequest();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [drop.pendingGroupCount, drop.respondGroupRequest, hasDropRequest, nearby.dismissRequest]);
 
   return (
     <div className="app-shell">
@@ -408,23 +436,21 @@ export default function App() {
         </div>
       )}
 
-      <Suspense fallback={null}>
-        <CustomizeModal
-          open={customizeOpen}
-          prefs={prefs}
-          deviceName={nearby.deviceName}
-          onDeviceNameChange={nearby.setDeviceName}
-          onRandomizeName={nearby.randomizeName}
-          visible={nearby.visible}
-          onVisibleChange={nearby.setVisible}
-          canNotify={canNotify()}
-          notifPermission={notifPerm}
-          onEnableAlerts={() => void enableAlerts()}
-          onUpdate={update}
-          onReset={reset}
-          onClose={() => setCustomizeOpen(false)}
-        />
-      </Suspense>
+      <CustomizeModal
+        open={customizeOpen}
+        prefs={prefs}
+        deviceName={nearby.deviceName}
+        onDeviceNameChange={nearby.setDeviceName}
+        onRandomizeName={nearby.randomizeName}
+        visible={nearby.visible}
+        onVisibleChange={nearby.setVisible}
+        canNotify={canNotify()}
+        notifPermission={notifPerm}
+        onEnableAlerts={() => void enableAlerts()}
+        onUpdate={update}
+        onReset={reset}
+        onClose={() => setCustomizeOpen(false)}
+      />
 
       {drop.pendingGroupCount > 0 && (
         <div className="overlay fade-in" role="dialog" aria-modal="true" aria-labelledby="group-req-title">

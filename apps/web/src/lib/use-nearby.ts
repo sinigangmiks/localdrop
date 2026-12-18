@@ -108,6 +108,7 @@ export function useNearby(customServer?: string) {
   const [sentNotice, setSentNotice] = useState<string | null>(null);
   const activeRoomRef = useRef<RadarRoomInfo | undefined>(undefined);
   const nameDebounceRef = useRef<number | null>(null);
+  const sentNoticeTimerRef = useRef<number | null>(null);
 
   const bcSupported = typeof BroadcastChannel !== 'undefined';
 
@@ -144,6 +145,7 @@ export function useNearby(customServer?: string) {
   useEffect(() => {
     return () => {
       if (nameDebounceRef.current) window.clearTimeout(nameDebounceRef.current);
+      if (sentNoticeTimerRef.current) window.clearTimeout(sentNoticeTimerRef.current);
     };
   }, []);
 
@@ -206,7 +208,10 @@ export function useNearby(customServer?: string) {
           return next;
         });
       } else if (data.type === 'leave') {
-        setLocalPeers((current) => current.filter((p) => p.id !== data.id));
+        setLocalPeers((current) => {
+          const next = current.filter((p) => p.id !== data.id);
+          return next.length === current.length ? current : next;
+        });
       } else if (data.type === 'request-drop' && data.targetId === selfIdRef.current) {
         setIncomingRequest({
           id: data.id,
@@ -233,25 +238,13 @@ export function useNearby(customServer?: string) {
     const heartbeat = window.setInterval(() => {
       if (visible) announceLocal();
       const cutoff = Date.now() - STALE_MS;
-      setLocalPeers((current) => current.filter((p) => p.lastSeen > cutoff));
+      setLocalPeers((current) => {
+        if (current.length === 0) return current;
+        const next = current.filter((p) => p.lastSeen > cutoff);
+        return next.length === current.length ? current : next;
+      });
     }, HEARTBEAT_MS);
-
-    const wake = () => {
-      if (document.visibilityState === 'visible' && visible) {
-        announceLocal();
-        radarRef.current?.ensureAlive();
-      }
-    };
-    document.addEventListener('visibilitychange', wake);
-    window.addEventListener('focus', wake);
-    window.addEventListener('online', wake);
-
-    return () => {
-      window.clearInterval(heartbeat);
-      document.removeEventListener('visibilitychange', wake);
-      window.removeEventListener('focus', wake);
-      window.removeEventListener('online', wake);
-    };
+    return () => window.clearInterval(heartbeat);
   }, [announceLocal, bcSupported, visible]);
 
   // Cross-device discovery via PeerJS RadarClient
@@ -325,7 +318,11 @@ export function useNearby(customServer?: string) {
           ? `Joining ${peer.name}’s ${peer.room?.isGroup ? 'group' : 'room'} (${code})…`
           : `Requested a drop from ${peer.name}`,
       );
-      window.setTimeout(() => setSentNotice(null), 3200);
+      if (sentNoticeTimerRef.current) window.clearTimeout(sentNoticeTimerRef.current);
+      sentNoticeTimerRef.current = window.setTimeout(() => {
+        setSentNotice(null);
+        sentNoticeTimerRef.current = null;
+      }, 3200);
       return { code, kind };
     },
     [deviceName],

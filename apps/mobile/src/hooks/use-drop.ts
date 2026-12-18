@@ -19,7 +19,7 @@ import {
   type OutgoingFile,
   type SessionStatus,
 } from '@localdrop/core';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Share, Vibration } from 'react-native';
 import { getPeerOptions, iceServers, platform, webAppUrl } from '../lib/env';
 import {
@@ -120,8 +120,27 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
   const receivedRecordsRef = useRef<Record<string, ReceivedFileRecord[]>>({});
   const displayNameRef = useRef(displayName);
   displayNameRef.current = displayName;
+  const membersRef = useRef<GroupMember[]>([]);
+  membersRef.current = members;
   const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const touchActivityRef = useRef<() => void>(() => undefined);
+
+  const clearSendKeysForTransfer = useCallback((transferId: string) => {
+    const prefix = `${transferId}:`;
+    for (const key of queuedSendKeysRef.current) {
+      if (key.startsWith(prefix)) {
+        queuedSendKeysRef.current.delete(key);
+      }
+    }
+  }, []);
+
+  const cleanupReceiveRecords = useCallback((transferId: string) => {
+    const records = receivedRecordsRef.current[transferId];
+    if (records && records.length > 0) {
+      cleanupCachedFiles(records);
+    }
+    delete receivedRecordsRef.current[transferId];
+  }, []);
 
   const clearIdleTimer = useCallback(() => {
     if (idleTimerRef.current) {
@@ -132,9 +151,9 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
 
   const cleanupSessionResources = useCallback(() => {
     clearIdleTimer();
-    sessionRef.current?.close();
-    senderRef.current?.cancel();
-    receiverRef.current?.receiver.dispose();
+    const session = sessionRef.current;
+    const sender = senderRef.current;
+    const receiver = receiverRef.current;
 
     sessionRef.current = null;
     senderRef.current = null;
@@ -142,13 +161,19 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
     sendQueueRef.current = [];
     queuedSendKeysRef.current.clear();
     receiverRef.current = null;
+    incomingRef.current = null;
+
+    session?.close();
+    sender?.cancel();
+    receiver?.receiver.dispose();
+
     outgoingOffersRef.current.forEach((offer) => offer.files.forEach((f) => f.dispose?.()));
     outgoingOffersRef.current.clear();
-    incomingRef.current = null;
+    membersRef.current = [];
 
     Object.values(receivedRecordsRef.current).forEach((records) => cleanupCachedFiles(records));
     receivedRecordsRef.current = {};
-  }, []);
+  }, [clearIdleTimer]);
 
   const patchTransfer = useCallback((id: string, patch: Partial<TransferView>) => {
     setTransfers((current) =>
@@ -184,16 +209,25 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
         files: outgoing.files,
         chunkSize: DEFAULT_CHUNK_SIZE,
         onProgress: (progress) => {
+          if (sessionRef.current !== session) return;
           patchTransfer(next.transferId, { bytes: progress.totalBytesSent, status: 'active' });
         },
         onDone: () => {
+          if (sessionRef.current !== session) return;
           session.sendControl({ t: 'complete', transferId: next.transferId, targetPeerId });
           senderRef.current = null;
           activeSendTargetRef.current = null;
           patchTransfer(next.transferId, { bytes: outgoing.totalBytes, status: 'done' });
+          const moreQueued = sendQueueRef.current.some((q) => q.transferId === next.transferId);
+          if (!moreQueued && (outgoing.targetPeerId || membersRef.current.length <= 1)) {
+            outgoing.files.forEach((f) => f.dispose?.());
+            outgoingOffersRef.current.delete(next.transferId);
+            clearSendKeysForTransfer(next.transferId);
+          }
           void drainSendQueue();
         },
         onError: (cause) => {
+          if (sessionRef.current !== session) return;
           session.sendControl({
             t: 'cancel',
             transferId: next.transferId,
@@ -204,6 +238,11 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
           activeSendTargetRef.current = null;
           const moreQueued = sendQueueRef.current.some((q) => q.transferId === next.transferId);
           if (!moreQueued) {
+            if (outgoing.targetPeerId || membersRef.current.length <= 1) {
+              outgoing.files.forEach((f) => f.dispose?.());
+              outgoingOffersRef.current.delete(next.transferId);
+              clearSendKeysForTransfer(next.transferId);
+            }
             patchTransfer(next.transferId, {
               status: 'failed',
               error: cause instanceof Error ? cause.message : 'Sending failed.',
@@ -215,10 +254,22 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
 
       senderRef.current = sender;
       patchTransfer(next.transferId, { bytes: 0, status: 'active' });
-      await sender.start();
+      try {
+        await sender.start();
+      } catch (cause) {
+        if (sessionRef.current === session && senderRef.current === sender) {
+          senderRef.current = null;
+          activeSendTargetRef.current = null;
+          patchTransfer(next.transferId, {
+            status: 'failed',
+            error: cause instanceof Error ? cause.message : 'Sending failed.',
+          });
+          void drainSendQueue();
+        }
+      }
       return;
     }
-  }, [patchTransfer]);
+  }, [clearSendKeysForTransfer, patchTransfer]);
 
   const enqueueSender = useCallback(
     (transferId: string, fromPeerId?: string) => {
@@ -267,9 +318,10 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
             activeSendTargetRef.current?.transferId === message.transferId ||
             sendQueueRef.current.some((q) => q.transferId === message.transferId);
           const outgoing = outgoingOffersRef.current.get(message.transferId);
-          if (!isSendingThis && outgoing && (outgoing.targetPeerId || members.length <= 1)) {
+          if (!isSendingThis && outgoing && (outgoing.targetPeerId || membersRef.current.length <= 1)) {
             outgoing.files.forEach((f) => f.dispose?.());
             outgoingOffersRef.current.delete(message.transferId);
+            clearSendKeysForTransfer(message.transferId);
             patchTransfer(message.transferId, { status: 'declined' });
           }
           break;
@@ -285,20 +337,24 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
 
         case 'cancel':
           sendQueueRef.current = sendQueueRef.current.filter((q) => q.transferId !== message.transferId);
+          clearSendKeysForTransfer(message.transferId);
           if (outgoingOffersRef.current.has(message.transferId)) {
             const cancelled = outgoingOffersRef.current.get(message.transferId);
             cancelled?.files.forEach((f) => f.dispose?.());
             outgoingOffersRef.current.delete(message.transferId);
             if (activeSendTargetRef.current?.transferId === message.transferId) {
-              senderRef.current?.cancel();
+              const activeSender = senderRef.current;
               senderRef.current = null;
               activeSendTargetRef.current = null;
+              activeSender?.cancel();
               void drainSendQueue();
             }
           }
           if (receiverRef.current?.transferId === message.transferId) {
-            receiverRef.current.receiver.dispose(new Error('cancelled by peer'));
+            const activeReceiver = receiverRef.current;
             receiverRef.current = null;
+            activeReceiver.receiver.dispose(new Error('cancelled by peer'));
+            cleanupReceiveRecords(message.transferId);
           }
           patchTransfer(message.transferId, { status: 'cancelled' });
           break;
@@ -322,12 +378,15 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
           ]);
           break;
 
-        case 'roster':
-          setMembers(message.peers.filter((m) => m.id !== sessionRef.current?.selfId));
+        case 'roster': {
+          const filtered = message.peers.filter((m) => m.id !== sessionRef.current?.selfId);
+          membersRef.current = filtered;
+          setMembers(filtered);
           break;
+        }
       }
     },
-    [drainSendQueue, enqueueSender, members.length, patchTransfer],
+    [cleanupReceiveRecords, clearSendKeysForTransfer, drainSendQueue, enqueueSender, patchTransfer],
   );
 
   const connect = useCallback(
@@ -378,16 +437,9 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
           setPeerCount(count);
         },
         onRosterChange: (nextMembers) => {
-          const others = nextMembers.filter((m) => m.id !== session.selfId);
-          setMembers(others);
-          if (others.length === 1) setPeerName(others[0]!.name);
-          else if (others.length === 0) setPeerName(null);
-        },
-        onRoleChange: (nextRole) => {
-          setRole(nextRole);
-          if (nextRole === 'host') {
-            setNotice('Host left — you are now the room host.');
-          }
+          const filtered = nextMembers.filter((m) => m.id !== session.selfId);
+          membersRef.current = filtered;
+          setMembers(filtered);
         },
       });
 
@@ -458,7 +510,10 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
   const queueOutgoingPicked = useCallback(
     (picked: PickedFile[], targetPeerId?: string) => {
       const session = sessionRef.current;
-      if (!session || picked.length === 0) return;
+      if (!session || picked.length === 0) {
+        picked.forEach((entry) => entry.outgoing.dispose?.());
+        return;
+      }
 
       const transferId = createTransferId();
       const files = picked.map((entry) => entry.outgoing);
@@ -548,8 +603,12 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
     incomingRef.current = null;
     setIncomingOffer(null);
 
-    receiverRef.current?.receiver.dispose(new Error('superseded'));
+    const prevReceiver = receiverRef.current;
     receiverRef.current = null;
+    if (prevReceiver) {
+      prevReceiver.receiver.dispose(new Error('superseded'));
+      cleanupReceiveRecords(prevReceiver.transferId);
+    }
     receivedRecordsRef.current[offer.transferId] = [];
 
     const receiver = new TransferReceiver({
@@ -560,18 +619,22 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
           receivedRecordsRef.current[offer.transferId] = list;
         }),
       onProgress: (progress) => {
+        if (sessionRef.current !== session) return;
         patchTransfer(offer.transferId, { bytes: progress.totalBytesReceived, status: 'active' });
       },
       onDone: () => {
+        if (sessionRef.current !== session) return;
         receiverRef.current = null;
         const count = receivedRecordsRef.current[offer.transferId]?.length ?? 0;
         setReceivedFiles((current) => ({ ...current, [offer.transferId]: count }));
         patchTransfer(offer.transferId, { status: 'done' });
       },
       onIncomplete: (file, received) => {
+        if (sessionRef.current !== session) return;
         setError(`"${file.name}" arrived incomplete (${received} of ${file.size} bytes).`);
       },
       onError: (cause) => {
+        if (sessionRef.current !== session) return;
         setError(cause instanceof Error ? cause.message : 'Receiving failed.');
       },
     });
@@ -593,7 +656,7 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
       transferId: offer.transferId,
       targetPeerId: offer.fromPeerId,
     });
-  }, [addTransfer, patchTransfer]);
+  }, [addTransfer, cleanupReceiveRecords, patchTransfer]);
 
   const declineOffer = useCallback(() => {
     const offer = incomingRef.current;
@@ -613,25 +676,29 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
   const cancelTransfer = useCallback(
     (id: string) => {
       sendQueueRef.current = sendQueueRef.current.filter((q) => q.transferId !== id);
+      clearSendKeysForTransfer(id);
       if (outgoingOffersRef.current.has(id)) {
         const cancelled = outgoingOffersRef.current.get(id);
         cancelled?.files.forEach((f) => f.dispose?.());
         outgoingOffersRef.current.delete(id);
         if (activeSendTargetRef.current?.transferId === id) {
-          senderRef.current?.cancel();
+          const activeSender = senderRef.current;
           senderRef.current = null;
           activeSendTargetRef.current = null;
+          activeSender?.cancel();
           void drainSendQueue();
         }
       }
       if (receiverRef.current?.transferId === id) {
-        receiverRef.current.receiver.dispose(new Error('cancelled'));
+        const activeReceiver = receiverRef.current;
         receiverRef.current = null;
+        activeReceiver.receiver.dispose(new Error('cancelled'));
+        cleanupReceiveRecords(id);
       }
       sessionRef.current?.sendControl({ t: 'cancel', transferId: id, reason: 'cancelled by user' });
       patchTransfer(id, { status: 'cancelled' });
     },
-    [drainSendQueue, patchTransfer],
+    [cleanupReceiveRecords, clearSendKeysForTransfer, drainSendQueue, patchTransfer],
   );
 
   const saveReceived = useCallback((id: string) => {
@@ -695,38 +762,74 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
     };
   }, [cleanupSessionResources]);
 
-  return {
-    phase,
-    role,
-    code,
-    status,
-    error,
-    notice,
-    peerName,
-    peerCount,
-    members,
-    pendingGroupCount,
-    respondGroupRequest,
-    incomingOffer,
-    transfers,
-    messages,
-    receivedFiles,
-    startHosting,
-    startHostingWithCode,
-    join,
-    leave,
-    chooseAndSend,
-    sendSharedFiles,
-    sendChat,
-    requestFiles,
-    acceptOffer,
-    declineOffer,
-    cancelTransfer,
-    saveReceived,
-    shareReceived,
-    shareCode,
-    reportError,
-    dismissError,
-    dismissNotice,
-  };
+  return useMemo(
+    () => ({
+      phase,
+      role,
+      code,
+      status,
+      error,
+      notice,
+      peerName,
+      peerCount,
+      members,
+      pendingGroupCount,
+      respondGroupRequest,
+      incomingOffer,
+      transfers,
+      messages,
+      receivedFiles,
+      startHosting,
+      startHostingWithCode,
+      join,
+      leave,
+      chooseAndSend,
+      sendSharedFiles,
+      sendChat,
+      requestFiles,
+      acceptOffer,
+      declineOffer,
+      cancelTransfer,
+      saveReceived,
+      shareReceived,
+      shareCode,
+      reportError,
+      dismissError,
+      dismissNotice,
+    }),
+    [
+      acceptOffer,
+      cancelTransfer,
+      chooseAndSend,
+      code,
+      declineOffer,
+      dismissError,
+      dismissNotice,
+      error,
+      incomingOffer,
+      join,
+      leave,
+      members,
+      messages,
+      notice,
+      peerCount,
+      peerName,
+      pendingGroupCount,
+      phase,
+      receivedFiles,
+      reportError,
+      requestFiles,
+      respondGroupRequest,
+      role,
+      saveReceived,
+      sendChat,
+      sendSharedFiles,
+      shareCode,
+      shareReceived,
+      startHosting,
+      startHostingWithCode,
+      status,
+      transfers,
+    ],
+  );
 }

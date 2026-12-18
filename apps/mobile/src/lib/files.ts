@@ -95,6 +95,8 @@ export async function pickFiles(startId: number): Promise<PickedFile[]> {
   return picked;
 }
 
+let sinkCounter = 0;
+
 /**
  * Streams incoming chunks straight to a cache file, so memory use stays flat
  * regardless of file size. The record is handed back once the file is complete.
@@ -103,7 +105,8 @@ export async function createReceiveSink(
   meta: FileMeta,
   onReady: (record: ReceivedFileRecord) => void,
 ): Promise<FileSink> {
-  const file = new File(Paths.cache, `localdrop-${Date.now()}-${safeFilename(meta.name)}`);
+  sinkCounter += 1;
+  const file = new File(Paths.cache, `localdrop-${Date.now()}-${sinkCounter}-${safeFilename(meta.name)}`);
   try {
     if (file.exists) file.delete();
   } catch {
@@ -272,6 +275,11 @@ export async function pickAndStoreAvatar(): Promise<string | null> {
     // Ignore delete failure.
   }
   src.copy(dest);
+  try {
+    if (src.exists) src.delete();
+  } catch {
+    // Best-effort cleanup of the temporary picker copy.
+  }
   return `${dest.uri}?t=${Date.now()}`;
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
 import type { AccentPreset, IconStyle, ThemeMode, UserPreferences } from '../lib/use-preferences';
 import { DiceIcon } from './Icons';
 
@@ -79,15 +79,16 @@ function resizeAvatarToDataUrl(file: File): Promise<string> {
 }
 
 export function BrandIcon({ style, size = 38 }: { style: IconStyle; size?: number }) {
+  const gradId = useId();
   return (
     <svg className="brand-mark" viewBox="0 0 64 64" width={size} height={size} aria-hidden>
       <defs>
-        <linearGradient id="brand-gradient" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="var(--orange)" />
           <stop offset="1" stopColor="var(--red)" />
         </linearGradient>
       </defs>
-      <rect width="64" height="64" rx="18" fill="url(#brand-gradient)" />
+      <rect width="64" height="64" rx="18" fill={`url(#${gradId})`} />
       {style === 'arrows' && (
         <>
           <path d="M18 25h20l-5-5 4-4 12 13-12 13-4-4 5-5H18z" fill="#ffffff" />
@@ -148,7 +149,36 @@ export function CustomizeModal({
     };
   }, []);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        if (serverTimerRef.current) {
+          window.clearTimeout(serverTimerRef.current);
+          serverTimerRef.current = null;
+          if (serverDraft !== prefs.customServer) {
+            onUpdate({ customServer: serverDraft });
+          }
+        }
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose, onUpdate, open, prefs.customServer, serverDraft]);
+
   if (!open) return null;
+
+  const handleClose = () => {
+    if (serverTimerRef.current) {
+      window.clearTimeout(serverTimerRef.current);
+      serverTimerRef.current = null;
+      if (serverDraft !== prefs.customServer) {
+        onUpdate({ customServer: serverDraft });
+      }
+    }
+    onClose();
+  };
 
   const handleAvatarPick = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -170,7 +200,7 @@ export function CustomizeModal({
       aria-modal="true"
       aria-labelledby="customize-title"
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) handleClose();
       }}
     >
       <div className="sheet sheet-lg">
@@ -179,7 +209,7 @@ export function CustomizeModal({
             <span className="eyebrow">Settings</span>
             <h2 id="customize-title">Preferences &amp; profile</h2>
           </div>
-          <button type="button" className="btn ghost btn-sm" onClick={onClose}>
+          <button type="button" className="btn ghost btn-sm" onClick={handleClose}>
             Done
           </button>
         </div>

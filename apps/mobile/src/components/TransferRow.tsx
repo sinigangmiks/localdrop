@@ -17,13 +17,14 @@ const STATUS_TEXT: Record<TransferStatus, string> = {
 interface TransferRowProps {
   transfer: TransferView;
   onCancel: (id: string) => void;
-  onSave?: () => void;
-  onShare?: () => void;
+  onSave?: (id: string) => void;
+  onShare?: (id: string) => void;
 }
 
 export const TransferRow = memo(function TransferRow({ transfer, onCancel, onSave, onShare }: TransferRowProps) {
   const { colors } = useTheme();
-  const percent = transfer.totalBytes > 0 ? (transfer.bytes / transfer.totalBytes) * 100 : 0;
+  const rawPercent = transfer.totalBytes > 0 ? (transfer.bytes / transfer.totalBytes) * 100 : 0;
+  const percent = Math.min(100, Math.max(0, rawPercent));
   const title =
     transfer.files.length === 1 ? transfer.files[0]?.name ?? 'File' : `${transfer.files.length} files`;
   const active = transfer.status === 'offered' || transfer.status === 'active';
@@ -136,7 +137,7 @@ export const TransferRow = memo(function TransferRow({ transfer, onCancel, onSav
               <>
                 {onShare ? (
                   <Pressable
-                    onPress={onShare}
+                    onPress={() => onShare(transfer.id)}
                     hitSlop={8}
                     style={[styles.shareBtn, { borderColor: colors.borderStrong }]}
                   >
@@ -145,7 +146,7 @@ export const TransferRow = memo(function TransferRow({ transfer, onCancel, onSav
                 ) : null}
                 {onSave ? (
                   <Pressable
-                    onPress={onSave}
+                    onPress={() => onSave(transfer.id)}
                     hitSlop={8}
                     style={[styles.saveBtn, { backgroundColor: colors.orange }]}
                   >

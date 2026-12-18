@@ -1,6 +1,8 @@
-import type { RadarStatus } from '@localdrop/core';
+import { sanitizeRoomInput, type RadarStatus } from '@localdrop/core';
+import { useState, type FormEvent } from 'react';
 import type { NearbyPeer } from '../lib/use-nearby';
 import { GuideBanner } from './GuideBanner';
+import { ArrowDownLeftIcon, QrScanIcon } from './Icons';
 import { NearbyPanel } from './NearbyPanel';
 
 interface HomeProps {
@@ -70,10 +72,6 @@ export function Home({
     </div>
   );
 }
-
-import { sanitizeRoomInput } from '@localdrop/core';
-import { useState, type FormEvent } from 'react';
-import { ArrowDownLeftIcon, QrScanIcon } from './Icons';
 
 function JoinCodeCard({
   onJoin,

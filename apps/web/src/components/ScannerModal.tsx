@@ -10,7 +10,20 @@ interface ScannerModalProps {
 export function ScannerModal({ open, onClose, onScanned }: ScannerModalProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const onScannedRef = useRef(onScanned);
+  onScannedRef.current = onScanned;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onCloseRef.current();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -24,24 +37,37 @@ export function ScannerModal({ open, onClose, onScanned }: ScannerModalProps) {
     let cancelled = false;
     let rafId = 0;
     let stream: MediaStream | null = null;
+    let lastScanAt = 0;
+    let ctx: CanvasRenderingContext2D | null = null;
 
-    const scanFrame = () => {
+    const scanFrame = (now: number) => {
       if (cancelled) return;
-      const video = videoRef.current;
-      const canvas = canvasRef.current;
-      if (video && canvas && video.readyState >= 2 && video.videoWidth > 0) {
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (ctx) {
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          const decoded = jsQR(imageData.data, imageData.width, imageData.height, {
-            inversionAttempts: 'dontInvert',
-          });
-          if (decoded?.data) {
-            onScanned(decoded.data);
-            return;
+      if (now - lastScanAt >= 85) {
+        lastScanAt = now;
+        const video = videoRef.current;
+        const canvas = canvasRef.current;
+        if (video && canvas && video.readyState >= 2 && video.videoWidth > 0) {
+          const maxDim = 640;
+          const scale = Math.min(1, maxDim / Math.max(video.videoWidth, video.videoHeight));
+          const w = Math.max(1, Math.round(video.videoWidth * scale));
+          const h = Math.max(1, Math.round(video.videoHeight * scale));
+          if (canvas.width !== w || canvas.height !== h) {
+            canvas.width = w;
+            canvas.height = h;
+            ctx = canvas.getContext('2d', { willReadFrequently: true });
+          } else if (!ctx) {
+            ctx = canvas.getContext('2d', { willReadFrequently: true });
+          }
+          if (ctx) {
+            ctx.drawImage(video, 0, 0, w, h);
+            const imageData = ctx.getImageData(0, 0, w, h);
+            const decoded = jsQR(imageData.data, imageData.width, imageData.height, {
+              inversionAttempts: 'dontInvert',
+            });
+            if (decoded?.data) {
+              onScannedRef.current(decoded.data);
+              return;
+            }
           }
         }
       }
@@ -73,8 +99,11 @@ export function ScannerModal({ open, onClose, onScanned }: ScannerModalProps) {
       cancelled = true;
       if (rafId) window.cancelAnimationFrame(rafId);
       stream?.getTracks().forEach((track) => track.stop());
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
     };
-  }, [onScanned, open]);
+  }, [open]);
 
   if (!open) return null;
 

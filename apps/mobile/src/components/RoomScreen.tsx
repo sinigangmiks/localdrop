@@ -1,8 +1,7 @@
 import { formatRoomCode, roomJoinUrl, type GroupMember, type SessionStatus } from '@localdrop/core';
 import * as Clipboard from 'expo-clipboard';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
-  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -88,8 +87,10 @@ export function RoomScreen({
   const [chatDraft, setChatDraft] = useState('');
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [targetPeerId, setTargetPeerId] = useState<string>('all');
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
   const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
+  const chatCardYRef = useRef(0);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tone = connected ? 'live' : status === 'error' || status === 'closed' ? 'bad' : 'wait';
 
   useEffect(() => {
@@ -99,19 +100,18 @@ export function RoomScreen({
   }, [members, targetPeerId]);
 
   useEffect(() => {
-    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const showSub = Keyboard.addListener(showEvent, (e) => {
-      setKeyboardHeight(e.endCoordinates.height);
-      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80);
-    });
-    const hideSub = Keyboard.addListener(hideEvent, () => {
-      setKeyboardHeight(0);
-    });
     return () => {
-      showSub.remove();
-      hideSub.remove();
+      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     };
+  }, []);
+
+  const scrollToChat = useCallback(() => {
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = setTimeout(() => {
+      scrollRef.current?.scrollTo({ y: Math.max(0, chatCardYRef.current - 12), animated: true });
+      scrollTimerRef.current = null;
+    }, 120);
   }, []);
 
   const handleSendChat = () => {
@@ -123,7 +123,11 @@ export function RoomScreen({
   const handleCopyMessage = async (id: string, text: string) => {
     await Clipboard.setStringAsync(text);
     setCopiedMsgId(id);
-    setTimeout(() => setCopiedMsgId((curr) => (curr === id ? null : curr)), 1500);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => {
+      setCopiedMsgId((curr) => (curr === id ? null : curr));
+      copyTimerRef.current = null;
+    }, 1500);
   };
 
   const hasActive = transfers.some((t) => t.status === 'active' || t.status === 'offered');
@@ -140,18 +144,14 @@ export function RoomScreen({
   return (
     <KeyboardAvoidingView
       style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 140 : 96}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 140 : 0}
     >
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={[
-          styles.content,
-          keyboardHeight > 0 && { paddingBottom: space.xxl + 24 },
-        ]}
+        contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
       >
       <View style={[styles.stepper, { borderColor: colors.border, backgroundColor: colors.panel }]}>
         {steps.map((step) => {
@@ -307,7 +307,12 @@ export function RoomScreen({
         />
       </Card>
 
-      <Card style={styles.section}>
+      <View
+        onLayout={(e) => {
+          chatCardYRef.current = e.nativeEvent.layout.y;
+        }}
+      >
+        <Card style={styles.section}>
         <View style={styles.sectionHeadRow}>
           <View>
             <Eyebrow>Temporary chat</Eyebrow>
@@ -362,7 +367,7 @@ export function RoomScreen({
             editable={connected}
             maxLength={4000}
             returnKeyType="send"
-            onFocus={() => setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120)}
+            onFocus={scrollToChat}
             onSubmitEditing={handleSendChat}
             style={[
               styles.chatInput,
@@ -388,6 +393,7 @@ export function RoomScreen({
           </Pressable>
         </View>
       </Card>
+      </View>
 
       <View style={styles.section}>
         <Text style={[styles.sectionTitle, { color: colors.text }]}>Activity</Text>
@@ -404,12 +410,12 @@ export function RoomScreen({
                 onCancel={onCancelTransfer}
                 onSave={
                   transfer.direction === 'receive' && transfer.status === 'done'
-                    ? () => onSaveTransfer(transfer.id)
+                    ? onSaveTransfer
                     : undefined
                 }
                 onShare={
                   transfer.direction === 'receive' && transfer.status === 'done'
-                    ? () => onShareTransfer(transfer.id)
+                    ? onShareTransfer
                     : undefined
                 }
               />

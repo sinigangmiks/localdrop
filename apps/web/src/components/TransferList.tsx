@@ -23,18 +23,29 @@ export function TransferList({ transfers, onCancel, onSave, onShare, canSave }: 
   const startedAtRef = useRef<Record<string, number>>({});
   const [, setTick] = useState(0);
 
+  const hasActive = transfers.some((t) => t.status === 'active');
+
   useEffect(() => {
-    const hasActive = transfers.some((t) => t.status === 'active');
-    if (!hasActive) return;
     const now = Date.now();
+    const activeIds = new Set<string>();
     for (const t of transfers) {
+      activeIds.add(t.id);
       if (t.status === 'active' && !startedAtRef.current[t.id]) {
         startedAtRef.current[t.id] = now;
       }
     }
+    for (const id of Object.keys(startedAtRef.current)) {
+      if (!activeIds.has(id)) {
+        delete startedAtRef.current[id];
+      }
+    }
+  }, [transfers]);
+
+  useEffect(() => {
+    if (!hasActive) return;
     const timer = window.setInterval(() => setTick((v) => v + 1), 1000);
     return () => window.clearInterval(timer);
-  }, [transfers]);
+  }, [hasActive]);
 
   if (transfers.length === 0) {
     return (

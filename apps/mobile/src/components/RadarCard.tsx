@@ -41,15 +41,8 @@ export function RadarCard({
     }).start();
   }, [thumbAnim, visible]);
 
-  useEffect(() => {
-    if (peers.length === 0) {
-      setSelectedId(null);
-      return;
-    }
-    if (!selectedId || !peers.some((p) => p.id === selectedId)) {
-      setSelectedId(peers[0]!.id);
-    }
-  }, [peers, selectedId]);
+  const effectiveSelectedId =
+    selectedId && peers.some((p) => p.id === selectedId) ? selectedId : (peers[0]?.id ?? null);
 
   useEffect(() => {
     if (!visible) {
@@ -84,7 +77,7 @@ export function RadarCard({
     };
   }, [ring2Opacity, ring2Scale, ringOpacity, ringScale, visible]);
 
-  const selected = peers.find((p) => p.id === selectedId) ?? null;
+  const selected = peers.find((p) => p.id === effectiveSelectedId) ?? null;
   const groupCount = peers.filter((p) => Boolean(p.room)).length;
 
   return (
@@ -193,7 +186,7 @@ export function RadarCard({
         {peers.length > 0 ? (
           <View style={styles.nodesRow}>
             {peers.map((peer) => {
-              const isSelected = peer.id === selectedId;
+              const isSelected = peer.id === effectiveSelectedId;
               const hasRoom = Boolean(peer.room);
               const isGroup = Boolean(peer.room?.isGroup);
               return (
@@ -347,72 +340,6 @@ const styles = StyleSheet.create({
     padding: space.md,
     gap: space.md,
     overflow: 'hidden',
-  },
-  crosshairH: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: '50%',
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-  },
-  crosshairV: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: '50%',
-    width: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-  },
-  orbitInner: {
-    position: 'absolute',
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(255, 255, 255, 0.2)',
-  },
-  orbitOuter: {
-    position: 'absolute',
-    width: 168,
-    height: 168,
-    borderRadius: 84,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(255, 255, 255, 0.16)',
-  },
-  hudBadge: {
-    position: 'absolute',
-    top: 10,
-    left: 12,
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(12, 8, 7, 0.6)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
-  },
-  hudText: {
-    color: 'rgba(255, 255, 255, 0.9)',
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-  },
-  sweepArmWrap: {
-    position: 'absolute',
-    width: 220,
-    height: 220,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sweepSector: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    width: 110,
-    height: 110,
-    borderTopRightRadius: 110,
   },
   ring: {
     position: 'absolute',

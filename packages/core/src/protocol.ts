@@ -73,11 +73,6 @@ export interface RouteMessage {
   targetPeerId?: string;
 }
 
-export interface HostHandoffMessage {
-  t: 'host-handoff';
-  newHostId: string;
-}
-
 export interface PingMessage {
   t: 'ping';
   ts: number;
@@ -121,8 +116,7 @@ export type ControlMessage =
   | RequestDropMessage
   | ChatMessage
   | RosterMessage
-  | RouteMessage
-  | HostHandoffMessage;
+  | RouteMessage;
 
 export function encodeControl(message: ControlMessage): string {
   return JSON.stringify(message);
@@ -189,7 +183,7 @@ export function parseControl(raw: string): ControlMessage | null {
     }
     case 'offer': {
       if (!isString(parsed.transferId) || !Array.isArray(parsed.files)) return null;
-      if (!isNumber(parsed.totalBytes) || !isNumber(parsed.chunkSize)) return null;
+      if (!isNumber(parsed.totalBytes) || parsed.totalBytes < 0 || !isNumber(parsed.chunkSize)) return null;
       if (!Number.isInteger(parsed.chunkSize) || parsed.chunkSize < MIN_CHUNK_SIZE) return null;
       const files: FileMeta[] = [];
       for (const candidate of parsed.files) {
@@ -225,7 +219,13 @@ export function parseControl(raw: string): ControlMessage | null {
       return message;
     }
     case 'progress': {
-      if (!isString(parsed.transferId) || !isNumber(parsed.fileId) || !isNumber(parsed.received)) {
+      if (
+        !isString(parsed.transferId) ||
+        !isNumber(parsed.fileId) ||
+        parsed.fileId < 0 ||
+        !isNumber(parsed.received) ||
+        parsed.received < 0
+      ) {
         return null;
       }
       return {
@@ -254,10 +254,6 @@ export function parseControl(raw: string): ControlMessage | null {
       const msg: RouteMessage = { t: 'route' };
       if (isString(parsed.targetPeerId)) msg.targetPeerId = parsed.targetPeerId.slice(0, 64);
       return msg;
-    }
-    case 'host-handoff': {
-      if (!isString(parsed.newHostId)) return null;
-      return { t: 'host-handoff', newHostId: parsed.newHostId.slice(0, 64) };
     }
     case 'ping': {
       if (!isNumber(parsed.ts)) return null;
@@ -316,19 +312,25 @@ export function encodeFrame(
 ): ArrayBuffer {
   const source = payload instanceof Uint8Array ? payload : new Uint8Array(payload);
   const frame = new Uint8Array(FRAME_HEADER_BYTES + source.byteLength);
-  const view = new DataView(frame.buffer);
-  view.setUint16(0, fileId, false);
-  view.setUint32(2, chunkIndex, false);
+  frame[0] = (fileId >>> 8) & 0xff;
+  frame[1] = fileId & 0xff;
+  frame[2] = (chunkIndex >>> 24) & 0xff;
+  frame[3] = (chunkIndex >>> 16) & 0xff;
+  frame[4] = (chunkIndex >>> 8) & 0xff;
+  frame[5] = chunkIndex & 0xff;
   frame.set(source, FRAME_HEADER_BYTES);
   return frame.buffer;
 }
 
 export function decodeFrame(buffer: ArrayBuffer): DecodedFrame | null {
   if (buffer.byteLength < FRAME_HEADER_BYTES) return null;
-  const view = new DataView(buffer);
+  const bytes = new Uint8Array(buffer);
+  const fileId = (bytes[0]! << 8) | bytes[1]!;
+  const chunkIndex =
+    ((bytes[2]! << 24) | (bytes[3]! << 16) | (bytes[4]! << 8) | bytes[5]!) >>> 0;
   return {
-    fileId: view.getUint16(0, false),
-    chunkIndex: view.getUint32(2, false),
+    fileId,
+    chunkIndex,
     payload: new Uint8Array(buffer, FRAME_HEADER_BYTES),
   };
 }

@@ -124,11 +124,22 @@ export function SettingsModal({
     };
   }, []);
 
+  const handleClose = () => {
+    if (serverTimerRef.current) {
+      clearTimeout(serverTimerRef.current);
+      serverTimerRef.current = null;
+    }
+    if (serverDraft !== customServer) {
+      onCustomServerChange(serverDraft);
+    }
+    onClose();
+  };
+
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={handleClose}>
       <KeyboardAvoidingView
         style={[styles.backdrop, { backgroundColor: colors.overlay }]}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View
           style={[
@@ -141,7 +152,7 @@ export function SettingsModal({
               <Eyebrow>Settings</Eyebrow>
               <Text style={[styles.title, { color: colors.text }]}>Preferences &amp; updates</Text>
             </View>
-            <Pressable onPress={onClose} hitSlop={8}>
+            <Pressable onPress={handleClose} hitSlop={8}>
               <Text style={[styles.doneText, { color: colors.orange }]}>Done</Text>
             </Pressable>
           </View>

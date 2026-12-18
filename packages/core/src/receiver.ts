@@ -58,6 +58,7 @@ export class TransferReceiver {
 
   /** Registers the files announced in the offer. Must run before frames arrive. */
   setFiles(files: readonly FileMeta[], chunkSize: number = DEFAULT_CHUNK_SIZE): void {
+    this.dispose();
     this.chunkSize = Math.max(MIN_CHUNK_SIZE, chunkSize);
     this.states = new Map();
     this.totalBytes = 0;
@@ -151,10 +152,20 @@ export class TransferReceiver {
     if (state.settled) return;
 
     if (!state.sink) {
-      state.sink = await this.options.createSink(state.meta);
+      const sink = await this.options.createSink(state.meta);
+      if (state.settled) {
+        try {
+          void sink.abort?.();
+        } catch {
+          // Ignore cleanup failures.
+        }
+        return;
+      }
+      state.sink = sink;
     }
 
     await state.sink.write(payload);
+    if (state.settled) return;
     state.receivedChunks += 1;
     state.receivedBytes += payload.byteLength;
     this.totalBytesReceived += payload.byteLength;

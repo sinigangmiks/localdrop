@@ -83,9 +83,12 @@ export function Room({
       depth = Math.max(0, depth - 1);
       if (depth === 0) setWindowDragging(false);
     };
-    const onDrop = (event: DragEvent) => {
+    const resetDrag = () => {
       depth = 0;
       setWindowDragging(false);
+    };
+    const onDrop = (event: DragEvent) => {
+      resetDrag();
       if (!event.dataTransfer?.files?.length) return;
       event.preventDefault();
       onSendFiles(Array.from(event.dataTransfer.files), targetPeerId === 'all' ? undefined : targetPeerId);
@@ -95,11 +98,15 @@ export function Room({
     window.addEventListener('dragover', onDragOver);
     window.addEventListener('dragleave', onDragLeave);
     window.addEventListener('drop', onDrop);
+    window.addEventListener('dragend', resetDrag);
+    window.addEventListener('blur', resetDrag);
     return () => {
       window.removeEventListener('dragenter', onDragEnter);
       window.removeEventListener('dragover', onDragOver);
       window.removeEventListener('dragleave', onDragLeave);
       window.removeEventListener('drop', onDrop);
+      window.removeEventListener('dragend', resetDrag);
+      window.removeEventListener('blur', resetDrag);
     };
   }, [connected, onSendFiles, targetPeerId]);
 
@@ -205,7 +212,13 @@ export function Room({
           <div className="drag-overlay-card">
             <div className="drag-overlay-icon">↑</div>
             <h3>Drop files anywhere to send</h3>
-            <p>Sending directly to {peerName ?? 'your connected device'}</p>
+            <p>
+              {members.length > 1
+                ? targetPeerId === 'all'
+                  ? `Sending to everyone (${members.length} devices)`
+                  : `Sending to ${members.find((m) => m.id === targetPeerId)?.name ?? 'selected device'}`
+                : `Sending directly to ${peerName ?? 'your connected device'}`}
+            </p>
           </div>
         </div>
       )}

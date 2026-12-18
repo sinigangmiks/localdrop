@@ -1,4 +1,4 @@
-import { randomHex } from './random';
+import { fillRandom, randomHex } from './random';
 
 /**
  * Lowercase letters and digits: easy to read over a shoulder, easy to type.
@@ -12,16 +12,7 @@ const PEER_ID_PREFIX = 'ld-';
 
 /** Generates a fresh 6-character room code, e.g. `k7m2qa`. */
 export function generateRoomCode(): string {
-  const bytes = new Uint8Array(ROOM_CODE_LENGTH);
-  // Reuse the platform CSPRNG through randomHex's source of truth.
-  const cryptoObject = (globalThis as { crypto?: Crypto }).crypto;
-  if (cryptoObject && typeof cryptoObject.getRandomValues === 'function') {
-    cryptoObject.getRandomValues(bytes);
-  } else {
-    for (let index = 0; index < bytes.length; index += 1) {
-      bytes[index] = Math.floor(Math.random() * 256);
-    }
-  }
+  const bytes = fillRandom(new Uint8Array(ROOM_CODE_LENGTH));
   let code = '';
   for (const byte of bytes) {
     code += ALPHABET[byte % ALPHABET.length];
@@ -75,7 +66,7 @@ export function parseRoomFromUrl(input: string): string | null {
   const trimmed = input.trim();
   if (!trimmed) return null;
 
-  const roomPattern = /[?&]room=([a-z0-9]+)/i;
+  const roomPattern = /[?&]room=([^&#]+)/i;
   const match = roomPattern.exec(trimmed);
   if (match && match[1]) {
     const code = normalizeRoomCode(match[1]);

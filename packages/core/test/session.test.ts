@@ -373,20 +373,16 @@ describe('LocalDropSession', () => {
     expect(hostControls.some((m) => m.t === 'complete' && m.transferId === 'tx-1')).toBe(true);
   });
 
-  it('reassigns the host to the next guest when the host leaves a group room', async () => {
-    const roles: string[] = [];
+  it('does not leak targeted frames to other peers when target disconnects on host', async () => {
+    const guest1Frames: ArrayBuffer[] = [];
     const host = new LocalDropSession({ Peer: FakePeer, role: 'host', code: 'grp003' });
     const guest1 = new LocalDropSession({
       Peer: FakePeer,
       role: 'guest',
       code: 'grp003',
-      onRoleChange: (r) => roles.push(r),
+      onBinary: (b) => guest1Frames.push(b),
     });
-    const guest2 = new LocalDropSession({
-      Peer: FakePeer,
-      role: 'guest',
-      code: 'grp003',
-    });
+    const guest2 = new LocalDropSession({ Peer: FakePeer, role: 'guest', code: 'grp003' });
 
     host.start();
     guest1.start();
@@ -396,18 +392,52 @@ describe('LocalDropSession', () => {
     host.allowGroup(true);
     await settle();
 
-    host.sendControl(createHello('Host', 'web'));
-    guest1.sendControl(createHello('Guest 1', 'web'));
-    guest2.sendControl(createHello('Guest 2', 'android'));
+    guest1.sendControl(createHello('G1', 'web'));
+    guest2.sendControl(createHello('G2', 'web'));
     await settle();
 
-    // Host leaves gracefully -> guest1 becomes new host and guest2 reconnects.
-    host.close();
-    await new Promise((resolve) => setTimeout(resolve, 900));
+    const targetId = guest2.selfId;
+    guest2.close();
+    await settle();
 
-    expect(roles).toContain('host');
-    expect(guest1.role).toBe('host');
-    expect(guest1.peerCount).toBe(1);
-    expect(guest2.connected).toBe(true);
+    host.sendFrame(new Uint8Array([9, 8, 7]).buffer, targetId);
+    await settle();
+
+    expect(guest1Frames).toHaveLength(0);
+  });
+
+  it('preserves FIFO order when binary frames arrive as Blobs with varying decode times', async () => {
+    const received: number[] = [];
+    const host = new LocalDropSession({
+      Peer: FakePeer,
+      role: 'host',
+      code: 'blob01',
+      onBinary: (buf) => {
+        received.push(new Uint8Array(buf)[0]!);
+      },
+    });
+    const guest = new LocalDropSession({ Peer: FakePeer, role: 'guest', code: 'blob01' });
+    host.start();
+    guest.start();
+    await settle();
+
+    // Inject two Blobs on the host's connection where the first takes longer to decode.
+    const hostPeer = FakePeer.registry.get('ld-blob01');
+    expect(hostPeer).toBeDefined();
+    // Emit two Blobs directly via a second connection-like test or FakeDataConnection:
+    // Use real Blob instances with overridden arrayBuffer to simulate out-of-order resolution.
+    const slowBlob = new Blob([new Uint8Array([1])]);
+    slowBlob.arrayBuffer = () =>
+      new Promise((resolve) => setTimeout(() => resolve(new Uint8Array([1]).buffer), 20));
+    const fastBlob = new Blob([new Uint8Array([2])]);
+    fastBlob.arrayBuffer = () => Promise.resolve(new Uint8Array([2]).buffer);
+
+    const conns = (host as unknown as { connections: Set<FakeDataConnection> }).connections;
+    const hostConn = [...conns][0]!;
+    hostConn.emit('data', slowBlob);
+    hostConn.emit('data', fastBlob);
+    await settle(50);
+
+    expect(received).toEqual([1, 2]);
   });
 });

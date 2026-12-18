@@ -120,4 +120,73 @@ describe('RadarClient', () => {
     a.stop();
     b.stop();
   });
+
+  it('deduplicates peers reconnecting with the same selfId and hands off host role when host leaves', async () => {
+    FakeRadarPeer.hosts.clear();
+    let peersA: RadarPeer[] = [];
+    let peersB: RadarPeer[] = [];
+
+    const a = new RadarClient({
+      Peer,
+      selfId: 'dev-a',
+      name: 'Phone A',
+      platform: 'android',
+      onPeers: (p) => {
+        peersA = p;
+      },
+    });
+    const b1 = new RadarClient({
+      Peer,
+      selfId: 'dev-b',
+      name: 'Laptop B',
+      platform: 'web',
+      onPeers: (p) => {
+        peersB = p;
+      },
+    });
+
+    a.start();
+    await settle();
+    b1.start();
+    await settle();
+
+    // A second connection with the same selfId ('dev-b') should replace the first without duplicates.
+    const b2 = new RadarClient({
+      Peer,
+      selfId: 'dev-b',
+      name: 'Laptop B Reconnected',
+      platform: 'web',
+      onPeers: (p) => {
+        peersB = p;
+      },
+    });
+    b2.start();
+    await settle();
+
+    expect(peersA).toHaveLength(1);
+    expect(peersA[0]?.name).toBe('Laptop B Reconnected');
+
+    // Host A leaves -> B2 should re-elect itself as host and come back online.
+    let statusB2 = '';
+    const b3 = new RadarClient({
+      Peer,
+      selfId: 'dev-c',
+      name: 'Tablet C',
+      platform: 'ios',
+      onStatus: (s) => {
+        statusB2 = s;
+      },
+    });
+    b1.stop();
+    a.stop();
+    await settle(400);
+    b3.start();
+    await settle(100);
+
+    expect(statusB2).toBe('online');
+    expect(peersB.some((p) => p.id === 'dev-c')).toBe(true);
+
+    b2.stop();
+    b3.stop();
+  });
 });

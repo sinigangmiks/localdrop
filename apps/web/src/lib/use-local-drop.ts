@@ -114,8 +114,11 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
   const outgoingOffersRef = useRef<Map<string, OutgoingOffer>>(new Map());
   const receiverRef = useRef<ActiveReceiver | null>(null);
   const incomingRef = useRef<OfferMessage | null>(null);
+  const membersRef = useRef<GroupMember[]>([]);
   const autoJoinedRef = useRef(false);
   const savedBlobsRef = useRef<Record<string, SavedFileBlob[]>>({});
+
+  membersRef.current = members;
 
   const patchTransfer = useCallback((id: string, patch: Partial<TransferView>) => {
     setTransfers((current) =>
@@ -127,6 +130,45 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
     setTransfers((current) => [transfer, ...current]);
   }, []);
 
+  const leave = useCallback(() => {
+    clearIdleTimer();
+    sessionRef.current?.close();
+    senderRef.current?.cancel();
+    receiverRef.current?.receiver.dispose();
+
+    sessionRef.current = null;
+    senderRef.current = null;
+    activeSendTargetRef.current = null;
+    sendQueueRef.current = [];
+    queuedSendKeysRef.current.clear();
+    receiverRef.current = null;
+    outgoingOffersRef.current.clear();
+    incomingRef.current = null;
+    savedBlobsRef.current = {};
+
+    setIncomingOffer(null);
+    setTransfers([]);
+    setMessages([]);
+    setStatus('idle');
+    setPeerName(null);
+    setPeerCount(0);
+    setMembers([]);
+    setPendingGroupCount(0);
+    setError(null);
+    setCode('');
+    setPhase('home');
+  }, [clearIdleTimer]);
+
+  const touchActivity = useCallback(() => {
+    clearIdleTimer();
+    if (!sessionRef.current) return;
+    idleTimerRef.current = window.setTimeout(() => {
+      if (!sessionRef.current) return;
+      leave();
+      setNotice('Room closed after 5 minutes of inactivity.');
+    }, IDLE_TIMEOUT_MS);
+  }, [clearIdleTimer, leave]);
+
   const handleBinary = useCallback((payload: ArrayBuffer) => {
     receiverRef.current?.receiver.handleFrame(payload);
   }, []);
@@ -137,7 +179,11 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
       const next = sendQueueRef.current.shift()!;
       const outgoing = outgoingOffersRef.current.get(next.transferId);
       const session = sessionRef.current;
-      if (!outgoing || !session) continue;
+      const sendKey = `${next.transferId}:${next.targetPeerId ?? 'all'}`;
+      if (!outgoing || !session) {
+        queuedSendKeysRef.current.delete(sendKey);
+        continue;
+      }
 
       const targetPeerId = next.targetPeerId ?? outgoing.targetPeerId;
       session.setFrameTarget(targetPeerId);
@@ -155,6 +201,7 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
         },
         onDone: () => {
           session.sendControl({ t: 'complete', transferId: next.transferId, targetPeerId });
+          queuedSendKeysRef.current.delete(sendKey);
           senderRef.current = null;
           activeSendTargetRef.current = null;
           patchTransfer(next.transferId, { bytes: outgoing.totalBytes, status: 'done' });
@@ -167,6 +214,7 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
             targetPeerId,
             reason: 'sender failed',
           });
+          queuedSendKeysRef.current.delete(sendKey);
           senderRef.current = null;
           activeSendTargetRef.current = null;
           const moreQueued = sendQueueRef.current.some((q) => q.transferId === next.transferId);
@@ -182,7 +230,20 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
 
       senderRef.current = sender;
       patchTransfer(next.transferId, { bytes: 0, status: 'active' });
-      await sender.start();
+      try {
+        await sender.start();
+      } catch (cause) {
+        if (senderRef.current === sender) {
+          queuedSendKeysRef.current.delete(sendKey);
+          senderRef.current = null;
+          activeSendTargetRef.current = null;
+          patchTransfer(next.transferId, {
+            status: 'failed',
+            error: cause instanceof Error ? cause.message : 'Sending failed.',
+          });
+          void drainSendQueue();
+        }
+      }
       return;
     }
   }, [patchTransfer]);
@@ -233,7 +294,7 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
             activeSendTargetRef.current?.transferId === message.transferId ||
             sendQueueRef.current.some((q) => q.transferId === message.transferId);
           const outgoing = outgoingOffersRef.current.get(message.transferId);
-          if (!isSendingThis && outgoing && (outgoing.targetPeerId || members.length <= 1)) {
+          if (!isSendingThis && outgoing && (outgoing.targetPeerId || membersRef.current.length <= 1)) {
             outgoingOffersRef.current.delete(message.transferId);
             patchTransfer(message.transferId, { status: 'declined' });
           }
@@ -250,6 +311,11 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
 
         case 'cancel':
           sendQueueRef.current = sendQueueRef.current.filter((q) => q.transferId !== message.transferId);
+          for (const key of queuedSendKeysRef.current) {
+            if (key.startsWith(`${message.transferId}:`)) {
+              queuedSendKeysRef.current.delete(key);
+            }
+          }
           if (outgoingOffersRef.current.delete(message.transferId)) {
             if (activeSendTargetRef.current?.transferId === message.transferId) {
               senderRef.current?.cancel();
@@ -287,7 +353,7 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
           break;
       }
     },
-    [drainSendQueue, enqueueSender, members.length, patchTransfer],
+    [drainSendQueue, enqueueSender, patchTransfer, touchActivity],
   );
 
   const connect = useCallback(
@@ -345,16 +411,7 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
           setPeerCount(count);
         },
         onRosterChange: (nextMembers) => {
-          const others = nextMembers.filter((m) => m.id !== session.selfId);
-          setMembers(others);
-          if (others.length === 1) setPeerName(others[0]!.name);
-          else if (others.length === 0) setPeerName(null);
-        },
-        onRoleChange: (nextRole) => {
-          setRole(nextRole);
-          if (nextRole === 'host') {
-            setNotice('Host left — you are now the room host.');
-          }
+          setMembers(nextMembers.filter((m) => m.id !== session.selfId));
         },
       });
 
@@ -363,45 +420,6 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
     },
     [customServer, handleBinary, handleControl],
   );
-
-  const leave = useCallback(() => {
-    clearIdleTimer();
-    sessionRef.current?.close();
-    senderRef.current?.cancel();
-    receiverRef.current?.receiver.dispose();
-
-    sessionRef.current = null;
-    senderRef.current = null;
-    activeSendTargetRef.current = null;
-    sendQueueRef.current = [];
-    queuedSendKeysRef.current.clear();
-    receiverRef.current = null;
-    outgoingOffersRef.current.clear();
-    incomingRef.current = null;
-    savedBlobsRef.current = {};
-
-    setIncomingOffer(null);
-    setTransfers([]);
-    setMessages([]);
-    setStatus('idle');
-    setPeerName(null);
-    setPeerCount(0);
-    setMembers([]);
-    setPendingGroupCount(0);
-    setError(null);
-    setCode('');
-    setPhase('home');
-  }, []);
-
-  const touchActivity = useCallback(() => {
-    clearIdleTimer();
-    if (!sessionRef.current) return;
-    idleTimerRef.current = window.setTimeout(() => {
-      if (!sessionRef.current) return;
-      leave();
-      setNotice('Room closed after 5 minutes of inactivity.');
-    }, IDLE_TIMEOUT_MS);
-  }, [clearIdleTimer, leave]);
 
   const startHosting = useCallback(() => {
     connect('host', generateRoomCode());
@@ -444,12 +462,12 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
         setError('That code should be six letters or numbers. Check it and try again.');
         return;
       }
-      if (sessionRef.current && code === normalized) {
+      if (sessionRef.current && code === normalized && status !== 'closed' && status !== 'error') {
         return;
       }
       connect('guest', normalized);
     },
-    [code, connect],
+    [code, connect, status],
   );
 
   const sendFiles = useCallback(
@@ -522,18 +540,24 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
       },
       onDone: () => {
         receiverRef.current = null;
-        patchTransfer(offer.transferId, { status: 'done' });
+        patchTransfer(offer.transferId, { bytes: offer.totalBytes, status: 'done' });
       },
       onIncomplete: (file, received) => {
         setError(`"${file.name}" arrived incomplete (${received} of ${file.size} bytes).`);
       },
       onError: (cause) => {
-        setError(cause instanceof Error ? cause.message : 'Receiving failed.');
+        if (receiverRef.current?.transferId === offer.transferId) {
+          receiverRef.current = null;
+        }
+        const msg = cause instanceof Error ? cause.message : 'Receiving failed.';
+        setError(msg);
+        patchTransfer(offer.transferId, { status: 'failed', error: msg });
       },
     });
 
     receiver.setFiles(offer.files, offer.chunkSize);
     receiverRef.current = { transferId: offer.transferId, receiver };
+    touchActivity();
 
     addTransfer({
       id: offer.transferId,
@@ -549,7 +573,7 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
       transferId: offer.transferId,
       targetPeerId: offer.fromPeerId,
     });
-  }, [addTransfer, patchTransfer]);
+  }, [addTransfer, patchTransfer, touchActivity]);
 
   const declineOffer = useCallback(() => {
     const offer = incomingRef.current;
@@ -570,6 +594,11 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
     (id: string) => {
       const session = sessionRef.current;
       sendQueueRef.current = sendQueueRef.current.filter((q) => q.transferId !== id);
+      for (const key of queuedSendKeysRef.current) {
+        if (key.startsWith(`${id}:`)) {
+          queuedSendKeysRef.current.delete(key);
+        }
+      }
       if (outgoingOffersRef.current.delete(id)) {
         if (activeSendTargetRef.current?.transferId === id) {
           senderRef.current?.cancel();
@@ -643,6 +672,8 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       clearIdleTimer();
+      senderRef.current?.cancel();
+      receiverRef.current?.receiver.dispose();
       sessionRef.current?.close();
       savedBlobsRef.current = {};
     };

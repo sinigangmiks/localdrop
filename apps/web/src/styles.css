@@ -3125,7 +3125,7 @@ main {
 
 .over-notif-wrap {
   position: fixed;
-  top: 14px;
+  top: max(14px, env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
   width: min(440px, calc(100vw - 24px));
@@ -3166,7 +3166,7 @@ main {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--orange-soft);
+  background: var(--accent-soft);
   color: var(--orange);
   flex-shrink: 0;
 }

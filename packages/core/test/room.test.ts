@@ -57,6 +57,7 @@ describe('room codes', () => {
     const url = roomJoinUrl('https://drop.example/', 'K7M2QA');
     expect(url).toBe('https://drop.example/?room=k7m2qa');
     expect(parseRoomFromUrl(url)).toBe('k7m2qa');
+    expect(parseRoomFromUrl('https://drop.example/?room=K7M-2QA')).toBe('k7m2qa');
     expect(parseRoomFromUrl('  K7M-2QA ')).toBe('k7m2qa');
     expect(parseRoomFromUrl('https://drop.example/?room=nope')).toBeNull();
     expect(parseRoomFromUrl('https://drop.example/')).toBeNull();

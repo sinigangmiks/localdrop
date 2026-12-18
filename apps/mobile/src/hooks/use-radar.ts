@@ -7,7 +7,7 @@ import {
   type RadarRoomInfo,
   type RadarStatus,
 } from '@localdrop/core';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Vibration } from 'react-native';
 import { getPeerOptions, iceServers, platform } from '../lib/env';
 import { PeerImpl } from '../lib/peer';
@@ -23,6 +23,9 @@ export function useMobileRadar(deviceName: string, customServer?: string) {
   const [status, setStatus] = useState<RadarStatus>('off');
   const [peers, setPeers] = useState<RadarPeer[]>([]);
   const [incomingRequest, setIncomingRequest] = useState<RadarDropRequest | null>(null);
+  const statusRef = useRef<RadarStatus>('off');
+  statusRef.current = status;
+  const appStateRef = useRef(AppState.currentState);
 
   useEffect(() => {
     if (!visible) {
@@ -51,14 +54,7 @@ export function useMobileRadar(deviceName: string, customServer?: string) {
     radarRef.current = client;
     client.start();
 
-    const sub = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active') {
-        client.ensureAlive();
-      }
-    });
-
     return () => {
-      sub.remove();
       client.stop();
       if (radarRef.current === client) radarRef.current = null;
     };
@@ -73,6 +69,20 @@ export function useMobileRadar(deviceName: string, customServer?: string) {
       if (nameDebounceRef.current) clearTimeout(nameDebounceRef.current);
     };
   }, [deviceName]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      const prev = appStateRef.current;
+      appStateRef.current = nextState;
+      if (prev === 'background' && nextState === 'active' && visible && radarRef.current) {
+        if (statusRef.current !== 'online') {
+          radarRef.current.stop();
+          radarRef.current.start();
+        }
+      }
+    });
+    return () => sub.remove();
+  }, [visible]);
 
   const setActiveRoom = useCallback((room?: RadarRoomInfo) => {
     activeRoomRef.current = room;
@@ -90,14 +100,17 @@ export function useMobileRadar(deviceName: string, customServer?: string) {
     setIncomingRequest(null);
   }, []);
 
-  return {
-    visible,
-    setVisible,
-    setActiveRoom,
-    status,
-    peers,
-    incomingRequest,
-    dismissRequest,
-    requestDrop,
-  };
+  return useMemo(
+    () => ({
+      visible,
+      setVisible,
+      setActiveRoom,
+      status,
+      peers,
+      incomingRequest,
+      dismissRequest,
+      requestDrop,
+    }),
+    [dismissRequest, incomingRequest, peers, requestDrop, setActiveRoom, status, visible],
+  );
 }

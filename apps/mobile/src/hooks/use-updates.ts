@@ -1,6 +1,5 @@
 import * as Updates from 'expo-updates';
-import { useCallback, useEffect, useState } from 'react';
-import { Alert } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 export type UpdateState =
   | 'idle'
@@ -15,11 +14,21 @@ export function useAppUpdates(autoUpdate = true) {
   const [state, setState] = useState<UpdateState>('idle');
   const [message, setMessage] = useState<string | null>(null);
   const [lastChecked, setLastChecked] = useState<string | null>(null);
+  const inFlightRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const applyUpdate = useCallback(async () => {
     try {
       await Updates.reloadAsync();
     } catch {
+      if (!mountedRef.current) return;
       setState('error');
       setMessage('Could not restart automatically. Reopen the app to apply.');
     }
@@ -27,6 +36,7 @@ export function useAppUpdates(autoUpdate = true) {
 
   const checkForUpdate = useCallback(
     async (manual = false) => {
+      if (inFlightRef.current) return;
       if (__DEV__ || !Updates.isEnabled) {
         if (manual) {
           setState('unavailable');
@@ -35,10 +45,12 @@ export function useAppUpdates(autoUpdate = true) {
         return;
       }
 
+      inFlightRef.current = true;
       try {
         setState('checking');
         setMessage(manual ? 'Checking for updates…' : null);
         const check = await Updates.checkForUpdateAsync();
+        if (!mountedRef.current) return;
         setLastChecked(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
 
         if (!check.isAvailable) {
@@ -50,27 +62,23 @@ export function useAppUpdates(autoUpdate = true) {
         setState('downloading');
         setMessage('Downloading app update…');
         const fetched = await Updates.fetchUpdateAsync();
+        if (!mountedRef.current) return;
         if (fetched.isNew) {
           setState('ready');
           setMessage('Update downloaded and ready to apply.');
-          Alert.alert(
-            'Update ready',
-            'A new version of LocalDrop was downloaded. Restart now to apply it?',
-            [
-              { text: 'Later', style: 'cancel' },
-              { text: 'Restart now', onPress: () => void applyUpdate() },
-            ],
-          );
         } else {
           setState('up-to-date');
           if (manual) setMessage('You are on the latest version.');
         }
       } catch (cause) {
+        if (!mountedRef.current) return;
         setState('error');
         setMessage(cause instanceof Error ? cause.message : 'Could not check for updates.');
+      } finally {
+        inFlightRef.current = false;
       }
     },
-    [applyUpdate],
+    [],
   );
 
   useEffect(() => {
@@ -79,13 +87,19 @@ export function useAppUpdates(autoUpdate = true) {
     }
   }, [autoUpdate, checkForUpdate]);
 
-  return {
-    state,
-    message,
-    lastChecked,
-    channel: Updates.channel ?? 'preview',
-    runtimeVersion: Updates.runtimeVersion ?? '0.1.0',
-    checkNow: () => void checkForUpdate(true),
-    applyUpdate: () => void applyUpdate(),
-  };
+  const checkNow = useCallback(() => void checkForUpdate(true), [checkForUpdate]);
+  const triggerApply = useCallback(() => void applyUpdate(), [applyUpdate]);
+
+  return useMemo(
+    () => ({
+      state,
+      message,
+      lastChecked,
+      channel: Updates.channel ?? 'preview',
+      runtimeVersion: Updates.runtimeVersion ?? '0.1.0',
+      checkNow,
+      applyUpdate: triggerApply,
+    }),
+    [checkNow, lastChecked, message, state, triggerApply],
+  );
 }

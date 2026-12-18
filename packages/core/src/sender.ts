@@ -84,7 +84,10 @@ export class TransferSender {
     this.onFileDone = options.onFileDone;
     this.onDone = options.onDone;
     this.onError = options.onError;
-    this.totalBytes = options.files.reduce((total, file) => total + file.meta.size, 0);
+    this.totalBytes = options.files.reduce(
+      (total, file) => total + (Number.isFinite(file.meta.size) && file.meta.size > 0 ? file.meta.size : 0),
+      0,
+    );
   }
 
   get isCancelled(): boolean {
@@ -123,8 +126,11 @@ export class TransferSender {
               );
             }
 
-            await this.drain();
-            if (this.cancelled) return;
+            const buffered = this.channel.bufferedAmount();
+            if (buffered > this.highWaterMark) {
+              await this.drain(buffered);
+              if (this.cancelled) return;
+            }
 
             this.channel.send(encodeFrame(file.meta.id, index, payload));
             fileBytesSent += length;
@@ -145,6 +151,7 @@ export class TransferSender {
           file.dispose?.();
         }
 
+        if (this.cancelled) return;
         this.onFileDone?.(file);
       }
 
@@ -154,14 +161,21 @@ export class TransferSender {
     }
   }
 
-  private async drain(): Promise<void> {
-    const startedAt = Date.now();
-    while (!this.cancelled && this.channel.bufferedAmount() > this.highWaterMark) {
-      if (Date.now() - startedAt > this.drainTimeoutMs) {
+  private async drain(initialBuffered?: number): Promise<void> {
+    let lastProgressAt = Date.now();
+    let lastBuffered = initialBuffered ?? this.channel.bufferedAmount();
+    while (!this.cancelled && lastBuffered > this.highWaterMark) {
+      const now = Date.now();
+      if (now - lastProgressAt > this.drainTimeoutMs) {
         throw new Error('The connection stalled: queued data never drained.');
       }
+      await this.sleep(lastBuffered > this.highWaterMark * 2 ? 10 : 3);
+      if (this.cancelled) return;
       const buffered = this.channel.bufferedAmount();
-      await this.sleep(buffered > this.highWaterMark * 2 ? 10 : 3);
+      if (buffered < lastBuffered) {
+        lastProgressAt = Date.now();
+      }
+      lastBuffered = buffered;
     }
   }
 }
