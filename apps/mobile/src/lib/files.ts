@@ -520,7 +520,6 @@ const DEFAULT_PREFS: StoredPrefs = {
 
 const ACCENT_MIGRATION: Record<string, string> = {
   monochrome: 'obsidian',
-  glass: 'cobalt',
   sunset: 'rose',
   aurora: 'emerald',
   cyber: 'amethyst',

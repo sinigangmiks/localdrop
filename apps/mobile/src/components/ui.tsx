@@ -137,6 +137,7 @@ export function Button({
           {
             borderRadius: buttonRadius,
             borderColor: variant === 'primary' ? 'transparent' : colors.borderStrong,
+            shadowColor: variant === 'primary' ? colors.orange : '#000',
             backgroundColor:
               variant === 'primary'
                 ? colors.orange
@@ -144,6 +145,7 @@ export function Button({
                   ? 'transparent'
                   : colors.panelStrong,
           },
+          variant === 'primary' && styles.buttonPrimaryShadow,
         ]}
       >
         {variant === 'primary' ? (
@@ -257,6 +259,12 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: {
     opacity: 0.45,
+  },
+  buttonPrimaryShadow: {
+    shadowOpacity: 0.28,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
   },
   buttonLabel: {
     fontSize: 14.5,

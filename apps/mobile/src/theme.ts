@@ -6,6 +6,7 @@ export type TextScale = 'normal' | 'large';
 
 export type AccentPreset =
   | 'ember'
+  | 'glass'
   | 'obsidian'
   | 'cobalt'
   | 'rose'
@@ -31,6 +32,13 @@ export const ACCENT_HEX: Record<AccentPreset, ThemePalette> = {
     onAccent: '#ffffff',
     heroGradient: ['#7f1009', '#c82313', '#ff6b1a'],
     label: 'Ember',
+  },
+  glass: {
+    primary: '#0284c7',
+    secondary: '#38bdf8',
+    onAccent: '#ffffff',
+    heroGradient: ['#0c192c', '#0f294a', '#0284c7'],
+    label: 'Liquid Glass',
   },
   obsidian: {
     primary: '#e4e4e7',
@@ -61,16 +69,16 @@ export const ACCENT_HEX: Record<AccentPreset, ThemePalette> = {
     label: 'Emerald Nord',
   },
   amethyst: {
-    primary: '#a855f7',
-    secondary: '#7e22ce',
+    primary: '#9333ea',
+    secondary: '#6366f1',
     onAccent: '#ffffff',
     heroGradient: ['#2e1065', '#6b21a8', '#9333ea'],
     label: 'Amethyst Dusk',
   },
   amber: {
-    primary: '#f59e0b',
-    secondary: '#b45309',
-    onAccent: '#1c0f00',
+    primary: '#d97706',
+    secondary: '#92400e',
+    onAccent: '#ffffff',
     heroGradient: ['#451a03', '#92400e', '#d97706'],
     label: 'Amber Gold',
   },
@@ -151,6 +159,10 @@ const THEME_SURFACES: Record<
     dark: { bg: '#0c0807', panel: '#161110', panelStrong: '#221a18', inputBg: '#120d0c', sheetBg: '#1a1311', muted: '#c7b0a9' },
     light: { bg: '#fbf6f3', panel: '#ffffff', panelStrong: '#f3e7e0', inputBg: '#f6ede8', sheetBg: '#ffffff', muted: '#5f433c' },
   },
+  glass: {
+    dark: { bg: '#060d18', panel: 'rgba(255, 255, 255, 0.08)', panelStrong: 'rgba(255, 255, 255, 0.15)', inputBg: 'rgba(15, 23, 42, 0.62)', sheetBg: '#0f1b2e', muted: '#b4c6e0' },
+    light: { bg: '#eaf3ff', panel: 'rgba(255, 255, 255, 0.80)', panelStrong: 'rgba(255, 255, 255, 0.94)', inputBg: 'rgba(255, 255, 255, 0.90)', sheetBg: '#f4f8ff', muted: '#3b4e68' },
+  },
   obsidian: {
     dark: { bg: '#09090b', panel: '#141417', panelStrong: '#202026', inputBg: '#0e0e11', sheetBg: '#16161a', muted: '#a1a1aa' },
     light: { bg: '#f4f4f5', panel: '#ffffff', panelStrong: '#e4e4e7', inputBg: '#fafafa', sheetBg: '#ffffff', muted: '#52525b' },
@@ -208,13 +220,21 @@ export function buildColors(mode: ThemeMode, accent: AccentPreset, highContrast 
     ? mode === 'dark'
       ? 'rgba(255, 255, 255, 0.28)'
       : 'rgba(15, 15, 15, 0.28)'
-    : base.border;
+    : accent === 'glass'
+      ? mode === 'dark'
+        ? 'rgba(255, 255, 255, 0.22)'
+        : 'rgba(15, 23, 42, 0.12)'
+      : base.border;
 
   const borderStrong = highContrast
     ? mode === 'dark'
       ? 'rgba(255, 255, 255, 0.45)'
       : 'rgba(15, 15, 15, 0.45)'
-    : base.borderStrong;
+    : accent === 'glass'
+      ? mode === 'dark'
+        ? 'rgba(255, 255, 255, 0.34)'
+        : 'rgba(15, 23, 42, 0.22)'
+      : base.borderStrong;
 
   return {
     ...base,

@@ -76,6 +76,7 @@ interface SettingsModalProps {
 
 const ACCENTS: AccentPreset[] = [
   'ember',
+  'glass',
   'obsidian',
   'cobalt',
   'rose',

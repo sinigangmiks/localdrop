@@ -82,6 +82,8 @@ export function QuickDropWidget({
             {
               backgroundColor: colors.sheetBg,
               borderColor: colors.borderStrong,
+              borderTopColor: 'rgba(255, 255, 255, 0.28)',
+              shadowColor: colors.orange,
             },
           ]}
         >
@@ -170,6 +172,8 @@ export function QuickDropWidget({
             {
               backgroundColor: colors.sheetBg,
               borderColor: colors.borderStrong,
+              borderTopColor: 'rgba(255, 255, 255, 0.28)',
+              shadowColor: colors.orange,
             },
           ]}
         >

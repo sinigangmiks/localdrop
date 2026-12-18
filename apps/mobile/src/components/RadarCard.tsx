@@ -204,7 +204,7 @@ export function RadarCard({
                       backgroundColor: isSelected
                         ? '#ffffff'
                         : hasRoom
-                          ? 'rgba(255, 107, 26, 0.34)'
+                          ? colors.panelStrong
                           : 'rgba(255, 255, 255, 0.16)',
                     },
                   ]}

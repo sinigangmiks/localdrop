@@ -2,7 +2,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useCallback, useEffect, useRef } from 'react';
 import { Modal, StyleSheet, Text, View } from 'react-native';
 import { colors, radius, space } from '../theme';
-import { Button } from './ui';
+import { Button, useTheme } from './ui';
 
 interface ScannerModalProps {
   visible: boolean;
@@ -11,6 +11,7 @@ interface ScannerModalProps {
 }
 
 export function ScannerModal({ visible, onClose, onScanned }: ScannerModalProps) {
+  const { colors: themeColors } = useTheme();
   const [permission, requestPermission] = useCameraPermissions();
   const handled = useRef(false);
 
@@ -51,7 +52,7 @@ export function ScannerModal({ visible, onClose, onScanned }: ScannerModalProps)
           </View>
         )}
 
-        <View style={styles.frame} pointerEvents="none" />
+        <View style={[styles.frame, { borderColor: themeColors.orange }]} pointerEvents="none" />
 
         <View style={styles.footer}>
           <Text style={styles.hint}>Point the camera at the QR code on the other device.</Text>

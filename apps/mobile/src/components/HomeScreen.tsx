@@ -70,7 +70,7 @@ export function HomeScreen({
             onPress={onHost}
             onPressIn={() => bounce(hostScale, 0.955)}
             onPressOut={() => bounce(hostScale, 1)}
-            style={styles.pillAction}
+            style={[styles.pillAction, { shadowColor: colors.orange }]}
           >
             <LinearGradient
               colors={[colors.orange, colors.red]}

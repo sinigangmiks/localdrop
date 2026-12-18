@@ -40,13 +40,14 @@ const TABS: { id: SettingsTab; label: string }[] = [
 
 const ACCENTS: { id: AccentPreset; label: string; swatch: string }[] = [
   { id: 'ember', label: 'Default Ember', swatch: 'linear-gradient(135deg, #ff6b1a, #dc2626)' },
+  { id: 'glass', label: 'Liquid Glass', swatch: 'linear-gradient(135deg, #38bdf8, #0284c7)' },
   { id: 'obsidian', label: 'Obsidian', swatch: 'linear-gradient(135deg, #e4e4e7, #3f3f46)' },
   { id: 'cobalt', label: 'Cobalt Glass', swatch: 'linear-gradient(135deg, #38bdf8, #2563eb)' },
   { id: 'rose', label: 'Midnight Rose', swatch: 'linear-gradient(135deg, #fb7185, #be123c)' },
   { id: 'emerald', label: 'Emerald Nord', swatch: 'linear-gradient(135deg, #10b981, #047857)' },
-  { id: 'amethyst', label: 'Amethyst Dusk', swatch: 'linear-gradient(135deg, #c084fc, #7c3aed)' },
-  { id: 'amber', label: 'Amber Gold', swatch: 'linear-gradient(135deg, #fbbf24, #d97706)' },
-  { id: 'ruby', label: 'Ruby Flame', swatch: 'linear-gradient(135deg, #f43f5e, #9f1239)' },
+  { id: 'amethyst', label: 'Amethyst Dusk', swatch: 'linear-gradient(135deg, #9333ea, #6366f1)' },
+  { id: 'amber', label: 'Amber Gold', swatch: 'linear-gradient(135deg, #f59e0b, #b45309)' },
+  { id: 'ruby', label: 'Ruby Flame', swatch: 'linear-gradient(135deg, #e11d48, #9f1239)' },
 ];
 
 const AVATAR_PRESETS: { id: string; label: string; glyph: string; c1: string; c2: string }[] = [

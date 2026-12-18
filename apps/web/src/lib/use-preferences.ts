@@ -7,6 +7,7 @@ export type RadiusStyle = 'sharp' | 'rounded' | 'pill';
 export type TextScale = 'normal' | 'large';
 export type AccentPreset =
   | 'ember'
+  | 'glass'
   | 'obsidian'
   | 'cobalt'
   | 'rose'
@@ -18,17 +19,19 @@ export type IconStyle = 'arrows' | 'bolt' | 'orb' | 'pulse';
 
 const ACCENT_FAVICON_COLORS: Record<AccentPreset, [string, string]> = {
   ember: ['#ff6b1a', '#dc2626'],
+  glass: ['#38bdf8', '#0284c7'],
   obsidian: ['#e4e4e7', '#3f3f46'],
   cobalt: ['#38bdf8', '#2563eb'],
   rose: ['#fb7185', '#be123c'],
   emerald: ['#10b981', '#047857'],
-  amethyst: ['#c084fc', '#7c3aed'],
-  amber: ['#fbbf24', '#d97706'],
-  ruby: ['#f43f5e', '#9f1239'],
+  amethyst: ['#9333ea', '#6366f1'],
+  amber: ['#f59e0b', '#b45309'],
+  ruby: ['#e11d48', '#9f1239'],
 };
 
 const LEGACY_ACCENT_MAP: Record<string, AccentPreset> = {
   ember: 'ember',
+  glass: 'glass',
   obsidian: 'obsidian',
   cobalt: 'cobalt',
   rose: 'rose',
@@ -38,7 +41,6 @@ const LEGACY_ACCENT_MAP: Record<string, AccentPreset> = {
   ruby: 'ruby',
   solar: 'amber',
   crimson: 'ruby',
-  glass: 'cobalt',
   monochrome: 'obsidian',
   aurora: 'emerald',
   cyber: 'amethyst',
