@@ -2,12 +2,18 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { copyText } from '../lib/clipboard';
 import type { SessionChatMessage } from '../lib/use-local-drop';
 
+const REACTION_EMOJIS = ['👍', '❤️', '🔥', '🎉', '⚡'] as const;
+
 interface TempChatProps {
   messages: SessionChatMessage[];
   peerName: string | null;
   selfAvatar?: string;
   connected: boolean;
   onSend: (text: string) => void;
+  reactions?: Record<string, Record<string, number>>;
+  onReact?: (targetId: string, emoji: string) => void;
+  typingPeers?: string[];
+  onTyping?: (active: boolean) => void;
   pastedText?: { text: string; seq: number } | null;
 }
 
@@ -17,6 +23,10 @@ export function TempChat({
   selfAvatar,
   connected,
   onSend,
+  reactions,
+  onReact,
+  typingPeers = [],
+  onTyping,
   pastedText,
 }: TempChatProps) {
   const [draft, setDraft] = useState('');
@@ -46,7 +56,22 @@ export function TempChat({
     event.preventDefault();
     if (!connected || !draft.trim()) return;
     onSend(draft);
+    onTyping?.(false);
     setDraft('');
+  };
+
+  const handlePasteAndSend = async () => {
+    if (!connected) return;
+    try {
+      const text = (await navigator.clipboard?.readText())?.trim();
+      if (text) {
+        onSend(text);
+        return;
+      }
+    } catch {
+      // Clipboard read may be blocked; focus input so user can paste manually.
+    }
+    inputRef.current?.focus();
   };
 
   const handleCopy = async (id: string, text: string) => {
@@ -74,6 +99,7 @@ export function TempChat({
           {messages.map((msg) => {
             const label = msg.sender === 'me' ? 'You' : msg.senderName ?? peerName ?? 'Peer';
             const avatar = msg.sender === 'me' ? msg.senderAvatar || selfAvatar : msg.senderAvatar;
+            const msgReactions = reactions?.[msg.id] ?? {};
             return (
               <li key={msg.id} className={`chat-bubble ${msg.sender === 'me' ? 'is-me' : 'is-peer'}`}>
                 <div className="chat-meta">
@@ -93,6 +119,25 @@ export function TempChat({
                 </div>
                 <p className="chat-text">{msg.text}</p>
                 <div className="chat-actions">
+                  {connected && onReact && (
+                    <div className="reaction-bar" role="group" aria-label="React to message">
+                      {REACTION_EMOJIS.map((emoji) => {
+                        const count = msgReactions[emoji] ?? 0;
+                        return (
+                          <button
+                            key={emoji}
+                            type="button"
+                            className={`reaction-pill ${count > 0 ? 'has-count' : ''}`}
+                            onClick={() => onReact(msg.id, emoji)}
+                            aria-label={`React with ${emoji}${count > 0 ? ` (${count})` : ''}`}
+                          >
+                            <span>{emoji}</span>
+                            {count > 0 && <span className="reaction-count">{count}</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                   <button
                     type="button"
                     className="link-button chat-copy-btn"
@@ -107,12 +152,39 @@ export function TempChat({
         </ul>
       )}
 
+      {connected && (
+        <div className="chat-snippets" aria-label="Quick snippets">
+          <button type="button" className="snippet-chip" onClick={() => onSend('👋')}>
+            👋 Wave
+          </button>
+          <button type="button" className="snippet-chip" onClick={() => onSend('⚡ Ready for drop')}>
+            ⚡ Ready for drop
+          </button>
+          <button type="button" className="snippet-chip" onClick={() => void handlePasteAndSend()}>
+            📋 Paste &amp; send
+          </button>
+        </div>
+      )}
+
+      {typingPeers.length > 0 && (
+        <div className="typing-indicator" aria-live="polite">
+          {typingPeers.length === 1
+            ? `${typingPeers[0]} is typing…`
+            : `${typingPeers.length} people are typing…`}
+        </div>
+      )}
+
       <form className="chat-form" onSubmit={submit}>
         <input
           ref={inputRef}
           type="text"
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            const val = event.target.value;
+            setDraft(val);
+            onTyping?.(val.trim().length > 0);
+          }}
+          onBlur={() => onTyping?.(false)}
           placeholder={connected ? 'Paste a link or type a quick note…' : 'Waiting for connection…'}
           disabled={!connected}
           maxLength={4000}

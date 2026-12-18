@@ -1,5 +1,5 @@
-import type { GroupMember, SessionStatus } from '@localdrop/core';
-import { useEffect, useState } from 'react';
+import { formatBytes, type GroupMember, type SessionStatus } from '@localdrop/core';
+import { useEffect, useRef, useState } from 'react';
 import type { TransferView } from '../lib/types';
 import type { SessionChatMessage } from '../lib/use-local-drop';
 import { CodePanel } from './CodePanel';
@@ -19,10 +19,14 @@ interface RoomProps {
   selfAvatar?: string;
   transfers: TransferView[];
   messages: SessionChatMessage[];
+  reactions: Record<string, Record<string, number>>;
+  typingPeers: string[];
   connected: boolean;
   autoCopyCode: boolean;
   onSendFiles: (files: File[], targetPeerId?: string) => void;
   onSendChat: (text: string) => void;
+  onReact: (targetId: string, emoji: string) => void;
+  onTyping: (active: boolean) => void;
   onRequestFiles: () => void;
   onCancel: (id: string) => void;
   onSave: (id: string) => void;
@@ -45,10 +49,14 @@ export function Room({
   selfAvatar,
   transfers,
   messages,
+  reactions,
+  typingPeers,
   connected,
   autoCopyCode,
   onSendFiles,
   onSendChat,
+  onReact,
+  onTyping,
   onRequestFiles,
   onCancel,
   onSave,
@@ -63,8 +71,23 @@ export function Room({
   const [targetPeerId, setTargetPeerId] = useState<string>('all');
   const [pastedText, setPastedText] = useState<{ text: string; seq: number } | null>(null);
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
+  const [celebrate, setCelebrate] = useState(false);
+  const prevDoneFilesRef = useRef(0);
 
   const hasPendingTransfer = transfers.some((t) => t.status === 'active' || t.status === 'offered');
+  const doneTransfers = transfers.filter((t) => t.status === 'done');
+  const doneFileCount = doneTransfers.reduce((sum, t) => sum + t.files.length, 0);
+  const doneBytes = doneTransfers.reduce((sum, t) => sum + t.totalBytes, 0);
+
+  useEffect(() => {
+    if (doneFileCount > prevDoneFilesRef.current) {
+      setCelebrate(true);
+      const timer = window.setTimeout(() => setCelebrate(false), 1200);
+      prevDoneFilesRef.current = doneFileCount;
+      return () => window.clearTimeout(timer);
+    }
+    prevDoneFilesRef.current = doneFileCount;
+  }, [doneFileCount]);
 
   useEffect(() => {
     if (!hasPendingTransfer && confirmLeaveOpen) {
@@ -215,11 +238,18 @@ function formatPlatform(platform?: string): string {
                 <span className="eyebrow">Transfer</span>
                 <h2>{connected ? 'Send files' : 'Standing by'}</h2>
               </div>
-              {connected && (
-                <button type="button" className="btn ghost btn-sm" onClick={onRequestFiles}>
-                  Request files
-                </button>
-              )}
+              <div className="row-head-actions">
+                {doneFileCount > 0 && (
+                  <span className={`session-stats-badge ${celebrate ? 'is-celebrating' : ''}`}>
+                    {doneFileCount} {doneFileCount === 1 ? 'file' : 'files'} · {formatBytes(doneBytes)} transferred
+                  </span>
+                )}
+                {connected && (
+                  <button type="button" className="btn ghost btn-sm" onClick={onRequestFiles}>
+                    Request files
+                  </button>
+                )}
+              </div>
             </div>
 
             {connected && members.length > 1 && (
@@ -256,6 +286,8 @@ function formatPlatform(platform?: string): string {
               onSave={onSave}
               onShare={onShare}
               canSave={canSave}
+              reactions={reactions}
+              onReact={onReact}
             />
           </div>
         </div>
@@ -315,6 +347,10 @@ function formatPlatform(platform?: string): string {
             selfAvatar={selfAvatar}
             connected={connected}
             onSend={onSendChat}
+            reactions={reactions}
+            onReact={onReact}
+            typingPeers={typingPeers}
+            onTyping={onTyping}
             pastedText={pastedText}
           />
         </div>

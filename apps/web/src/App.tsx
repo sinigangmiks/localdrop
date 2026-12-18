@@ -1,6 +1,7 @@
 import type { SessionStatus } from '@localdrop/core';
 import { parseRoomFromUrl } from '@localdrop/core';
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CommandPalette, type CommandItem } from './components/CommandPalette';
 import { BrandIcon, CustomizeModal } from './components/CustomizeModal';
 import { Home } from './components/Home';
 import {
@@ -14,7 +15,9 @@ import {
 } from './components/Icons';
 import { IncomingOffer } from './components/IncomingOffer';
 import { OverAppNotif, type OverAppNotification } from './components/OverAppNotif';
+import { QuickDropWidget } from './components/QuickDropWidget';
 import { Room } from './components/Room';
+import { copyText } from './lib/clipboard';
 
 const ScannerModal = lazy(() =>
   import('./components/ScannerModal').then((m) => ({ default: m.ScannerModal })),
@@ -55,6 +58,10 @@ export default function App() {
   const { prefs, update, toggleTheme, reset } = usePreferences();
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [canInstall, setCanInstall] = useState(false);
+  const installPromptRef = useRef<{ prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> } | null>(null);
+  const autoActionRef = useRef(false);
   const [notifPerm, setNotifPerm] = useState(notificationPermission);
   const [overNotif, setOverNotif] = useState<OverAppNotification | null>(null);
   const [isOffline, setIsOffline] = useState(() =>
@@ -81,7 +88,7 @@ export default function App() {
     const onOffline = () => setIsOffline(true);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
-    return () => {
+  return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };
@@ -94,11 +101,11 @@ export default function App() {
       event.returnValue = '';
     };
     window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [drop.phase, hasPendingTransfer]);
 
   useEffect(() => {
-    return () => {
+  return () => {
       if (overNotifTimerRef.current) window.clearTimeout(overNotifTimerRef.current);
     };
   }, []);
@@ -247,8 +254,139 @@ export default function App() {
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+  return () => window.removeEventListener('keydown', onKeyDown);
   }, [drop.pendingGroupCount, drop.respondGroupRequest, hasDropRequest, nearby.dismissRequest]);
+
+  useEffect(() => {
+    const onBeforeInstall = (event: Event) => {
+      event.preventDefault();
+      installPromptRef.current = event as unknown as {
+        prompt: () => Promise<void>;
+        userChoice: Promise<{ outcome: string }>;
+      };
+      setCanInstall(true);
+    };
+    const onInstalled = () => {
+      installPromptRef.current = null;
+      setCanInstall(false);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = useCallback(async () => {
+    const promptEvent = installPromptRef.current;
+    if (!promptEvent) return;
+    try {
+      await promptEvent.prompt();
+      await promptEvent.userChoice;
+    } finally {
+      installPromptRef.current = null;
+      setCanInstall(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (autoActionRef.current) return;
+    const action = new URLSearchParams(window.location.search).get('action');
+    if (!action) return;
+    autoActionRef.current = true;
+    if (action === 'host') {
+      drop.startHosting();
+    } else if (action === 'scan') {
+      setScannerOpen(true);
+    }
+  }, [drop.startHosting]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setPaletteOpen((prev) => !prev);
+        return;
+      }
+      if (event.key === '?' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        const active = document.activeElement;
+        const isEditing =
+          active instanceof HTMLInputElement ||
+          active instanceof HTMLTextAreaElement ||
+          (active instanceof HTMLElement && active.isContentEditable);
+        if (!isEditing) {
+          event.preventDefault();
+          setPaletteOpen(true);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const commandItems = useMemo<CommandItem[]>(() => {
+    const list: CommandItem[] = [];
+    if (drop.phase === 'home') {
+      list.push({
+        id: 'create-drop',
+        label: 'Create drop',
+        shortcut: 'H',
+        run: drop.startHosting,
+      });
+      list.push({
+        id: 'scan-qr',
+        label: 'Scan QR code',
+        shortcut: 'S',
+        run: () => setScannerOpen(true),
+      });
+    } else {
+      list.push({
+        id: 'copy-code',
+        label: 'Copy room code',
+        run: () => {
+          void copyText(drop.code).then((ok) => {
+            if (ok) pushOverNotif({ title: 'Copied', body: `Room code ${drop.code} copied.`, tone: 'live' });
+          });
+        },
+      });
+      list.push({
+        id: 'send-files',
+        label: 'Send files…',
+        disabled: !connected,
+        run: () => {
+          const input = document.querySelector<HTMLInputElement>('.dropzone input[type="file"]');
+          input?.click();
+        },
+      });
+    }
+    list.push({
+      id: 'toggle-theme',
+      label: `Switch to ${prefs.theme === 'dark' ? 'light' : 'dark'} theme`,
+      run: toggleTheme,
+    });
+    list.push({
+      id: 'toggle-widget',
+      label: prefs.widgetEnabled ? 'Hide Quick-Drop widget' : 'Show Quick-Drop widget',
+      run: () => update({ widgetEnabled: !prefs.widgetEnabled }),
+    });
+    list.push({
+      id: 'open-settings',
+      label: 'Open settings',
+      run: () => setCustomizeOpen(true),
+    });
+    return list;
+  }, [
+    connected,
+    drop.code,
+    drop.phase,
+    drop.startHosting,
+    prefs.theme,
+    prefs.widgetEnabled,
+    pushOverNotif,
+    toggleTheme,
+    update,
+  ]);
 
   return (
     <div className="app-shell">
@@ -417,10 +555,14 @@ export default function App() {
                 selfAvatar={prefs.avatarDataUrl}
                 transfers={drop.transfers}
                 messages={drop.messages}
+                reactions={drop.reactions}
+                typingPeers={drop.typingPeers}
                 connected={connected}
                 autoCopyCode={prefs.autoCopyCode}
                 onSendFiles={drop.sendFiles}
                 onSendChat={drop.sendChat}
+                onReact={drop.sendReaction}
+                onTyping={drop.sendTyping}
                 onRequestFiles={drop.requestFiles}
                 onCancel={drop.cancelTransfer}
                 onSave={drop.saveTransfer}
@@ -494,6 +636,8 @@ export default function App() {
         onUpdate={update}
         onReset={reset}
         onClose={() => setCustomizeOpen(false)}
+        canInstall={canInstall}
+        onInstallApp={() => void handleInstallApp()}
       />
 
       {drop.pendingGroupCount > 0 && (
@@ -536,6 +680,25 @@ export default function App() {
           onScanned={handleScanned}
         />
       </Suspense>
+
+      <QuickDropWidget
+        visible={prefs.widgetEnabled}
+        phase={drop.phase}
+        code={drop.code}
+        status={drop.status}
+        connected={connected}
+        nearbyCount={nearby.peers.length}
+        onCreateDrop={drop.startHosting}
+        onScanQr={() => setScannerOpen(true)}
+        onSendFiles={(files) => drop.sendFiles(files)}
+        onHide={() => update({ widgetEnabled: false })}
+      />
+
+      <CommandPalette
+        open={paletteOpen}
+        items={commandItems}
+        onClose={() => setPaletteOpen(false)}
+      />
     </div>
   );
 }

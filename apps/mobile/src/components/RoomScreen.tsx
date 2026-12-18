@@ -1,4 +1,4 @@
-import { formatRoomCode, roomJoinUrl, type GroupMember, type SessionStatus } from '@localdrop/core';
+import { formatBytes, formatRoomCode, roomJoinUrl, type GroupMember, type SessionStatus } from '@localdrop/core';
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
@@ -20,6 +20,8 @@ import { QrMatrix } from './QrMatrix';
 import { TransferRow } from './TransferRow';
 import { Button, Card, Eyebrow, StatusDot, useTheme } from './ui';
 
+const REACTION_EMOJIS = ['👍', '❤️', '🔥', '🎉', '⚡'] as const;
+
 interface RoomScreenProps {
   code: string;
   role: 'host' | 'guest';
@@ -31,12 +33,16 @@ interface RoomScreenProps {
   avatarUri?: string | null;
   transfers: TransferView[];
   messages: SessionChatMessage[];
+  reactions: Record<string, Record<string, number>>;
+  typingPeers: string[];
   connected: boolean;
   error: string | null;
   notice: string | null;
   onDismissNotice: () => void;
   onChooseFiles: (targetPeerId?: string) => void;
   onSendChat: (text: string) => void;
+  onReact: (targetId: string, emoji: string) => void;
+  onTyping: (active: boolean) => void;
   onRequestFiles: () => void;
   onCancelTransfer: (id: string) => void;
   onSaveTransfer: (id: string) => void;
@@ -76,12 +82,16 @@ export function RoomScreen({
   avatarUri,
   transfers,
   messages,
+  reactions,
+  typingPeers,
   connected,
   error,
   notice,
   onDismissNotice,
   onChooseFiles,
   onSendChat,
+  onReact,
+  onTyping,
   onRequestFiles,
   onCancelTransfer,
   onSaveTransfer,
@@ -125,7 +135,15 @@ export function RoomScreen({
   const handleSendChat = () => {
     if (!connected || !chatDraft.trim()) return;
     onSendChat(chatDraft);
+    onTyping(false);
     setChatDraft('');
+  };
+
+  const handlePasteAndSend = async () => {
+    if (!connected) return;
+    const text = (await Clipboard.getStringAsync()).trim();
+    if (!text) return;
+    onSendChat(text);
   };
 
   const handleCopyMessage = async (id: string, text: string) => {
@@ -141,6 +159,14 @@ export function RoomScreen({
   const hasActive = transfers.some((t) => t.status === 'active' || t.status === 'offered');
   const hasDone = transfers.some((t) => t.status === 'done');
   const currentStep = hasDone && !hasActive ? 4 : hasActive ? 3 : connected ? 2 : 1;
+  const sessionFileCount = transfers.reduce(
+    (sum, t) => (t.status === 'done' ? sum + t.files.length : sum),
+    0,
+  );
+  const sessionBytesTransferred = transfers.reduce(
+    (sum, t) => (t.status === 'done' || t.status === 'active' ? sum + t.bytes : sum),
+    0,
+  );
 
   const steps = [
     { id: 1, label: 'Pairing' },
@@ -450,27 +476,89 @@ export function RoomScreen({
                     <Text style={[styles.chatSender, { color: colors.muted }]}>{senderLabel}</Text>
                   </View>
                   <Text style={[styles.chatText, { color: colors.text }]}>{msg.text}</Text>
-                  <Pressable onPress={() => void handleCopyMessage(msg.id, msg.text)} hitSlop={8}>
-                    <Text style={[styles.chatCopy, { color: colors.orange }]}>
-                      {copiedMsgId === msg.id ? '✓ Copied' : 'Copy text'}
-                    </Text>
-                  </Pressable>
+                  <View style={styles.chatFoot}>
+                    <Pressable onPress={() => void handleCopyMessage(msg.id, msg.text)} hitSlop={8}>
+                      <Text style={[styles.chatCopy, { color: colors.orange }]}>
+                        {copiedMsgId === msg.id ? '✓ Copied' : 'Copy text'}
+                      </Text>
+                    </Pressable>
+                    <View style={styles.reactRow}>
+                      {REACTION_EMOJIS.map((emoji) => {
+                        const count = reactions[msg.id]?.[emoji] ?? 0;
+                        return (
+                          <Pressable
+                            key={emoji}
+                            onPress={() => onReact(msg.id, emoji)}
+                            style={[
+                              styles.reactPill,
+                              {
+                                borderColor: count > 0 ? colors.orange : colors.border,
+                                backgroundColor: count > 0 ? colors.panel : colors.sheetBg,
+                              },
+                            ]}
+                          >
+                            <Text style={styles.reactEmoji}>{emoji}</Text>
+                            {count > 0 ? (
+                              <Text style={[styles.reactCount, { color: colors.text }]}>{count}</Text>
+                            ) : null}
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
                 </View>
               );
             })}
           </View>
         )}
 
+        {typingPeers.length > 0 ? (
+          <Text style={[styles.typingLine, { color: colors.muted }]}>
+            {typingPeers.join(', ')} {typingPeers.length === 1 ? 'is' : 'are'} typing…
+          </Text>
+        ) : null}
+
+        {connected ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.snippetRow}
+          >
+            <Pressable
+              onPress={() => onSendChat('👋')}
+              style={[styles.snippetChip, { borderColor: colors.borderStrong, backgroundColor: colors.inputBg }]}
+            >
+              <Text style={[styles.snippetText, { color: colors.text }]}>👋 Wave</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => onSendChat('⚡ Ready for drop!')}
+              style={[styles.snippetChip, { borderColor: colors.borderStrong, backgroundColor: colors.inputBg }]}
+            >
+              <Text style={[styles.snippetText, { color: colors.text }]}>⚡ Ready for drop</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => void handlePasteAndSend()}
+              style={[styles.snippetChip, { borderColor: colors.borderStrong, backgroundColor: colors.inputBg }]}
+            >
+              <Text style={[styles.snippetText, { color: colors.text }]}>📋 Paste &amp; send</Text>
+            </Pressable>
+          </ScrollView>
+        ) : null}
+
         <View style={styles.chatRow}>
           <TextInput
             value={chatDraft}
-            onChangeText={setChatDraft}
+            onChangeText={(next) => {
+              setChatDraft(next);
+              if (connected) onTyping(next.trim().length > 0);
+            }}
             placeholder={connected ? 'Paste link or quick note…' : 'Waiting for connection…'}
             placeholderTextColor={colors.dim}
             editable={connected}
             maxLength={4000}
             returnKeyType="send"
             onFocus={scrollToChat}
+            onBlur={() => onTyping(false)}
             onSubmitEditing={handleSendChat}
             style={[
               styles.chatInput,
@@ -499,7 +587,16 @@ export function RoomScreen({
       </View>
 
       <View style={styles.section}>
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>Activity</Text>
+        <View style={styles.sectionHeadRow}>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>Activity</Text>
+          {transfers.length > 0 ? (
+            <View style={[styles.statsPill, { borderColor: colors.border, backgroundColor: colors.panel }]}>
+              <Text style={[styles.statsText, { color: colors.muted }]}>
+                {sessionFileCount} {sessionFileCount === 1 ? 'file' : 'files'} · {formatBytes(sessionBytesTransferred)} transferred
+              </Text>
+            </View>
+          ) : null}
+        </View>
         {transfers.length === 0 ? (
           <Text style={[styles.sectionHint, { color: colors.muted }]}>
             Nothing yet. Transfers appear here in both directions.
@@ -510,6 +607,7 @@ export function RoomScreen({
               <TransferRow
                 key={transfer.id}
                 transfer={transfer}
+                reactions={reactions[transfer.id]}
                 onCancel={onCancelTransfer}
                 onSave={
                   transfer.direction === 'receive' && transfer.status === 'done'
@@ -521,6 +619,7 @@ export function RoomScreen({
                     ? onShareTransfer
                     : undefined
                 }
+                onReact={onReact}
               />
             ))}
           </View>
@@ -802,5 +901,63 @@ const styles = StyleSheet.create({
   recipientPillText: {
     fontSize: 12.5,
     fontWeight: '600',
+  },
+  chatFoot: {
+    gap: 6,
+    marginTop: 2,
+  },
+  reactRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 5,
+  },
+  reactPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  reactEmoji: {
+    fontSize: 12,
+  },
+  reactCount: {
+    fontSize: 11,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  typingLine: {
+    fontSize: 12,
+    fontStyle: 'italic',
+  },
+  snippetRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  snippetChip: {
+    minHeight: 36,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  snippetText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  statsPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  statsText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
 });

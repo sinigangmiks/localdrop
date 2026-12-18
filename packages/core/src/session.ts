@@ -209,7 +209,9 @@ export class LocalDropSession {
       message.t === 'reject' ||
       message.t === 'complete' ||
       message.t === 'cancel' ||
-      message.t === 'chat'
+      message.t === 'chat' ||
+      message.t === 'typing' ||
+      message.t === 'react'
     ) {
       outgoing = { ...message, fromPeerId: message.fromPeerId ?? this.selfId };
     }
@@ -512,9 +514,11 @@ export class LocalDropSession {
           this.targetedSenderTarget.delete(sourceConn);
         }
 
-        // Relay group chat and untargeted offers/cancels/requests to other peers.
+        // Relay group chat, typing, reactions, and untargeted offers/cancels/requests to other peers.
         if (
           message.t === 'chat' ||
+          message.t === 'typing' ||
+          message.t === 'react' ||
           message.t === 'offer' ||
           message.t === 'accept' ||
           message.t === 'reject' ||
@@ -539,7 +543,9 @@ export class LocalDropSession {
           message.t === 'reject' ||
           message.t === 'complete' ||
           message.t === 'cancel' ||
-          message.t === 'chat') &&
+          message.t === 'chat' ||
+          message.t === 'typing' ||
+          message.t === 'react') &&
         message.fromPeerId === this.selfId
       ) {
         return;

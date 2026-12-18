@@ -63,12 +63,16 @@ export interface LocalDropController {
   incomingOffer: OfferMessage | null;
   transfers: TransferView[];
   messages: SessionChatMessage[];
+  reactions: Record<string, Record<string, number>>;
+  typingPeers: string[];
   startHosting: () => void;
   startHostingWithCode: (code: string) => void;
   join: (code: string) => void;
   leave: () => void;
   sendFiles: (files: File[], targetPeerId?: string) => void;
   sendChat: (text: string) => void;
+  sendReaction: (targetId: string, emoji: string) => void;
+  sendTyping: (active: boolean) => void;
   requestFiles: () => void;
   acceptOffer: () => void;
   declineOffer: () => void;
@@ -106,6 +110,8 @@ export function useLocalDrop(
   const [incomingOffer, setIncomingOffer] = useState<OfferMessage | null>(null);
   const [transfers, setTransfers] = useState<TransferView[]>([]);
   const [messages, setMessages] = useState<SessionChatMessage[]>([]);
+  const [reactions, setReactions] = useState<Record<string, Record<string, number>>>({});
+  const [typingPeers, setTypingPeers] = useState<string[]>([]);
 
   const displayNameRef = useRef(displayName);
   displayNameRef.current = displayName;
@@ -115,6 +121,22 @@ export function useLocalDrop(
   avatarRef.current = avatarDataUrl;
   const idleTimerRef = useRef<number | null>(null);
   const idleWarnTimerRef = useRef<number | null>(null);
+  const typingPeersRef = useRef<Map<string, { name: string; timer: number }>>(new Map());
+  const lastTypingSentRef = useRef<{ active: boolean; ts: number }>({ active: false, ts: 0 });
+  const stopTypingTimerRef = useRef<number | null>(null);
+
+  const clearTypingState = useCallback(() => {
+    for (const entry of typingPeersRef.current.values()) {
+      window.clearTimeout(entry.timer);
+    }
+    typingPeersRef.current.clear();
+    setTypingPeers([]);
+    if (stopTypingTimerRef.current) {
+      window.clearTimeout(stopTypingTimerRef.current);
+      stopTypingTimerRef.current = null;
+    }
+    lastTypingSentRef.current = { active: false, ts: 0 };
+  }, []);
 
   const clearIdleTimer = useCallback(() => {
     if (idleWarnTimerRef.current) {
@@ -171,6 +193,8 @@ export function useLocalDrop(
     setIncomingOffer(null);
     setTransfers([]);
     setMessages([]);
+    setReactions({});
+    clearTypingState();
     setStatus('idle');
     setPeerName(null);
     setPeerCount(0);
@@ -179,7 +203,7 @@ export function useLocalDrop(
     setError(null);
     setCode('');
     setPhase('home');
-  }, [clearIdleTimer]);
+  }, [clearIdleTimer, clearTypingState]);
 
   const touchActivity = useCallback(() => {
     clearIdleTimer();
@@ -430,6 +454,14 @@ export function useLocalDrop(
 
         case 'chat':
           touchActivity();
+          if (message.fromPeerId) {
+            const existing = typingPeersRef.current.get(message.fromPeerId);
+            if (existing) {
+              window.clearTimeout(existing.timer);
+              typingPeersRef.current.delete(message.fromPeerId);
+              setTypingPeers(Array.from(typingPeersRef.current.values(), (v) => v.name));
+            }
+          }
           setMessages((current) => [
             ...current,
             {
@@ -442,6 +474,41 @@ export function useLocalDrop(
             },
           ]);
           break;
+
+        case 'typing': {
+          if (message.fromPeerId && message.fromPeerId === sessionRef.current?.selfId) break;
+          const key = message.fromPeerId ?? message.fromName ?? 'peer';
+          const label = message.fromName || 'Peer';
+          const prev = typingPeersRef.current.get(key);
+          if (prev) window.clearTimeout(prev.timer);
+          if (message.active) {
+            const timer = window.setTimeout(() => {
+              typingPeersRef.current.delete(key);
+              setTypingPeers(Array.from(typingPeersRef.current.values(), (v) => v.name));
+            }, 4000);
+            typingPeersRef.current.set(key, { name: label, timer });
+          } else {
+            typingPeersRef.current.delete(key);
+          }
+          setTypingPeers(Array.from(typingPeersRef.current.values(), (v) => v.name));
+          break;
+        }
+
+        case 'react': {
+          if (message.fromPeerId && message.fromPeerId === sessionRef.current?.selfId) break;
+          touchActivity();
+          setReactions((current) => {
+            const bucket = current[message.targetId] ?? {};
+            return {
+              ...current,
+              [message.targetId]: {
+                ...bucket,
+                [message.emoji]: (bucket[message.emoji] ?? 0) + 1,
+              },
+            };
+          });
+          break;
+        }
 
         case 'roster':
           setMembers(message.peers.filter((m) => m.id !== sessionRef.current?.selfId));
@@ -470,6 +537,8 @@ export function useLocalDrop(
       setIncomingOffer(null);
       setTransfers([]);
       setMessages([]);
+      setReactions({});
+      clearTypingState();
       setError(null);
       setNotice(null);
       setPeerName(null);
@@ -513,7 +582,7 @@ export function useLocalDrop(
       sessionRef.current = session;
       session.start();
     },
-    [customServer, handleBinary, handleControl],
+    [customServer, clearTypingState, handleBinary, handleControl],
   );
 
   const startHosting = useCallback(() => {
@@ -549,6 +618,70 @@ export function useLocalDrop(
     setMessages((current) => [...current, { id, sender: 'me', senderAvatar: avatar, text, ts }]);
     touchActivity();
   }, [touchActivity]);
+
+  const sendReaction = useCallback(
+    (targetId: string, emoji: string) => {
+      const session = sessionRef.current;
+      if (!session || !targetId || !emoji) return;
+      const label = displayNameRef.current?.trim() || 'Web browser';
+      setReactions((current) => {
+        const bucket = current[targetId] ?? {};
+        return {
+          ...current,
+          [targetId]: {
+            ...bucket,
+            [emoji]: (bucket[emoji] ?? 0) + 1,
+          },
+        };
+      });
+      session.sendControl({
+        t: 'react',
+        targetId,
+        emoji,
+        fromName: label,
+        fromPeerId: session.selfId,
+      });
+      touchActivity();
+    },
+    [touchActivity],
+  );
+
+  const sendTyping = useCallback((active: boolean) => {
+    const session = sessionRef.current;
+    if (!session) return;
+    const now = Date.now();
+    const label = displayNameRef.current?.trim() || 'Web browser';
+
+    if (active) {
+      if (stopTypingTimerRef.current) window.clearTimeout(stopTypingTimerRef.current);
+      stopTypingTimerRef.current = window.setTimeout(() => {
+        stopTypingTimerRef.current = null;
+        if (lastTypingSentRef.current.active && sessionRef.current) {
+          lastTypingSentRef.current = { active: false, ts: Date.now() };
+          sessionRef.current.sendControl({
+            t: 'typing',
+            active: false,
+            fromName: displayNameRef.current?.trim() || 'Web browser',
+            fromPeerId: sessionRef.current.selfId,
+          });
+        }
+      }, 2800);
+
+      if (lastTypingSentRef.current.active && now - lastTypingSentRef.current.ts < 1500) {
+        return;
+      }
+      lastTypingSentRef.current = { active: true, ts: now };
+      session.sendControl({ t: 'typing', active: true, fromName: label, fromPeerId: session.selfId });
+    } else {
+      if (stopTypingTimerRef.current) {
+        window.clearTimeout(stopTypingTimerRef.current);
+        stopTypingTimerRef.current = null;
+      }
+      if (!lastTypingSentRef.current.active) return;
+      lastTypingSentRef.current = { active: false, ts: now };
+      session.sendControl({ t: 'typing', active: false, fromName: label, fromPeerId: session.selfId });
+    }
+  }, []);
 
   const requestFiles = useCallback(() => {
     const session = sessionRef.current;
@@ -731,12 +864,13 @@ export function useLocalDrop(
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       clearIdleTimer();
+      clearTypingState();
       senderRef.current?.cancel();
       receiverRef.current?.receiver.dispose();
       sessionRef.current?.close();
       savedBlobsRef.current = {};
     };
-  }, [clearIdleTimer]);
+  }, [clearIdleTimer, clearTypingState]);
 
   return {
     phase,
@@ -752,12 +886,16 @@ export function useLocalDrop(
     incomingOffer,
     transfers,
     messages,
+    reactions,
+    typingPeers,
     startHosting,
     startHostingWithCode,
     join,
     leave,
     sendFiles,
     sendChat,
+    sendReaction,
+    sendTyping,
     requestFiles,
     acceptOffer,
     declineOffer,

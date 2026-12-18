@@ -75,6 +75,8 @@ interface UseDropResult {
   incomingOffer: OfferMessage | null;
   transfers: TransferView[];
   messages: SessionChatMessage[];
+  reactions: Record<string, Record<string, number>>;
+  typingPeers: string[];
   receivedFiles: Record<string, number>;
   startHosting: () => void;
   startHostingWithCode: (code: string) => void;
@@ -88,6 +90,8 @@ interface UseDropResult {
     targetPeerId?: string,
   ) => void;
   sendChat: (text: string) => void;
+  sendReaction: (targetId: string, emoji: string) => void;
+  sendTyping: (active: boolean) => void;
   requestFiles: () => void;
   acceptOffer: () => void;
   declineOffer: () => void;
@@ -121,6 +125,8 @@ export function useDrop(
   const [incomingOffer, setIncomingOffer] = useState<OfferMessage | null>(null);
   const [transfers, setTransfers] = useState<TransferView[]>([]);
   const [messages, setMessages] = useState<SessionChatMessage[]>([]);
+  const [reactions, setReactions] = useState<Record<string, Record<string, number>>>({});
+  const [typingPeers, setTypingPeers] = useState<string[]>([]);
   const [receivedFiles, setReceivedFiles] = useState<Record<string, number>>({});
 
   const sessionRef = useRef<LocalDropSession | null>(null);
@@ -146,6 +152,8 @@ export function useDrop(
   const idleWarnTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const touchActivityRef = useRef<() => void>(() => undefined);
   const acceptOfferForRef = useRef<(offer: OfferMessage) => void>(() => undefined);
+  const typingTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const lastTypingSentRef = useRef<{ active: boolean; at: number }>({ active: false, at: 0 });
 
   const clearSendKeysForTransfer = useCallback((transferId: string) => {
     const prefix = `${transferId}:`;
@@ -200,6 +208,10 @@ export function useDrop(
 
     Object.values(receivedRecordsRef.current).forEach((records) => cleanupCachedFiles(records));
     receivedRecordsRef.current = {};
+
+    typingTimersRef.current.forEach((timer) => clearTimeout(timer));
+    typingTimersRef.current.clear();
+    lastTypingSentRef.current = { active: false, at: 0 };
   }, [clearIdleTimer]);
 
   const patchTransfer = useCallback((id: string, patch: Partial<TransferView>) => {
@@ -422,6 +434,42 @@ export function useDrop(
           setMembers(filtered);
           break;
         }
+
+        case 'typing': {
+          if (message.fromPeerId && message.fromPeerId === sessionRef.current?.selfId) break;
+          const who = (message.fromName || 'Peer').trim() || 'Peer';
+          const existing = typingTimersRef.current.get(who);
+          if (existing) {
+            clearTimeout(existing);
+            typingTimersRef.current.delete(who);
+          }
+          if (message.active) {
+            setTypingPeers((curr) => (curr.includes(who) ? curr : [...curr, who]));
+            const timer = setTimeout(() => {
+              typingTimersRef.current.delete(who);
+              setTypingPeers((curr) => curr.filter((name) => name !== who));
+            }, 3500);
+            typingTimersRef.current.set(who, timer);
+          } else {
+            setTypingPeers((curr) => curr.filter((name) => name !== who));
+          }
+          break;
+        }
+
+        case 'react': {
+          if (message.fromPeerId && message.fromPeerId === sessionRef.current?.selfId) break;
+          setReactions((curr) => {
+            const targetMap = curr[message.targetId] ?? {};
+            return {
+              ...curr,
+              [message.targetId]: {
+                ...targetMap,
+                [message.emoji]: (targetMap[message.emoji] ?? 0) + 1,
+              },
+            };
+          });
+          break;
+        }
       }
     },
     [cleanupReceiveRecords, clearSendKeysForTransfer, drainSendQueue, enqueueSender, patchTransfer],
@@ -434,6 +482,8 @@ export function useDrop(
       setIncomingOffer(null);
       setTransfers([]);
       setMessages([]);
+      setReactions({});
+      setTypingPeers([]);
       setReceivedFiles({});
       setError(null);
       setNotice(null);
@@ -494,6 +544,8 @@ export function useDrop(
     setIncomingOffer(null);
     setTransfers([]);
     setMessages([]);
+    setReactions({});
+    setTypingPeers([]);
     setReceivedFiles({});
     setStatus('idle');
     setPeerName(null);
@@ -645,6 +697,43 @@ export function useDrop(
     ]);
     touchActivity();
   }, [touchActivity]);
+
+  const sendReaction = useCallback(
+    (targetId: string, emoji: string) => {
+      const session = sessionRef.current;
+      if (!session || !targetId || !emoji) return;
+      const fallback =
+        platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android phone' : 'Mobile device';
+      const label = displayNameRef.current?.trim() || fallback;
+      session.sendControl({ t: 'react', targetId, emoji, fromName: label, fromPeerId: session.selfId });
+      setReactions((curr) => {
+        const targetMap = curr[targetId] ?? {};
+        return {
+          ...curr,
+          [targetId]: {
+            ...targetMap,
+            [emoji]: (targetMap[emoji] ?? 0) + 1,
+          },
+        };
+      });
+      touchActivity();
+    },
+    [touchActivity],
+  );
+
+  const sendTyping = useCallback((active: boolean) => {
+    const session = sessionRef.current;
+    if (!session) return;
+    const now = Date.now();
+    const prev = lastTypingSentRef.current;
+    if (active && prev.active && now - prev.at < 1500) return;
+    if (!active && !prev.active) return;
+    lastTypingSentRef.current = { active, at: now };
+    const fallback =
+      platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android phone' : 'Mobile device';
+    const label = displayNameRef.current?.trim() || fallback;
+    session.sendControl({ t: 'typing', active, fromName: label, fromPeerId: session.selfId });
+  }, []);
 
   const requestFiles = useCallback(() => {
     const session = sessionRef.current;
@@ -850,6 +939,8 @@ export function useDrop(
       incomingOffer,
       transfers,
       messages,
+      reactions,
+      typingPeers,
       receivedFiles,
       startHosting,
       startHostingWithCode,
@@ -860,6 +951,8 @@ export function useDrop(
       chooseAndSend,
       sendSharedFiles,
       sendChat,
+      sendReaction,
+      sendTyping,
       requestFiles,
       acceptOffer,
       declineOffer,
@@ -891,6 +984,7 @@ export function useDrop(
       peerName,
       pendingGroupCount,
       phase,
+      reactions,
       receivedFiles,
       reconnect,
       reportError,
@@ -899,7 +993,9 @@ export function useDrop(
       role,
       saveReceived,
       sendChat,
+      sendReaction,
       sendSharedFiles,
+      sendTyping,
       shareCode,
       shareReceived,
       startHosting,
@@ -907,6 +1003,7 @@ export function useDrop(
       status,
       touchActivity,
       transfers,
+      typingPeers,
     ],
   );
 }

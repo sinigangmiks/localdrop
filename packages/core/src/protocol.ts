@@ -107,6 +107,21 @@ export interface RosterMessage {
   peers: GroupMember[];
 }
 
+export interface TypingMessage {
+  t: 'typing';
+  active: boolean;
+  fromName?: string;
+  fromPeerId?: string;
+}
+
+export interface ReactMessage {
+  t: 'react';
+  targetId: string;
+  emoji: string;
+  fromName?: string;
+  fromPeerId?: string;
+}
+
 export type ControlMessage =
   | HelloMessage
   | OfferMessage
@@ -119,6 +134,8 @@ export type ControlMessage =
   | RequestDropMessage
   | ChatMessage
   | RosterMessage
+  | TypingMessage
+  | ReactMessage
   | RouteMessage;
 
 export function encodeControl(message: ControlMessage): string {
@@ -320,6 +337,23 @@ export function parseControl(raw: string): ControlMessage | null {
         peers.push(member);
       }
       return { t: 'roster', peers };
+    }
+    case 'typing': {
+      if (typeof parsed.active !== 'boolean') return null;
+      const msg: TypingMessage = { t: 'typing', active: parsed.active };
+      if (isString(parsed.fromName)) msg.fromName = parsed.fromName.slice(0, 64);
+      if (isString(parsed.fromPeerId)) msg.fromPeerId = parsed.fromPeerId.slice(0, 64);
+      return msg;
+    }
+    case 'react': {
+      if (!isString(parsed.targetId) || !isString(parsed.emoji)) return null;
+      const targetId = parsed.targetId.slice(0, 64);
+      if (targetId.length === 0) return null;
+      if (parsed.emoji.trim().length === 0 || parsed.emoji.length > 16) return null;
+      const msg: ReactMessage = { t: 'react', targetId, emoji: parsed.emoji };
+      if (isString(parsed.fromName)) msg.fromName = parsed.fromName.slice(0, 64);
+      if (isString(parsed.fromPeerId)) msg.fromPeerId = parsed.fromPeerId.slice(0, 64);
+      return msg;
     }
     default:
       return null;

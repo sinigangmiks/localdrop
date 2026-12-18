@@ -505,4 +505,73 @@ describe('LocalDropSession', () => {
     host.close();
     guest.close();
   });
+
+  it('stamps fromPeerId and relays typing and react messages without echoing back', async () => {
+    const hostControls: ControlMessage[] = [];
+    const guest1Controls: ControlMessage[] = [];
+    const guest2Controls: ControlMessage[] = [];
+
+    const host = new LocalDropSession({
+      Peer: FakePeer,
+      role: 'host',
+      code: 'typ001',
+      onControl: (m) => hostControls.push(m),
+    });
+    const guest1 = new LocalDropSession({
+      Peer: FakePeer,
+      role: 'guest',
+      code: 'typ001',
+      onControl: (m) => guest1Controls.push(m),
+    });
+    const guest2 = new LocalDropSession({
+      Peer: FakePeer,
+      role: 'guest',
+      code: 'typ001',
+      onControl: (m) => guest2Controls.push(m),
+    });
+
+    host.start();
+    guest1.start();
+    await settle();
+    guest2.start();
+    await settle();
+    host.allowGroup(true);
+    await settle();
+
+    guest1.sendControl({ t: 'typing', active: true, fromName: 'G1' });
+    guest1.sendControl({ t: 'react', targetId: 'msg-1', emoji: '🔥', fromName: 'G1' });
+    await settle();
+
+    expect(hostControls).toContainEqual({
+      t: 'typing',
+      active: true,
+      fromName: 'G1',
+      fromPeerId: guest1.selfId,
+    });
+    expect(guest2Controls).toContainEqual({
+      t: 'typing',
+      active: true,
+      fromName: 'G1',
+      fromPeerId: guest1.selfId,
+    });
+    expect(hostControls).toContainEqual({
+      t: 'react',
+      targetId: 'msg-1',
+      emoji: '🔥',
+      fromName: 'G1',
+      fromPeerId: guest1.selfId,
+    });
+    expect(guest2Controls).toContainEqual({
+      t: 'react',
+      targetId: 'msg-1',
+      emoji: '🔥',
+      fromName: 'G1',
+      fromPeerId: guest1.selfId,
+    });
+    expect(guest1Controls.some((m) => m.t === 'typing' || m.t === 'react')).toBe(false);
+
+    host.close();
+    guest1.close();
+    guest2.close();
+  });
 });

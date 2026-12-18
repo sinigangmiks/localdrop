@@ -34,6 +34,7 @@ export interface UserPreferences {
   density: DensityMode;
   soundEnabled: boolean;
   reducedMotion: boolean;
+  widgetEnabled: boolean;
   autoCopyCode: boolean;
   autoAccept: boolean;
   autoUpdate: boolean;
@@ -89,6 +90,7 @@ function sanitizePrefs(parsed: Partial<UserPreferences>, fallback: UserPreferenc
     density: parsed.density === 'compact' || parsed.density === 'comfortable' ? parsed.density : fallback.density,
     soundEnabled: parsed.soundEnabled !== undefined ? Boolean(parsed.soundEnabled) : fallback.soundEnabled,
     reducedMotion: Boolean(parsed.reducedMotion),
+    widgetEnabled: parsed.widgetEnabled !== undefined ? Boolean(parsed.widgetEnabled) : fallback.widgetEnabled,
     autoCopyCode: Boolean(parsed.autoCopyCode),
     autoAccept: Boolean(parsed.autoAccept),
     autoUpdate: parsed.autoUpdate !== undefined ? Boolean(parsed.autoUpdate) : true,
@@ -111,6 +113,7 @@ function loadPreferences(): UserPreferences {
     density: 'comfortable',
     soundEnabled: true,
     reducedMotion: false,
+    widgetEnabled: true,
     autoCopyCode: false,
     autoAccept: false,
     autoUpdate: true,
@@ -205,6 +208,7 @@ export function usePreferences() {
       density: 'comfortable',
       soundEnabled: true,
       reducedMotion: false,
+      widgetEnabled: true,
       autoCopyCode: false,
       autoAccept: false,
       autoUpdate: true,

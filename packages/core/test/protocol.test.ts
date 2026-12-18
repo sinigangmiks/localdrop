@@ -33,6 +33,8 @@ const messages: ControlMessage[] = [
   { t: 'ping', ts: 1_700_000_000_000 },
   { t: 'request-drop', fromName: 'Alex Laptop', note: 'Send the photos?' },
   { t: 'chat', id: 'msg1', text: 'https://localdrop-web.vercel.app', ts: 1_700_000_000_123 },
+  { t: 'typing', active: true, fromName: 'Alex Laptop' },
+  { t: 'react', targetId: 'msg1', emoji: '👍', fromName: 'Pixel' },
 ];
 
 describe('control messages', () => {
@@ -115,6 +117,20 @@ describe('control messages', () => {
         { id: 'p1', name: 'A', platform: 'web', avatar: validAvatar },
         { id: 'p2', name: 'B', platform: 'ios' },
       ],
+    });
+  });
+
+  it('validates typing and react control messages', () => {
+    expect(parseControl('{"t":"typing","active":"yes"}')).toBeNull();
+    expect(parseControl('{"t":"react","targetId":"","emoji":"👍"}')).toBeNull();
+    expect(parseControl('{"t":"react","targetId":"m1","emoji":""}')).toBeNull();
+    expect(parseControl('{"t":"react","targetId":"m1","emoji":"   "}')).toBeNull();
+    expect(parseControl(`{"t":"react","targetId":"m1","emoji":"${'a'.repeat(17)}"}`)).toBeNull();
+    expect(parseControl('{"t":"react","targetId":"m1","emoji":"❤️","fromName":"Ada"}')).toEqual({
+      t: 'react',
+      targetId: 'm1',
+      emoji: '❤️',
+      fromName: 'Ada',
     });
   });
 });

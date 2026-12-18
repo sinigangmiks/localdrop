@@ -49,6 +49,8 @@ interface SettingsModalProps {
   onHapticsEnabledChange: (value: boolean) => void;
   reducedMotion: boolean;
   onReducedMotionChange: (value: boolean) => void;
+  widgetEnabled: boolean;
+  onWidgetEnabledChange: (value: boolean) => void;
   customServer: string;
   onCustomServerChange: (value: string) => void;
   launcherIcon: LauncherIconKey;
@@ -112,6 +114,8 @@ export function SettingsModal({
   onHapticsEnabledChange,
   reducedMotion,
   onReducedMotionChange,
+  widgetEnabled,
+  onWidgetEnabledChange,
   customServer,
   onCustomServerChange,
   launcherIcon,
@@ -560,6 +564,32 @@ export function SettingsModal({
                     thumbColor="#ffffff"
                   />
                 </View>
+
+                <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+                <View style={styles.toggleRow}>
+                  <View style={styles.toggleTextWrap}>
+                    <Text style={[styles.toggleTitle, { color: colors.text }]}>Floating Quick-Drop widget</Text>
+                    <Text style={[styles.toggleSub, { color: colors.muted }]}>
+                      Keep a 1-tap floating pill for Create drop, Scan QR, and Choose files.
+                    </Text>
+                  </View>
+                  <Switch
+                    value={widgetEnabled}
+                    onValueChange={onWidgetEnabledChange}
+                    trackColor={{ false: colors.borderStrong, true: colors.orange }}
+                    thumbColor="#ffffff"
+                  />
+                </View>
+
+                <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+                <View style={styles.shortcutBox}>
+                  <Text style={[styles.toggleTitle, { color: colors.text }]}>Widget &amp; home shortcuts</Text>
+                  <Text style={[styles.toggleSub, { color: colors.muted }]}>
+                    Pin or trigger quick actions via deep links: localdrop://host, localdrop://scan, or localdrop://join?code=XXXXXX
+                  </Text>
+                </View>
               </View>
             ) : null}
 
@@ -953,5 +983,8 @@ const styles = StyleSheet.create({
   previewBubbleText: {
     fontSize: 12,
     fontWeight: '500',
+  },
+  shortcutBox: {
+    gap: 2,
   },
 });

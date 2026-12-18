@@ -6,6 +6,7 @@ import { radius, space } from '../theme';
 import { useTheme } from './ui';
 
 const LARGE_TRANSFER_BYTES = 500 * 1024 * 1024;
+const REACTION_EMOJIS = ['👍', '❤️', '🔥', '🎉', '⚡'] as const;
 
 function formatEta(remainingBytes: number, speedBps: number): string {
   if (speedBps <= 0 || remainingBytes <= 0) return '';
@@ -26,12 +27,21 @@ const STATUS_TEXT: Record<TransferStatus, string> = {
 
 interface TransferRowProps {
   transfer: TransferView;
+  reactions?: Record<string, number>;
   onCancel: (id: string) => void;
   onSave?: (id: string) => void;
   onShare?: (id: string) => void;
+  onReact?: (id: string, emoji: string) => void;
 }
 
-export const TransferRow = memo(function TransferRow({ transfer, onCancel, onSave, onShare }: TransferRowProps) {
+export const TransferRow = memo(function TransferRow({
+  transfer,
+  reactions,
+  onCancel,
+  onSave,
+  onShare,
+  onReact,
+}: TransferRowProps) {
   const { colors } = useTheme();
   const rawPercent = transfer.totalBytes > 0 ? (transfer.bytes / transfer.totalBytes) * 100 : 0;
   const percent = Math.min(100, Math.max(0, rawPercent));
@@ -171,6 +181,32 @@ export const TransferRow = memo(function TransferRow({ transfer, onCancel, onSav
             )}
           </View>
         </View>
+
+        {transfer.status === 'done' && onReact ? (
+          <View style={styles.reactRow}>
+            {REACTION_EMOJIS.map((emoji) => {
+              const count = reactions?.[emoji] ?? 0;
+              return (
+                <Pressable
+                  key={emoji}
+                  onPress={() => onReact(transfer.id, emoji)}
+                  style={[
+                    styles.reactPill,
+                    {
+                      borderColor: count > 0 ? colors.orange : colors.border,
+                      backgroundColor: count > 0 ? colors.panelStrong : colors.inputBg,
+                    },
+                  ]}
+                >
+                  <Text style={styles.reactEmoji}>{emoji}</Text>
+                  {count > 0 ? (
+                    <Text style={[styles.reactCount, { color: colors.text }]}>{count}</Text>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
       </View>
     </View>
   );
@@ -262,5 +298,28 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 12.5,
     fontWeight: '700',
+  },
+  reactRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 2,
+  },
+  reactPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  reactEmoji: {
+    fontSize: 12.5,
+  },
+  reactCount: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
 });

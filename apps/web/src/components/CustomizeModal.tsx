@@ -22,6 +22,8 @@ interface CustomizeModalProps {
   onUpdate: (patch: Partial<UserPreferences>) => void;
   onReset: () => void;
   onClose: () => void;
+  canInstall?: boolean;
+  onInstallApp?: () => void;
 }
 
 type SettingsTab = 'profile' | 'appearance' | 'discovery' | 'network';
@@ -144,6 +146,8 @@ export function CustomizeModal({
   onUpdate,
   onReset,
   onClose,
+  canInstall = false,
+  onInstallApp,
 }: CustomizeModalProps) {
   const [tab, setTab] = useState<SettingsTab>('profile');
   const [serverDraft, setServerDraft] = useState(prefs.customServer);
@@ -522,6 +526,41 @@ export function CustomizeModal({
                   </span>
                 </button>
               </div>
+
+              <div className="pref-toggle-row">
+                <div>
+                  <div className="pref-toggle-title">Floating Quick-Drop widget</div>
+                  <div className="pref-toggle-hint">
+                    Keep a compact floating pill in the corner for 1-click drop, scan, and code copy.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={prefs.widgetEnabled}
+                  aria-label="Floating Quick-Drop widget"
+                  className={`switch ${prefs.widgetEnabled ? 'is-on' : ''}`}
+                  onClick={() => onUpdate({ widgetEnabled: !prefs.widgetEnabled })}
+                >
+                  <span className="switch-track">
+                    <span className="switch-thumb" />
+                  </span>
+                </button>
+              </div>
+
+              {canInstall && onInstallApp && (
+                <div className="pref-toggle-row">
+                  <div>
+                    <div className="pref-toggle-title">Install / Pin as Widget</div>
+                    <div className="pref-toggle-hint">
+                      Install LocalDrop as a standalone app with Create &amp; Scan shortcuts.
+                    </div>
+                  </div>
+                  <button type="button" className="btn primary btn-sm" onClick={onInstallApp}>
+                    Install
+                  </button>
+                </div>
+              )}
 
               <div className="pref-toggle-row">
                 <div>

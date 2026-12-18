@@ -343,6 +343,7 @@ export interface StoredPrefs {
   density: 'comfortable' | 'compact';
   hapticsEnabled: boolean;
   reducedMotion: boolean;
+  widgetEnabled: boolean;
 }
 
 const DEFAULT_PREFS: StoredPrefs = {
@@ -356,6 +357,7 @@ const DEFAULT_PREFS: StoredPrefs = {
   density: 'comfortable',
   hapticsEnabled: true,
   reducedMotion: false,
+  widgetEnabled: true,
 };
 
 const PREFS_FILENAME = 'localdrop-prefs.json';
@@ -376,6 +378,7 @@ export function loadStoredPrefs(): StoredPrefs {
       density: raw.density === 'compact' ? 'compact' : DEFAULT_PREFS.density,
       hapticsEnabled: typeof raw.hapticsEnabled === 'boolean' ? raw.hapticsEnabled : DEFAULT_PREFS.hapticsEnabled,
       reducedMotion: typeof raw.reducedMotion === 'boolean' ? raw.reducedMotion : DEFAULT_PREFS.reducedMotion,
+      widgetEnabled: typeof raw.widgetEnabled === 'boolean' ? raw.widgetEnabled : DEFAULT_PREFS.widgetEnabled,
     };
   } catch {
     return { ...DEFAULT_PREFS };

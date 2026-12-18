@@ -1,6 +1,8 @@
 import {
   formatRoomCode,
   generateRandomDeviceName,
+  isValidRoomCode,
+  normalizeRoomCode,
   parseRoomFromUrl,
   type RadarPeer,
 } from '@localdrop/core';
@@ -9,13 +11,14 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useShareIntent } from 'expo-share-intent';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, Image, Modal, Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
+import { Alert, Animated, Image, Linking, Modal, Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { HomeScreen } from './components/HomeScreen';
 import { GearIcon, MoonIcon, SunIcon } from './components/Icons';
 import { JoinCodeModal } from './components/JoinCodeModal';
 import { OfferModal } from './components/OfferModal';
 import { OverAppNotif, type MobileOverAppNotification } from './components/OverAppNotif';
+import { QuickDropWidget } from './components/QuickDropWidget';
 import { RoomScreen } from './components/RoomScreen';
 import { ScannerModal } from './components/ScannerModal';
 import { SettingsModal } from './components/SettingsModal';
@@ -65,6 +68,7 @@ export function DropRoot() {
   const [density, setDensity] = useState<DensityMode>(initialPrefs.density);
   const [hapticsEnabled, setHapticsEnabled] = useState(initialPrefs.hapticsEnabled);
   const [reducedMotion, setReducedMotion] = useState(initialPrefs.reducedMotion);
+  const [widgetEnabled, setWidgetEnabled] = useState(initialPrefs.widgetEnabled);
   const [avatarUri, setAvatarUri] = useState<string | null>(() => getStoredAvatarUri());
   const [avatarDataUrl, setAvatarDataUrl] = useState<string | undefined>(undefined);
   const [autoAccept, setAutoAccept] = useState(initialPrefs.autoAccept);
@@ -121,6 +125,7 @@ export function DropRoot() {
       density,
       hapticsEnabled,
       reducedMotion,
+      widgetEnabled,
     });
   }, [
     accent,
@@ -133,11 +138,46 @@ export function DropRoot() {
     modePref,
     radar.visible,
     reducedMotion,
+    widgetEnabled,
   ]);
 
   const [scanning, setScanning] = useState(false);
   const [joining, setJoining] = useState(false);
   const autoSentOfferRef = useRef<string | null>(null);
+
+  const handleDeepLink = useCallback(
+    (url: string | null | undefined) => {
+      if (!url) return;
+      const lower = url.toLowerCase();
+      if (lower.startsWith('localdrop://host')) {
+        drop.startHosting();
+        return;
+      }
+      if (lower.startsWith('localdrop://scan')) {
+        setScanning(true);
+        return;
+      }
+      const codeMatch = /[?&]code=([^&#]+)/i.exec(url);
+      if (codeMatch?.[1]) {
+        const candidate = normalizeRoomCode(decodeURIComponent(codeMatch[1]));
+        if (isValidRoomCode(candidate)) {
+          drop.join(candidate);
+          return;
+        }
+      }
+      const parsedCode = parseRoomFromUrl(url);
+      if (parsedCode) {
+        drop.join(parsedCode);
+      }
+    },
+    [drop.join, drop.startHosting],
+  );
+
+  useEffect(() => {
+    void Linking.getInitialURL().then(handleDeepLink);
+    const sub = Linking.addEventListener('url', ({ url }) => handleDeepLink(url));
+    return () => sub.remove();
+  }, [handleDeepLink]);
 
   // Sync Android/iOS launcher icon when user picks a theme or icon option.
   const applyLauncherIcon = useCallback(
@@ -594,12 +634,16 @@ export function DropRoot() {
                 avatarUri={avatarUri}
                 transfers={drop.transfers}
                 messages={drop.messages}
+                reactions={drop.reactions}
+                typingPeers={drop.typingPeers}
                 connected={connected}
                 error={drop.error}
                 notice={drop.notice}
                 onDismissNotice={drop.dismissNotice}
                 onChooseFiles={drop.chooseAndSend}
                 onSendChat={drop.sendChat}
+                onReact={drop.sendReaction}
+                onTyping={drop.sendTyping}
                 onRequestFiles={drop.requestFiles}
                 onCancelTransfer={drop.cancelTransfer}
                 onSaveTransfer={drop.saveReceived}
@@ -725,6 +769,8 @@ export function DropRoot() {
           onHapticsEnabledChange={setHapticsEnabled}
           reducedMotion={reducedMotion}
           onReducedMotionChange={setReducedMotion}
+          widgetEnabled={widgetEnabled}
+          onWidgetEnabledChange={setWidgetEnabled}
           customServer={customServer}
           onCustomServerChange={setCustomServer}
           launcherIcon={launcherIcon}
@@ -739,6 +785,18 @@ export function DropRoot() {
           onCheckUpdate={updates.checkNow}
           onApplyUpdate={updates.applyUpdate}
           onClose={() => setSettingsOpen(false)}
+        />
+
+        <QuickDropWidget
+          visible={widgetEnabled}
+          phase={drop.phase}
+          code={drop.code}
+          connected={connected}
+          radarVisible={radar.visible}
+          radarPeerCount={radar.peers.length}
+          onCreateDrop={drop.startHosting}
+          onScanQr={() => setScanning(true)}
+          onChooseFiles={() => drop.chooseAndSend()}
         />
       </SafeAreaView>
     </ThemeProvider>

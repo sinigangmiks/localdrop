@@ -2,6 +2,8 @@ import { formatBytes, formatPercent } from '@localdrop/core';
 import { useEffect, useRef, useState } from 'react';
 import type { TransferStatus, TransferView } from '../lib/types';
 
+const REACTION_EMOJIS = ['👍', '❤️', '🔥', '🎉', '⚡'] as const;
+
 const LARGE_TRANSFER_BYTES = 500 * 1024 * 1024;
 
 function formatEta(remainingBytes: number, speedBps: number): string {
@@ -31,9 +33,19 @@ interface TransferListProps {
   onSave?: (id: string) => void;
   onShare?: (id: string) => void;
   canSave?: (id: string) => boolean;
+  reactions?: Record<string, Record<string, number>>;
+  onReact?: (targetId: string, emoji: string) => void;
 }
 
-export function TransferList({ transfers, onCancel, onSave, onShare, canSave }: TransferListProps) {
+export function TransferList({
+  transfers,
+  onCancel,
+  onSave,
+  onShare,
+  canSave,
+  reactions,
+  onReact,
+}: TransferListProps) {
   const startedAtRef = useRef<Record<string, number>>({});
   const [, setTick] = useState(0);
 
@@ -161,6 +173,26 @@ export function TransferList({ transfers, onCancel, onSave, onShare, canSave }: 
                 <p className="sheet-note" style={{ marginTop: 6, fontSize: 12 }}>
                   Large transfer (&gt;500 MB) — keep this tab open and your device awake until finished.
                 </p>
+              )}
+
+              {transfer.status === 'done' && onReact && (
+                <div className="reaction-bar transfer-reactions" role="group" aria-label="React to transfer">
+                  {REACTION_EMOJIS.map((emoji) => {
+                    const count = reactions?.[transfer.id]?.[emoji] ?? 0;
+                    return (
+                      <button
+                        key={emoji}
+                        type="button"
+                        className={`reaction-pill ${count > 0 ? 'has-count' : ''}`}
+                        onClick={() => onReact(transfer.id, emoji)}
+                        aria-label={`React with ${emoji}${count > 0 ? ` (${count})` : ''}`}
+                      >
+                        <span>{emoji}</span>
+                        {count > 0 && <span className="reaction-count">{count}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
               )}
             </div>
           </li>
