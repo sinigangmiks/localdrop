@@ -35,6 +35,7 @@ interface SettingsModalProps {
   onRandomizeName: () => void;
   avatarUri: string | null;
   avatarWarning?: string | null;
+  avatarUploading?: boolean;
   presetAvatarId: string | null;
   onSelectPresetAvatar: (id: string) => void;
   onPickAvatar: () => void;
@@ -94,6 +95,7 @@ export function SettingsModal({
   onRandomizeName,
   avatarUri,
   avatarWarning,
+  avatarUploading = false,
   presetAvatarId,
   onSelectPresetAvatar,
   onPickAvatar,
@@ -237,12 +239,13 @@ export function SettingsModal({
                       <View style={styles.avatarMeta}>
                         <Text style={[styles.toggleTitle, { color: colors.text }]}>Profile picture</Text>
                         <Text style={[styles.toggleSub, { color: colors.muted }]}>
-                          Stored on this device and shared on radar &amp; chat.
+                          Up to 5 MB · Stored locally and shared via P2P cache.
                         </Text>
                         <View style={styles.avatarBtns}>
                           <Button
-                            label={avatarUri ? 'Change photo' : 'Upload photo'}
+                            label={avatarUploading ? 'Processing…' : avatarUri ? 'Change photo' : 'Upload photo'}
                             variant="ghost"
+                            loading={avatarUploading}
                             onPress={onPickAvatar}
                             style={styles.avatarBtn}
                           />

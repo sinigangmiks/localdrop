@@ -252,10 +252,10 @@ describe('RadarClient', () => {
     b.stop();
   });
 
-  it('delivers large chunked avatars (>32 KB), supports refresh(), and deduplicates rapid requests', async () => {
+  it('delivers large chunked avatars (>220 KB) via lazy avatarHash pull, supports refresh(), and deduplicates rapid requests', async () => {
     FakeRadarPeer.hosts.clear();
-    const bigAvatarA = `data:image/jpeg;base64,${'A'.repeat(45_000)}`;
-    const bigAvatarB = `data:image/png;base64,${'B'.repeat(45_000)}`;
+    const bigAvatarA = `data:image/jpeg;base64,${'A'.repeat(220_000)}`;
+    const bigAvatarB = `data:image/png;base64,${'B'.repeat(220_000)}`;
     let peersA: RadarPeer[] = [];
     let peersB: RadarPeer[] = [];
     const reqsA: RadarDropRequest[] = [];

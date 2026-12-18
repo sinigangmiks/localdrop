@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { resolveAvatarSrc } from '../lib/avatar-cache';
 import { playPingTone } from '../lib/notify';
 import type {
   AccentPreset,
@@ -135,13 +136,47 @@ function renderPresetAvatarPng(glyph: string, c1: string, c2: string, deviceName
   return canvas.toDataURL('image/png');
 }
 
-function resizeAvatarToDataUrl(file: File): Promise<string> {
+const MAX_AVATAR_FILE_BYTES = 5 * 1024 * 1024;
+
+function exportCanvasAvatar(canvas: HTMLCanvasElement): string {
+  const webp = canvas.toDataURL('image/webp', 0.85);
+  if (webp.startsWith('data:image/webp')) return webp;
+  return canvas.toDataURL('image/jpeg', 0.85);
+}
+
+async function resizeAvatarToDataUrl(file: File): Promise<string> {
+  const size = 192;
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(file, {
+        resizeWidth: 384,
+        resizeHeight: 384,
+        resizeQuality: 'high',
+      });
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Canvas unavailable');
+        const side = Math.min(bitmap.width, bitmap.height);
+        const sx = (bitmap.width - side) / 2;
+        const sy = (bitmap.height - side) / 2;
+        ctx.drawImage(bitmap, sx, sy, side, side, 0, 0, size, size);
+        return exportCanvasAvatar(canvas);
+      } finally {
+        bitmap.close();
+      }
+    } catch {
+      // Fall through to HTMLImageElement decoding.
+    }
+  }
+
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
       try {
-        const size = 72;
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
@@ -156,7 +191,7 @@ function resizeAvatarToDataUrl(file: File): Promise<string> {
         const sy = (img.naturalHeight - side) / 2;
         ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
         URL.revokeObjectURL(url);
-        resolve(canvas.toDataURL('image/jpeg', 0.78));
+        resolve(exportCanvasAvatar(canvas));
       } catch (err) {
         URL.revokeObjectURL(url);
         reject(err);
@@ -328,6 +363,7 @@ export function CustomizeModal({
   const [tab, setTab] = useState<SettingsTab>('profile');
   const [serverDraft, setServerDraft] = useState(prefs.customServer);
   const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const serverTimerRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -379,11 +415,19 @@ export function CustomizeModal({
     event.target.value = '';
     if (!file) return;
     setAvatarError(null);
+    if (file.size > MAX_AVATAR_FILE_BYTES) {
+      const mb = (file.size / (1024 * 1024)).toFixed(1);
+      setAvatarError(`Photo is ${mb} MB — please pick an image up to 5 MB.`);
+      return;
+    }
+    setAvatarBusy(true);
     try {
       const dataUrl = await resizeAvatarToDataUrl(file);
       onUpdate({ avatarDataUrl: dataUrl });
     } catch {
-      setAvatarError('Could not read that image. Try a PNG or JPG.');
+      setAvatarError('Could not read that image. Try a PNG, JPG, or WebP.');
+    } finally {
+      setAvatarBusy(false);
     }
   };
 
@@ -445,7 +489,11 @@ export function CustomizeModal({
                     <div className="avatar-editor-bare">
                       <div className="avatar-preview-wrap">
                         {prefs.avatarDataUrl ? (
-                          <img src={prefs.avatarDataUrl} alt="Your profile" className="avatar-preview-img" />
+                          <img
+                            src={resolveAvatarSrc(prefs.avatarDataUrl)}
+                            alt="Your profile"
+                            className="avatar-preview-img"
+                          />
                         ) : (
                           <span className="avatar-preview-fallback">
                             {(deviceName || 'Y').slice(0, 1).toUpperCase()}
@@ -454,7 +502,7 @@ export function CustomizeModal({
                       </div>
                       <div className="avatar-editor-meta">
                         <div className="pref-toggle-title">Profile picture</div>
-                        <div className="pref-toggle-hint">Upload a photo or pick a quick preset below.</div>
+                        <div className="pref-toggle-hint">Up to 5 MB · Stored locally and shared via P2P cache.</div>
                         <div className="avatar-editor-actions">
                           <input
                             ref={fileInputRef}
@@ -466,9 +514,10 @@ export function CustomizeModal({
                           <button
                             type="button"
                             className="btn btn-sm"
+                            disabled={avatarBusy}
                             onClick={() => fileInputRef.current?.click()}
                           >
-                            {prefs.avatarDataUrl ? 'Change photo' : 'Upload photo'}
+                            {avatarBusy ? 'Processing…' : prefs.avatarDataUrl ? 'Change photo' : 'Upload photo'}
                           </button>
                           {prefs.avatarDataUrl && (
                             <button

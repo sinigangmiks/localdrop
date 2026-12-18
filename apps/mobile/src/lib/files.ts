@@ -242,7 +242,10 @@ export function clearLocalDropCache(): number {
   try {
     const cacheDir = new Directory(Paths.cache);
     for (const entry of cacheDir.list()) {
-      if (entry instanceof File && entry.name.startsWith('localdrop-')) {
+      if (
+        entry instanceof File &&
+        (entry.name.startsWith('localdrop-') || entry.name.startsWith('ld-peer-'))
+      ) {
         try {
           entry.delete();
           removed += 1;
@@ -258,13 +261,17 @@ export function clearLocalDropCache(): number {
 }
 
 const AVATAR_PREFIX = 'localdrop-avatar';
-const MAX_AVATAR_BASE64_CHARS = 190_000;
+export const MAX_AVATAR_FILE_BYTES = 5 * 1024 * 1024;
+export const MAX_AVATAR_WIRE_CHARS = 7_100_000;
+const MAX_DISPLAY_INLINE_CHARS = 400_000;
 
-function inferAvatarExt(mime?: string | null, name?: string | null): 'jpg' | 'png' | 'webp' {
+function inferAvatarExt(mime?: string | null, name?: string | null): 'jpg' | 'png' | 'webp' | 'gif' | 'heic' {
   const m = (mime || '').toLowerCase();
   const n = (name || '').toLowerCase();
   if (m.includes('png') || n.endsWith('.png')) return 'png';
   if (m.includes('webp') || n.endsWith('.webp')) return 'webp';
+  if (m.includes('gif') || n.endsWith('.gif')) return 'gif';
+  if (m.includes('heic') || m.includes('heif') || n.endsWith('.heic') || n.endsWith('.heif')) return 'heic';
   return 'jpg';
 }
 
@@ -272,6 +279,8 @@ function mimeFromAvatarUri(uri: string): string {
   const lower = uri.toLowerCase();
   if (lower.endsWith('.png')) return 'image/png';
   if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.gif')) return 'image/gif';
+  if (lower.endsWith('.heic') || lower.endsWith('.heif')) return 'image/heic';
   return 'image/jpeg';
 }
 
@@ -465,6 +474,18 @@ function detectImageFormat(
   if (bytes.length >= 4 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
     return { ext: 'gif', mime: 'image/gif' };
   }
+  if (
+    bytes.length >= 12 &&
+    bytes[4] === 0x66 &&
+    bytes[5] === 0x74 &&
+    bytes[6] === 0x79 &&
+    bytes[7] === 0x70
+  ) {
+    const brand = String.fromCharCode(bytes[8]!, bytes[9]!, bytes[10]!, bytes[11]!);
+    if (brand === 'heic' || brand === 'heix' || brand === 'mif1' || brand === 'msf1' || brand === 'hevc') {
+      return { ext: 'heic', mime: 'image/heic' };
+    }
+  }
   const ext = inferAvatarExt(mime, name);
   return { ext, mime: mimeFromAvatarUri(`avatar.${ext}`) };
 }
@@ -479,7 +500,7 @@ export async function loadStoredAvatarDisplayUri(): Promise<string | null> {
     const file = findStoredAvatarFile();
     if (!file) return null;
     const b64 = await file.base64();
-    if (b64 && b64.length <= 2_500_000) {
+    if (b64 && b64.length <= MAX_DISPLAY_INLINE_CHARS) {
       return `data:${mimeFromAvatarUri(file.uri)};base64,${b64}`;
     }
     return file.uri;
@@ -497,6 +518,11 @@ export async function pickAndStoreAvatar(): Promise<{ uri: string; tooLargeKb: n
   if (result.canceled || !result.assets?.[0]) return null;
 
   const asset = result.assets[0];
+  if (asset.size && asset.size > MAX_AVATAR_FILE_BYTES) {
+    const mb = (asset.size / (1024 * 1024)).toFixed(1);
+    throw new Error(`Photo is ${mb} MB — please pick an image up to 5 MB.`);
+  }
+
   const src = new File(asset.uri);
   let bytes: Uint8Array | null = null;
   try {
@@ -517,6 +543,15 @@ export async function pickAndStoreAvatar(): Promise<{ uri: string; tooLargeKb: n
   if (!bytes || bytes.length === 0) {
     throw new Error('Could not read the selected image.');
   }
+  if (bytes.byteLength > MAX_AVATAR_FILE_BYTES) {
+    try {
+      if (src.exists) src.delete();
+    } catch {
+      // Ignore cleanup failure.
+    }
+    const mb = (bytes.byteLength / (1024 * 1024)).toFixed(1);
+    throw new Error(`Photo is ${mb} MB — please pick an image up to 5 MB.`);
+  }
 
   const { ext, mime } = detectImageFormat(bytes, asset.mimeType, asset.name);
   clearStoredAvatar();
@@ -528,35 +563,27 @@ export async function pickAndStoreAvatar(): Promise<{ uri: string; tooLargeKb: n
     // Best-effort cleanup of the temporary picker copy.
   }
 
-  let tooLargeKb: number | null = null;
   let displayUri = dest.uri;
   try {
     const b64 = await dest.base64();
-    if (b64.length > 0 && b64.length <= 2_500_000) {
+    if (b64.length > 0 && b64.length <= MAX_DISPLAY_INLINE_CHARS) {
       displayUri = `data:${mime};base64,${b64}`;
     }
-    if (b64.length > MAX_AVATAR_BASE64_CHARS) {
-      const sizeBytes = dest.info().size ?? bytes.byteLength;
-      tooLargeKb = Math.max(141, Math.round(sizeBytes / 1024));
-    }
   } catch {
-    if (bytes.byteLength > 140 * 1024) {
-      tooLargeKb = Math.max(141, Math.round(bytes.byteLength / 1024));
-    }
+    // Keep dest.uri for native Fresco decoding.
   }
 
-  return { uri: displayUri, tooLargeKb };
+  return { uri: displayUri, tooLargeKb: null };
 }
 
 export async function getAvatarTooLargeReason(): Promise<string | null> {
   try {
     const file = findStoredAvatarFile();
     if (!file) return null;
-    const b64 = await file.base64();
-    if (b64.length > MAX_AVATAR_BASE64_CHARS) {
-      const sizeBytes = file.info().size ?? Math.round((b64.length * 3) / 4);
-      const kb = Math.max(141, Math.round(sizeBytes / 1024));
-      return `Photo is ${kb} KB — shown on this device. Pick an image under 140 KB or select a preset avatar so peers see it on radar & chat.`;
+    const size = file.info().size ?? 0;
+    if (size > MAX_AVATAR_FILE_BYTES) {
+      const mb = (size / (1024 * 1024)).toFixed(1);
+      return `Photo is ${mb} MB — please pick an image up to 5 MB.`;
     }
   } catch {
     // Ignore read failures.
@@ -569,7 +596,7 @@ export async function getAvatarDataUrl(presetAvatarId?: string | null): Promise<
     const file = findStoredAvatarFile();
     if (file) {
       const b64 = await file.base64();
-      if (b64 && b64.length <= MAX_AVATAR_BASE64_CHARS) {
+      if (b64 && b64.length <= MAX_AVATAR_WIRE_CHARS) {
         return `data:${mimeFromAvatarUri(file.uri)};base64,${b64}`;
       }
     }
@@ -577,6 +604,89 @@ export async function getAvatarDataUrl(presetAvatarId?: string | null): Promise<
     // Fall through to preset avatar if available.
   }
   return presetAvatarId ? createPresetAvatarDataUrl(presetAvatarId) : null;
+}
+
+function hashAvatarString(input: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  const len = input.length;
+  const step = Math.max(1, Math.floor(len / 4096));
+  for (let i = 0; i < len; i += step) {
+    const c = input.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193);
+    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b);
+  }
+  return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const clean = b64.replace(/[^A-Za-z0-9+/=]/g, '');
+  const len = clean.length;
+  let pad = 0;
+  if (len >= 2) {
+    if (clean[len - 1] === '=') pad += 1;
+    if (clean[len - 2] === '=') pad += 1;
+  }
+  const out = new Uint8Array(Math.max(0, Math.floor((len * 3) / 4) - pad));
+  let p = 0;
+  for (let i = 0; i < len; i += 4) {
+    const c0 = BASE64_CHARS.indexOf(clean[i]!);
+    const c1 = BASE64_CHARS.indexOf(clean[i + 1]!);
+    const c2 = clean[i + 2] === '=' ? 0 : BASE64_CHARS.indexOf(clean[i + 2]!);
+    const c3 = clean[i + 3] === '=' ? 0 : BASE64_CHARS.indexOf(clean[i + 3]!);
+    if (c0 < 0 || c1 < 0) break;
+    const triple = (c0 << 18) | (c1 << 12) | ((c2 >= 0 ? c2 : 0) << 6) | (c3 >= 0 ? c3 : 0);
+    if (p < out.length) out[p++] = (triple >>> 16) & 0xff;
+    if (clean[i + 2] !== '=' && p < out.length) out[p++] = (triple >>> 8) & 0xff;
+    if (clean[i + 3] !== '=' && p < out.length) out[p++] = triple & 0xff;
+  }
+  return out;
+}
+
+const remoteAvatarUriCache = new Map<string, string>();
+const MAX_REMOTE_AVATAR_CACHE = 32;
+
+/** Writes large remote data-URI avatars (>40 KB) to disk cache and returns a lightweight file:// URI. */
+export async function cacheRemoteAvatarUri(dataUrl?: string | null): Promise<string | null> {
+  if (!dataUrl || !dataUrl.startsWith('data:image/')) return null;
+  if (dataUrl.length <= 40_000) return dataUrl;
+
+  const hash = hashAvatarString(dataUrl);
+  const cached = remoteAvatarUriCache.get(hash);
+  if (cached) return cached;
+
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx < 0) return null;
+  const header = dataUrl.slice(0, commaIdx).toLowerCase();
+  const payload = dataUrl.slice(commaIdx + 1);
+  if (!header.includes(';base64') || !payload) return null;
+
+  const ext = header.includes('png')
+    ? 'png'
+    : header.includes('webp')
+      ? 'webp'
+      : header.includes('gif')
+        ? 'gif'
+        : header.includes('heic') || header.includes('heif')
+          ? 'heic'
+          : 'jpg';
+
+  try {
+    const file = new File(Paths.cache, `ld-peer-${hash}.${ext}`);
+    if (!file.exists) {
+      const bytes = base64ToBytes(payload);
+      if (bytes.length === 0) return null;
+      file.write(bytes);
+    }
+    if (remoteAvatarUriCache.size >= MAX_REMOTE_AVATAR_CACHE) {
+      const oldest = remoteAvatarUriCache.keys().next().value;
+      if (oldest) remoteAvatarUriCache.delete(oldest);
+    }
+    remoteAvatarUriCache.set(hash, file.uri);
+    return file.uri;
+  } catch {
+    return null;
+  }
 }
 
 export function clearStoredAvatar(): void {

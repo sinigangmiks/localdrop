@@ -10,6 +10,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Vibration } from 'react-native';
 import { getPeerOptions, iceServers, platform } from '../lib/env';
+import { cacheRemoteAvatarUri } from '../lib/files';
 import { PeerImpl } from '../lib/peer';
 
 const NAME_DEBOUNCE_MS = 650;
@@ -37,6 +38,7 @@ export function useMobileRadar(
   statusRef.current = status;
   const appStateRef = useRef(AppState.currentState);
   const seenRequestsRef = useRef<Map<string, number>>(new Map());
+  const peersSeqRef = useRef(0);
 
   useEffect(() => {
     if (!visible) {
@@ -56,7 +58,25 @@ export function useMobileRadar(
       room: activeRoomRef.current,
       peerOptions: getPeerOptions(customServer),
       iceServers,
-      onPeers: (next) => setPeers(next),
+      onPeers: (next) => {
+        const seq = ++peersSeqRef.current;
+        const needsCache = next.some((p) => p.avatar && p.avatar.length > 40_000);
+        if (!needsCache) {
+          setPeers(next);
+          return;
+        }
+        void Promise.all(
+          next.map(async (p) => {
+            if (!p.avatar || p.avatar.length <= 40_000) return p;
+            const uri = await cacheRemoteAvatarUri(p.avatar);
+            return uri ? { ...p, avatar: uri } : p;
+          }),
+        ).then((resolved) => {
+          if (peersSeqRef.current === seq && radarRef.current === client) {
+            setPeers(resolved);
+          }
+        });
+      },
       onRequest: (req) => {
         const now = Date.now();
         for (const [k, ts] of seenRequestsRef.current) {
@@ -66,7 +86,13 @@ export function useMobileRadar(
         if (seenRequestsRef.current.has(dedupeKey)) return;
         seenRequestsRef.current.set(dedupeKey, now);
         if (hapticsRef.current) Vibration.vibrate([0, 120, 80, 120]);
-        setIncomingRequest(req);
+        if (req.fromAvatar && req.fromAvatar.length > 40_000) {
+          void cacheRemoteAvatarUri(req.fromAvatar).then((uri) => {
+            setIncomingRequest(uri ? { ...req, fromAvatar: uri } : req);
+          });
+        } else {
+          setIncomingRequest(req);
+        }
       },
       onStatus: (next) => setStatus(next),
     });

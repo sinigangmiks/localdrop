@@ -766,8 +766,8 @@ describe('LocalDropSession', () => {
     guest.close();
   });
 
-  it('chunks large avatars (>32 KB) in hello/roster and omits >16 KB inline fromAvatar on offer', async () => {
-    const bigAvatar = `data:image/jpeg;base64,${'X'.repeat(45_000)}`;
+  it('chunks large avatars (>220 KB) via lazy avatar-get pull in hello/roster and omits >16 KB inline fromAvatar on offer', async () => {
+    const bigAvatar = `data:image/jpeg;base64,${'X'.repeat(220_000)}`;
     let hostRoster: Array<{ id: string; name: string; avatar?: string }> = [];
     let guestRoster: Array<{ id: string; name: string; avatar?: string }> = [];
     const hostControls: ControlMessage[] = [];

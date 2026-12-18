@@ -24,6 +24,7 @@ import { AppState, Share, Vibration } from 'react-native';
 import { getPeerOptions, iceServers, platform, webAppUrl } from '../lib/env';
 import {
   buildOutgoingFromUris,
+  cacheRemoteAvatarUri,
   cleanupCachedFiles,
   createReceiveSink,
   pickFiles,
@@ -170,6 +171,30 @@ export function useDrop(
   const acceptOfferForRef = useRef<(offer: OfferMessage) => void>(() => undefined);
   const typingTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const lastTypingSentRef = useRef<{ active: boolean; at: number }>({ active: false, at: 0 });
+  const rosterSeqRef = useRef(0);
+
+  const resolveMembersAvatars = useCallback((rawMembers: GroupMember[], session: LocalDropSession | null) => {
+    const filtered = rawMembers.filter((m) => m.id !== session?.selfId);
+    const seq = ++rosterSeqRef.current;
+    const needsCache = filtered.some((m) => m.avatar && m.avatar.length > 40_000);
+    if (!needsCache) {
+      membersRef.current = filtered;
+      setMembers(filtered);
+      return;
+    }
+    void Promise.all(
+      filtered.map(async (m) => {
+        if (!m.avatar || m.avatar.length <= 40_000) return m;
+        const uri = await cacheRemoteAvatarUri(m.avatar);
+        return uri ? { ...m, avatar: uri } : m;
+      }),
+    ).then((resolved) => {
+      if (rosterSeqRef.current === seq && sessionRef.current === session) {
+        membersRef.current = resolved;
+        setMembers(resolved);
+      }
+    });
+  }, []);
 
   const clearSendKeysForTransfer = useCallback((transferId: string) => {
     const prefix = `${transferId}:`;
@@ -452,26 +477,34 @@ export function useDrop(
           setNotice(`${message.fromName} requested you to send a file.`);
           break;
 
-        case 'chat':
+        case 'chat': {
           touchActivityRef.current();
           if (hapticsRef.current) Vibration.vibrate(40);
-          setMessages((current) => [
-            ...current,
-            {
-              id: message.id,
-              sender: 'peer',
-              senderName: message.fromName,
-              senderAvatar: message.fromAvatar,
-              text: message.text,
-              ts: message.ts,
-            },
-          ]);
+          const session = sessionRef.current;
+          const appendMsg = (resolvedAvatar?: string) => {
+            if (sessionRef.current !== session) return;
+            setMessages((current) => [
+              ...current,
+              {
+                id: message.id,
+                sender: 'peer',
+                senderName: message.fromName,
+                senderAvatar: resolvedAvatar,
+                text: message.text,
+                ts: message.ts,
+              },
+            ]);
+          };
+          if (message.fromAvatar && message.fromAvatar.length > 40_000) {
+            void cacheRemoteAvatarUri(message.fromAvatar).then((uri) => appendMsg(uri ?? message.fromAvatar));
+          } else {
+            appendMsg(message.fromAvatar);
+          }
           break;
+        }
 
         case 'roster': {
-          const filtered = message.peers.filter((m) => m.id !== sessionRef.current?.selfId);
-          membersRef.current = filtered;
-          setMembers(filtered);
+          resolveMembersAvatars(message.peers, sessionRef.current);
           break;
         }
 
@@ -512,7 +545,7 @@ export function useDrop(
         }
       }
     },
-    [clearAcceptRetryTimer, cleanupReceiveRecords, clearSendKeysForTransfer, drainSendQueue, enqueueSender, patchTransfer],
+    [clearAcceptRetryTimer, cleanupReceiveRecords, clearSendKeysForTransfer, drainSendQueue, enqueueSender, patchTransfer, resolveMembersAvatars],
   );
 
   const connect = useCallback(
@@ -585,9 +618,7 @@ export function useDrop(
           setPeerCount(count);
         },
         onRosterChange: (nextMembers) => {
-          const filtered = nextMembers.filter((m) => m.id !== session.selfId);
-          membersRef.current = filtered;
-          setMembers(filtered);
+          resolveMembersAvatars(nextMembers, session);
         },
       });
 
@@ -595,7 +626,7 @@ export function useDrop(
       session.start();
       touchActivityRef.current();
     },
-    [cleanupSessionResources, customServer, handleBinary, handleControl],
+    [cleanupSessionResources, customServer, handleBinary, handleControl, resolveMembersAvatars],
   );
 
   const leave = useCallback(() => {

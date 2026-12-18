@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, memo, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -270,7 +270,7 @@ interface SafeAvatarProps {
   fallbackFontSize?: number;
 }
 
-export function SafeAvatar({
+export const SafeAvatar = memo(function SafeAvatar({
   uri,
   size,
   borderRadius,
@@ -321,7 +321,7 @@ export function SafeAvatar({
       )}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   button: {

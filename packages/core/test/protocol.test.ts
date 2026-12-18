@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_CHUNK_SIZE,
+  MAX_AVATAR_BYTES,
   MAX_AVATAR_LENGTH,
   PROTOCOL_VERSION,
   decodeFrame,
   encodeControl,
   encodeFrame,
+  hashAvatarDataUrl,
   parseControl,
   type ControlMessage,
   type FileMeta,
 } from '../src/index';
+import { AvatarLruCache } from '../src/avatar-cache';
 
 const files: FileMeta[] = [
   { id: 0, name: 'photo.jpg', size: 1024, mime: 'image/jpeg' },
@@ -36,6 +39,8 @@ const messages: ControlMessage[] = [
   { t: 'chat', id: 'msg1', text: 'https://localdrop-web.vercel.app', ts: 1_700_000_000_123 },
   { t: 'typing', active: true, fromName: 'Alex Laptop' },
   { t: 'react', targetId: 'msg1', emoji: '👍', fromName: 'Pixel' },
+  { t: 'avatar-get', peerId: 'peer-1', hash: '0123456789abcdef' },
+  { t: 'avatar-chunk', peerId: 'peer-1', hash: '0123456789abcdef', total: 2, index: 0, chunk: 'abc' },
 ];
 
 describe('control messages', () => {
@@ -97,7 +102,10 @@ describe('control messages', () => {
     );
     expect(invalidHello).toEqual({ t: 'hello', v: 1, name: 'Ada', platform: 'web' });
 
-    const largeValidAvatar = `data:image/jpeg;base64,${'a'.repeat(150_000)}`;
+    expect(MAX_AVATAR_BYTES).toBe(5 * 1024 * 1024);
+    expect(MAX_AVATAR_LENGTH).toBe(7_100_000);
+
+    const largeValidAvatar = `data:image/jpeg;base64,${'a'.repeat(250_000)}`;
     const largeHello = parseControl(
       JSON.stringify({ t: 'hello', v: 1, name: 'Ada', platform: 'web', avatar: largeValidAvatar }),
     );
@@ -171,6 +179,27 @@ describe('control messages', () => {
       emoji: '❤️',
       fromName: 'Ada',
     });
+  });
+
+  it('hashes valid avatar data URLs deterministically and evicts LRU entries', () => {
+    const a1 = `data:image/jpeg;base64,${'A'.repeat(250_000)}`;
+    const a2 = `data:image/jpeg;base64,${'B'.repeat(250_000)}`;
+    const h1 = hashAvatarDataUrl(a1);
+    const h2 = hashAvatarDataUrl(a2);
+    expect(h1).toMatch(/^[0-9a-f]{16}$/);
+    expect(h1).toBe(hashAvatarDataUrl(a1));
+    expect(h1).not.toBe(h2);
+    expect(hashAvatarDataUrl('https://evil.test/x.png')).toBeUndefined();
+    expect(hashAvatarDataUrl(`data:image/png;base64,${'a'.repeat(MAX_AVATAR_LENGTH)}`)).toBeUndefined();
+
+    const cache = new AvatarLruCache(2);
+    cache.set('k1', 'v1');
+    cache.set('k2', 'v2');
+    expect(cache.get('k1')).toBe('v1'); // k1 refreshed, k2 is now oldest
+    cache.set('k3', 'v3'); // evicts k2
+    expect(cache.has('k2')).toBe(false);
+    expect(cache.get('k1')).toBe('v1');
+    expect(cache.get('k3')).toBe('v3');
   });
 });
 

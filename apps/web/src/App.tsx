@@ -17,6 +17,7 @@ import { IncomingOffer } from './components/IncomingOffer';
 import { OverAppNotif, type OverAppNotification } from './components/OverAppNotif';
 import { QuickDropWidget } from './components/QuickDropWidget';
 import { Room } from './components/Room';
+import { resolveAvatarSrc } from './lib/avatar-cache';
 import { copyText } from './lib/clipboard';
 
 const ScannerModal = lazy(() =>
@@ -412,7 +413,11 @@ export default function App() {
           <header className="site-header">
             <div className="brand">
               {prefs.avatarDataUrl ? (
-                <img src={prefs.avatarDataUrl} alt="Your profile" className="header-avatar" />
+                <img
+                  src={resolveAvatarSrc(prefs.avatarDataUrl)}
+                  alt="Your profile"
+                  className="header-avatar"
+                />
               ) : (
                 <BrandIcon style={prefs.icon} size={38} />
               )}
@@ -622,8 +627,9 @@ export default function App() {
       {nearby.incomingRequest &&
         !(drop.phase === 'room' && drop.code === nearby.incomingRequest.code) && (() => {
           const req = nearby.incomingRequest;
-          const reqAvatar =
-            req.fromAvatar || nearby.peers.find((p) => p.id === req.fromId)?.avatar;
+          const reqAvatar = resolveAvatarSrc(
+            req.fromAvatar || nearby.peers.find((p) => p.id === req.fromId)?.avatar,
+          );
           return (
             <div className="overlay fade-in" role="dialog" aria-modal="true" aria-labelledby="drop-request-title">
               <div className="sheet">

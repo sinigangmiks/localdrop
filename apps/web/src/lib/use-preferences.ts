@@ -123,8 +123,10 @@ function sanitizePrefs(parsed: Partial<UserPreferences>, fallback: UserPreferenc
     guideDismissed: Boolean(parsed.guideDismissed),
     customServer: typeof parsed.customServer === 'string' ? parsed.customServer.slice(0, 120) : '',
     avatarDataUrl:
-      typeof parsed.avatarDataUrl === 'string' && parsed.avatarDataUrl.startsWith('data:image/')
-        ? parsed.avatarDataUrl.slice(0, 150_000)
+      typeof parsed.avatarDataUrl === 'string' &&
+      parsed.avatarDataUrl.startsWith('data:image/') &&
+      parsed.avatarDataUrl.length <= 7_100_000
+        ? parsed.avatarDataUrl
         : '',
   };
 }
@@ -198,7 +200,14 @@ export function usePreferences() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...prefs, theme: resolved }));
     } catch {
-      // Ignore storage restrictions.
+      try {
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({ ...prefs, theme: resolved, avatarDataUrl: '' }),
+        );
+      } catch {
+        // Ignore storage restrictions.
+      }
     }
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', resolved === 'light' ? '#fff8f4' : '#0c0807');

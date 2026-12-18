@@ -1,5 +1,6 @@
 import type { GroupMember } from '@localdrop/core';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { memo, useEffect, useRef, useState, type FormEvent } from 'react';
+import { resolveAvatarSrc } from '../lib/avatar-cache';
 import { copyText } from '../lib/clipboard';
 import type { SessionChatMessage } from '../lib/use-local-drop';
 import { CheckIcon, ClipboardIcon, SendIcon, SparklesIcon } from './Icons';
@@ -20,7 +21,7 @@ interface TempChatProps {
   pastedText?: { text: string; seq: number } | null;
 }
 
-export function TempChat({
+export const TempChat = memo(function TempChat({
   messages,
   peerName,
   selfAvatar,
@@ -111,7 +112,7 @@ export function TempChat({
               prev!.senderId === msg.senderId &&
               prev!.senderName === msg.senderName;
             const label = msg.sender === 'me' ? 'You' : msg.senderName ?? peerName ?? 'Peer';
-            const avatar =
+            const rawAvatar =
               msg.sender === 'me'
                 ? msg.senderAvatar || selfAvatar
                 : msg.senderAvatar ||
@@ -120,6 +121,7 @@ export function TempChat({
                       (msg.senderId && m.id === msg.senderId) ||
                       (msg.senderName && m.name === msg.senderName),
                   )?.avatar;
+            const avatar = resolveAvatarSrc(rawAvatar);
             const msgReactions = reactions?.[msg.id] ?? {};
             const activeReactions = REACTION_EMOJIS.filter((emoji) => (msgReactions[emoji] ?? 0) > 0);
             const pickerOpen = openPickerId === msg.id;
@@ -266,4 +268,4 @@ export function TempChat({
       </form>
     </section>
   );
-}
+});

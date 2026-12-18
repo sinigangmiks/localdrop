@@ -19,6 +19,7 @@ export interface HelloMessage {
   platform: Platform;
   peerId?: string;
   avatar?: string;
+  avatarHash?: string;
 }
 
 export interface OfferMessage {
@@ -81,9 +82,16 @@ export interface PingMessage {
   pong?: boolean;
 }
 
+export interface AvatarGetMessage {
+  t: 'avatar-get';
+  peerId: string;
+  hash: string;
+}
+
 export interface AvatarChunkMessage {
   t: 'avatar-chunk';
   peerId: string;
+  hash?: string;
   total: number;
   index: number;
   chunk: string;
@@ -111,6 +119,7 @@ export interface GroupMember {
   name: string;
   platform: Platform;
   avatar?: string;
+  avatarHash?: string;
 }
 
 export interface RosterMessage {
@@ -147,6 +156,7 @@ export type ControlMessage =
   | RosterMessage
   | TypingMessage
   | ReactMessage
+  | AvatarGetMessage
   | AvatarChunkMessage
   | RouteMessage;
 
@@ -154,13 +164,47 @@ export function encodeControl(message: ControlMessage): string {
   return JSON.stringify(message);
 }
 
-export const MAX_AVATAR_LENGTH = 280_000;
+export const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+export const MAX_AVATAR_LENGTH = 7_100_000;
 export const MAX_INLINE_AVATAR_LENGTH = 16_000;
+export const MAX_AVATAR_CHUNKS = 520;
 
 export function parseAvatar(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   if (!value.startsWith('data:image/') || value.length > MAX_AVATAR_LENGTH) return undefined;
   return value;
+}
+
+export function hashAvatarDataUrl(dataUrl?: string): string | undefined {
+  const valid = parseAvatar(dataUrl);
+  if (!valid) return undefined;
+  const len = valid.length;
+  const step = Math.max(1, Math.floor(len / 4096));
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  h1 ^= len & 0xffff;
+  h1 = Math.imul(h1, 0x01000193);
+  h2 ^= (len >>> 16) & 0xffff;
+  h2 = Math.imul(h2, 0x01000193);
+
+  const headEnd = Math.min(len, 64);
+  for (let i = 0; i < headEnd; i += 1) {
+    const c = valid.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193);
+    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b);
+  }
+  const tailStart = Math.max(headEnd, len - 64);
+  for (let i = tailStart; i < len; i += 1) {
+    const c = valid.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193);
+    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b);
+  }
+  for (let i = 0; i < len; i += step) {
+    const c = valid.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193);
+    h2 = Math.imul(h2 ^ ((c << 3) ^ i), 0x85ebca6b);
+  }
+  return (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
 }
 
 export function compactAvatarForControl(avatar?: string): string | undefined {
@@ -237,6 +281,9 @@ export function parseControl(raw: string): ControlMessage | null {
       if (isString(parsed.peerId)) msg.peerId = parsed.peerId.slice(0, 64);
       const avatar = parseAvatar(parsed.avatar);
       if (avatar) msg.avatar = avatar;
+      if (isString(parsed.avatarHash) && parsed.avatarHash.length > 0) {
+        msg.avatarHash = parsed.avatarHash.slice(0, 64);
+      }
       return msg;
     }
     case 'offer': {
@@ -321,6 +368,21 @@ export function parseControl(raw: string): ControlMessage | null {
       if (parsed.pong === true) msg.pong = true;
       return msg;
     }
+    case 'avatar-get': {
+      if (
+        !isString(parsed.peerId) ||
+        parsed.peerId.length === 0 ||
+        !isString(parsed.hash) ||
+        parsed.hash.length === 0
+      ) {
+        return null;
+      }
+      return {
+        t: 'avatar-get',
+        peerId: parsed.peerId.slice(0, 64),
+        hash: parsed.hash.slice(0, 64),
+      };
+    }
     case 'avatar-chunk': {
       if (
         !isString(parsed.peerId) ||
@@ -328,23 +390,27 @@ export function parseControl(raw: string): ControlMessage | null {
         !isNumber(parsed.total) ||
         !Number.isInteger(parsed.total) ||
         parsed.total < 1 ||
-        parsed.total > 32 ||
+        parsed.total > MAX_AVATAR_CHUNKS ||
         !isNumber(parsed.index) ||
         !Number.isInteger(parsed.index) ||
         parsed.index < 0 ||
         parsed.index >= parsed.total ||
         !isString(parsed.chunk) ||
-        parsed.chunk.length > 20_064
+        parsed.chunk.length > 20_000
       ) {
         return null;
       }
-      return {
+      const msg: AvatarChunkMessage = {
         t: 'avatar-chunk',
         peerId: parsed.peerId.slice(0, 64),
         total: parsed.total,
         index: parsed.index,
         chunk: parsed.chunk,
       };
+      if (isString(parsed.hash) && parsed.hash.length > 0) {
+        msg.hash = parsed.hash.slice(0, 64);
+      }
+      return msg;
     }
     case 'request-drop': {
       if (!isString(parsed.fromName) || !optionalString(parsed.note)) return null;
@@ -384,6 +450,9 @@ export function parseControl(raw: string): ControlMessage | null {
         const member: GroupMember = { id: p.id.slice(0, 64), name: p.name.slice(0, 64), platform };
         const avatar = parseAvatar(p.avatar);
         if (avatar) member.avatar = avatar;
+        if (isString(p.avatarHash) && p.avatarHash.length > 0) {
+          member.avatarHash = p.avatarHash.slice(0, 64);
+        }
         peers.push(member);
       }
       return { t: 'roster', peers };

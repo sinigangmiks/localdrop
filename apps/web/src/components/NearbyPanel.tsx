@@ -1,5 +1,6 @@
 import type { RadarStatus } from '@localdrop/core';
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
+import { resolveAvatarSrc } from '../lib/avatar-cache';
 import type { NearbyPeer } from '../lib/use-nearby';
 import { DiceIcon, RadarIcon, RefreshIcon, UsersIcon } from './Icons';
 
@@ -32,7 +33,7 @@ function peerPosition(id: string, index: number, total: number): { x: number; y:
   };
 }
 
-export function NearbyPanel({
+export const NearbyPanel = memo(function NearbyPanel({
   deviceName,
   onDeviceNameChange,
   onRandomizeName,
@@ -161,7 +162,7 @@ export function NearbyPanel({
 
           <div className="radar-self" title={deviceName || 'You'}>
             {avatarDataUrl ? (
-              <img src={avatarDataUrl} alt="You" className="radar-self-avatar" />
+              <img src={resolveAvatarSrc(avatarDataUrl)} alt="You" className="radar-self-avatar" />
             ) : (
               <span className="radar-self-dot" />
             )}
@@ -193,7 +194,7 @@ export function NearbyPanel({
                     <UsersIcon size={16} />
                   ) : peer.avatar && !brokenAvatars[peer.id] ? (
                     <img
-                      src={peer.avatar}
+                      src={resolveAvatarSrc(peer.avatar)}
                       alt=""
                       className="radar-node-avatar-img"
                       onError={() =>
@@ -229,7 +230,7 @@ export function NearbyPanel({
                     <UsersIcon size={20} />
                   ) : selectedPeer.avatar && !brokenAvatars[selectedPeer.id] ? (
                     <img
-                      src={selectedPeer.avatar}
+                      src={resolveAvatarSrc(selectedPeer.avatar)}
                       alt=""
                       className="peer-avatar-img"
                       onError={() =>
@@ -289,4 +290,4 @@ export function NearbyPanel({
       </div>
     </section>
   );
-}
+});

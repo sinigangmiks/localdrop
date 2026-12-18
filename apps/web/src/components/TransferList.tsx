@@ -1,5 +1,5 @@
 import { formatBytes, formatPercent } from '@localdrop/core';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { TransferStatus, TransferView } from '../lib/types';
 import { SparklesIcon } from './Icons';
 
@@ -38,7 +38,7 @@ interface TransferListProps {
   onReact?: (targetId: string, emoji: string) => void;
 }
 
-export function TransferList({
+export const TransferList = memo(function TransferList({
   transfers,
   onCancel,
   onSave,
@@ -235,4 +235,4 @@ export function TransferList({
       })}
     </ul>
   );
-}
+});

@@ -1,5 +1,6 @@
 import { formatBytes, type GroupMember, type SessionStatus } from '@localdrop/core';
 import { useEffect, useRef, useState } from 'react';
+import { resolveAvatarSrc } from '../lib/avatar-cache';
 import type { TransferView } from '../lib/types';
 import type { SessionChatMessage } from '../lib/use-local-drop';
 import { CodePanel } from './CodePanel';
@@ -312,7 +313,7 @@ function formatPlatform(platform?: string): string {
               <ul className="participant-list">
                 <li className="participant-chip">
                   {selfAvatar ? (
-                    <img src={selfAvatar} alt="" className="participant-avatar" />
+                    <img src={resolveAvatarSrc(selfAvatar)} alt="" className="participant-avatar" />
                   ) : (
                     <span className="participant-avatar-fallback" aria-hidden>
                       {(selfName || 'Y').slice(0, 1).toUpperCase()}
@@ -325,7 +326,7 @@ function formatPlatform(platform?: string): string {
                 {members.map((m, index) => (
                   <li key={m.id} className="participant-chip">
                     {m.avatar ? (
-                      <img src={m.avatar} alt="" className="participant-avatar" />
+                      <img src={resolveAvatarSrc(m.avatar)} alt="" className="participant-avatar" />
                     ) : (
                       <span className="participant-avatar-fallback" aria-hidden>
                         {m.name.slice(0, 1).toUpperCase()}

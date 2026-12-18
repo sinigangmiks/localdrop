@@ -77,6 +77,7 @@ export function DropRoot() {
     customAvatarUri ?? (presetAvatarId ? createPresetAvatarDataUrl(presetAvatarId) : null);
   const [avatarDataUrl, setAvatarDataUrl] = useState<string | undefined>(undefined);
   const [avatarWarning, setAvatarWarning] = useState<string | null>(null);
+  const [avatarUploading, setAvatarUploading] = useState(false);
   const [autoAccept, setAutoAccept] = useState(initialPrefs.autoAccept);
   const [autoUpdate, setAutoUpdate] = useState(initialPrefs.autoUpdate);
   const [customServer, setCustomServer] = useState(initialPrefs.customServer);
@@ -305,19 +306,22 @@ export function DropRoot() {
   }, []);
 
   const handlePickAvatar = useCallback(() => {
+    setAvatarUploading(true);
+    setAvatarWarning(null);
     void pickAndStoreAvatar()
       .then((res) => {
         if (!res) return;
         setPresetAvatarId(null);
         setCustomAvatarUri(res.uri);
-        setAvatarWarning(
-          res.tooLargeKb !== null
-            ? `Photo is ${res.tooLargeKb} KB — shown on this device. Pick an image under 140 KB or select a preset avatar so peers see it on radar & chat.`
-            : null,
-        );
+        setAvatarWarning(null);
       })
       .catch((err) => {
-        drop.reportError(err instanceof Error ? err.message : 'Could not load that image.');
+        const msg = err instanceof Error ? err.message : 'Could not load that image.';
+        setAvatarWarning(msg);
+        drop.reportError(msg);
+      })
+      .finally(() => {
+        setAvatarUploading(false);
       });
   }, [drop.reportError]);
 
@@ -823,6 +827,7 @@ export function DropRoot() {
           onRandomizeName={handleRandomizeName}
           avatarUri={avatarUri}
           avatarWarning={avatarWarning}
+          avatarUploading={avatarUploading}
           presetAvatarId={presetAvatarId}
           onSelectPresetAvatar={handleSelectPresetAvatar}
           onPickAvatar={handlePickAvatar}

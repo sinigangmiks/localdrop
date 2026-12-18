@@ -1,7 +1,15 @@
+import {
+  AvatarChunkAssembler,
+  AvatarLruCache,
+  DEFAULT_AVATAR_CACHE_LIMIT,
+  streamAvatarChunks,
+} from './avatar-cache';
 import { DEFAULT_ICE_SERVERS, KEEPALIVE_INTERVAL_MS, PONG_STALE_MS } from './constants';
 import {
+  MAX_INLINE_AVATAR_LENGTH,
   compactAvatarForControl,
   encodeControl,
+  hashAvatarDataUrl,
   parseAvatar,
   parseControl,
   type ControlMessage,
@@ -11,7 +19,6 @@ import {
 import { createTransferId, peerIdForRoom } from './room';
 
 const MAX_CONTROL_PACKET_CHARS = 32_000;
-const SESSION_AVATAR_CHUNK_CHARS = 20_000;
 
 export type SessionRole = 'host' | 'guest';
 
@@ -142,8 +149,10 @@ export class LocalDropSession {
   private offerConnByTransferId = new Map<string, PeerDataConnectionLike>();
   private pendingOutboundControls: ControlMessage[] = [];
   private lastHello: HelloMessage | null = null;
-  private avatarCache = new Map<string, string>();
-  private pendingAvatarChunks = new Map<string, { total: number; parts: string[] }>();
+  private avatarCache = new AvatarLruCache(DEFAULT_AVATAR_CACHE_LIMIT);
+  private avatarAssembler = new AvatarChunkAssembler();
+  private inflightAvatarPulls = new Set<string>();
+  private streamGen = 0;
   private lastRoster: GroupMember[] = [];
   private groupAllowed = false;
   private statusValue: SessionStatus = 'idle';
@@ -209,23 +218,26 @@ export class LocalDropSession {
   sendControl(message: ControlMessage): void {
     if (message.t === 'hello') {
       const validAvatar = parseAvatar(message.avatar);
+      const avatarHash = hashAvatarDataUrl(validAvatar);
+      const isLargeAvatar = Boolean(validAvatar && validAvatar.length > MAX_INLINE_AVATAR_LENGTH);
       const enriched: HelloMessage = {
         ...message,
         peerId: this.selfId,
-        ...(validAvatar ? { avatar: validAvatar } : { avatar: undefined }),
+        ...(validAvatar && !isLargeAvatar ? { avatar: validAvatar } : { avatar: undefined }),
+        ...(isLargeAvatar && avatarHash ? { avatarHash } : { avatarHash: undefined }),
       };
-      if (!validAvatar) delete enriched.avatar;
+      if (!enriched.avatar) delete enriched.avatar;
+      if (!enriched.avatarHash) delete enriched.avatarHash;
       this.lastHello = enriched;
-      if (validAvatar) {
-        this.avatarCache.set(this.selfId, validAvatar);
-      } else {
-        this.avatarCache.delete(this.selfId);
+      if (validAvatar && avatarHash) {
+        this.avatarCache.set(avatarHash, validAvatar);
       }
       this.selfMember = {
         id: this.selfId,
         name: enriched.name,
         platform: enriched.platform,
         ...(validAvatar ? { avatar: validAvatar } : {}),
+        ...(isLargeAvatar && avatarHash ? { avatarHash } : {}),
       };
       if (this.connections.size === 0) {
         this.emitError('not-connected', 'No device is connected yet.');
@@ -409,7 +421,9 @@ export class LocalDropSession {
     this.offerConnByTransferId.clear();
     this.pendingOutboundControls = [];
     this.avatarCache.clear();
-    this.pendingAvatarChunks.clear();
+    this.avatarAssembler.clear();
+    this.inflightAvatarPulls.clear();
+    this.streamGen += 1;
     this.lastRoster = [];
     this.pendingGroupPeers = [];
     this.options.onPeersChange?.(0);
@@ -560,15 +574,46 @@ export class LocalDropSession {
         return;
       }
 
-      if (message.t === 'avatar-chunk') {
-        const avatar = this.ingestAvatarChunk(message);
+      if (message.t === 'avatar-get') {
+        const avatar =
+          message.peerId === this.selfId && message.hash === this.selfMember?.avatarHash
+            ? this.selfMember.avatar
+            : this.avatarCache.get(message.hash);
         if (!avatar) return;
-        this.avatarCache.set(message.peerId, avatar);
+        const gen = this.streamGen;
+        void streamAvatarChunks({
+          conn: sourceConn,
+          avatar,
+          isCancelled: () => this.closed || this.streamGen !== gen,
+          makePacket: (index, total, chunk) =>
+            encodeControl({
+              t: 'avatar-chunk',
+              peerId: message.peerId,
+              hash: message.hash,
+              total,
+              index,
+              chunk,
+            }),
+        });
+        return;
+      }
+
+      if (message.t === 'avatar-chunk') {
+        const key = `${message.peerId}:${message.hash ?? ''}`;
+        const avatar = this.avatarAssembler.ingest(key, message.total, message.index, message.chunk);
+        if (!avatar) return;
+        const hash = message.hash ?? hashAvatarDataUrl(avatar);
+        this.inflightAvatarPulls.delete(key);
+        if (hash) this.avatarCache.set(hash, avatar);
         if (this.options.role === 'host') {
           let updated = false;
           for (const [conn, meta] of this.peerMeta.entries()) {
             if (meta.id === message.peerId) {
-              this.peerMeta.set(conn, { ...meta, avatar });
+              this.peerMeta.set(conn, {
+                ...meta,
+                avatar,
+                ...(hash ? { avatarHash: hash } : {}),
+              });
               updated = true;
             }
           }
@@ -578,7 +623,7 @@ export class LocalDropSession {
           this.lastRoster = this.lastRoster.map((p) => {
             if (p.id !== message.peerId) return p;
             changed = true;
-            return { ...p, avatar };
+            return { ...p, avatar, ...(hash ? { avatarHash: hash } : {}) };
           });
           if (changed) {
             this.options.onRosterChange?.(this.lastRoster);
@@ -590,15 +635,22 @@ export class LocalDropSession {
       if (this.options.role === 'host') {
         if (message.t === 'hello') {
           const peerId = message.peerId ?? createTransferId();
-          const avatar = message.avatar ?? this.avatarCache.get(peerId);
-          if (message.avatar) {
-            this.avatarCache.set(peerId, message.avatar);
+          const hash = message.avatarHash ?? (message.avatar ? hashAvatarDataUrl(message.avatar) : undefined);
+          let avatar = message.avatar;
+          if (avatar && hash) {
+            this.avatarCache.set(hash, avatar);
+          } else if (hash) {
+            avatar = this.avatarCache.get(hash);
+            if (!avatar) {
+              this.requestAvatarPull(sourceConn, peerId, hash);
+            }
           }
           this.peerMeta.set(sourceConn, {
             id: peerId,
             name: message.name,
             platform: message.platform,
             ...(avatar ? { avatar } : {}),
+            ...(message.avatarHash ? { avatarHash: message.avatarHash } : {}),
           });
           this.broadcastRoster();
           if (this.connections.size <= 1) {
@@ -670,12 +722,19 @@ export class LocalDropSession {
         const others = message.peers
           .filter((p) => p.id !== this.selfId)
           .map((p) => {
-            if (p.avatar) {
-              this.avatarCache.set(p.id, p.avatar);
+            const hash = p.avatarHash ?? (p.avatar ? hashAvatarDataUrl(p.avatar) : undefined);
+            if (p.avatar && hash) {
+              this.avatarCache.set(hash, p.avatar);
               return p;
             }
-            const cached = this.avatarCache.get(p.id);
-            return cached ? { ...p, avatar: cached } : p;
+            if (hash) {
+              const cached = this.avatarCache.get(hash);
+              if (cached) {
+                return { ...p, avatar: cached, avatarHash: hash };
+              }
+              this.requestAvatarPull(sourceConn, p.id, hash);
+            }
+            return p;
           });
         this.lastRoster = others;
         this.options.onRosterChange?.(others);
@@ -778,57 +837,33 @@ export class LocalDropSession {
     return null;
   }
 
-  private ingestAvatarChunk(
-    packet: Extract<ControlMessage, { t: 'avatar-chunk' }>,
-  ): string | null {
-    const existing = this.pendingAvatarChunks.get(packet.peerId);
-    const entry =
-      existing && existing.total === packet.total
-        ? existing
-        : { total: packet.total, parts: new Array<string>(packet.total) };
-    entry.parts[packet.index] = packet.chunk;
-    this.pendingAvatarChunks.set(packet.peerId, entry);
-
-    for (let i = 0; i < entry.total; i += 1) {
-      if (typeof entry.parts[i] !== 'string') return null;
-    }
-    this.pendingAvatarChunks.delete(packet.peerId);
-    return parseAvatar(entry.parts.join('')) ?? null;
-  }
-
-  private sendAvatarChunksTo(conn: PeerDataConnectionLike, peerId: string, avatar: string): void {
-    const total = Math.ceil(avatar.length / SESSION_AVATAR_CHUNK_CHARS);
-    if (total < 1 || total > 32) return;
-    for (let index = 0; index < total; index += 1) {
-      const chunk = avatar.slice(
-        index * SESSION_AVATAR_CHUNK_CHARS,
-        (index + 1) * SESSION_AVATAR_CHUNK_CHARS,
-      );
-      try {
-        conn.send(encodeControl({ t: 'avatar-chunk', peerId, total, index, chunk }));
-      } catch {
-        break;
-      }
+  private requestAvatarPull(conn: PeerDataConnectionLike, peerId: string, hash: string): void {
+    if (conn.open === false) return;
+    const key = `${peerId}:${hash}`;
+    if (this.inflightAvatarPulls.has(key)) return;
+    this.inflightAvatarPulls.add(key);
+    try {
+      conn.send(encodeControl({ t: 'avatar-get', peerId, hash }));
+    } catch {
+      this.inflightAvatarPulls.delete(key);
     }
   }
 
   private sendHelloTo(conn: PeerDataConnectionLike, hello: HelloMessage): void {
-    const serialized = encodeControl(hello);
-    if (serialized.length <= MAX_CONTROL_PACKET_CHARS || !hello.avatar) {
+    if (!hello.avatar || hello.avatar.length <= MAX_INLINE_AVATAR_LENGTH) {
       try {
-        conn.send(serialized);
+        conn.send(encodeControl(hello));
       } catch {
         // Ignore stale peer.
       }
       return;
     }
-    const { avatar, ...lightweight } = hello;
+    const { avatar: _drop, ...lightweight } = hello;
     try {
       conn.send(encodeControl(lightweight));
     } catch {
-      return;
+      // Ignore stale peer.
     }
-    this.sendAvatarChunksTo(conn, hello.peerId ?? this.selfId, avatar);
   }
 
   private relayRaw(payload: string | ArrayBuffer, excludeConn: PeerDataConnectionLike): void {
@@ -855,7 +890,14 @@ export class LocalDropSession {
   private sendRosterTo(conn: PeerDataConnectionLike, rosterAll?: GroupMember[]): void {
     if (conn.open === false) return;
     const all = rosterAll ?? this.buildRosterMembers().all;
-    const packet = encodeControl({ t: 'roster', peers: all });
+    const compactAll: GroupMember[] = all.map((m) => {
+      if (m.avatar && m.avatar.length > MAX_INLINE_AVATAR_LENGTH) {
+        const { avatar: _drop, ...rest } = m;
+        return rest;
+      }
+      return m;
+    });
+    const packet = encodeControl({ t: 'roster', peers: compactAll });
     if (packet.length <= MAX_CONTROL_PACKET_CHARS) {
       try {
         conn.send(packet);
@@ -864,15 +906,11 @@ export class LocalDropSession {
       }
       return;
     }
-    const lightweight = all.map(({ avatar: _drop, ...rest }) => rest);
+    const lightweight = compactAll.map(({ avatar: _drop, ...rest }) => rest);
     try {
       conn.send(encodeControl({ t: 'roster', peers: lightweight }));
     } catch {
-      return;
-    }
-    for (const member of all) {
-      if (!member.avatar) continue;
-      this.sendAvatarChunksTo(conn, member.id, member.avatar);
+      // Ignore stale peer.
     }
   }
 
