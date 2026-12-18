@@ -31,6 +31,7 @@ import {
 import { useLocalDrop } from './lib/use-local-drop';
 import { useNearby, type NearbyPeer } from './lib/use-nearby';
 import { usePreferences } from './lib/use-preferences';
+import { useWebUpdate } from './lib/use-web-update';
 
 const STATUS_LABEL: Record<SessionStatus, string> = {
   idle: 'Ready',
@@ -82,6 +83,9 @@ export default function App() {
   const hasPendingTransfer = drop.transfers.some(
     (t) => t.status === 'active' || t.status === 'offered',
   );
+  const canAutoReload =
+    drop.phase === 'home' && !hasPendingTransfer && !customizeOpen && !scannerOpen;
+  const webUpdate = useWebUpdate(prefs.autoUpdate, canAutoReload);
 
   useEffect(() => {
     const onOnline = () => setIsOffline(false);
@@ -118,6 +122,18 @@ export default function App() {
       overNotifTimerRef.current = null;
     }, 4200);
   }, []);
+
+  useEffect(() => {
+    if (webUpdate.updateAvailable && !canAutoReload) {
+      pushOverNotif({
+        title: 'Update ready',
+        body: 'A new version of LocalDrop is ready.',
+        tone: 'accent',
+        actionLabel: 'Refresh',
+        onAction: webUpdate.refreshApp,
+      });
+    }
+  }, [canAutoReload, pushOverNotif, webUpdate.refreshApp, webUpdate.updateAvailable]);
 
   const { notice: dropNotice, dismissNotice, join: dropJoin, dismissError: dropDismissError } = drop;
 
@@ -539,6 +555,7 @@ export default function App() {
                 radarStatus={nearby.radarStatus}
                 peers={nearby.peers}
                 onRequestDrop={handleRequestDrop}
+                onRefresh={nearby.refresh}
                 nearbySupported={nearby.supported}
                 guideDismissed={prefs.guideDismissed}
                 onDismissGuide={() => update({ guideDismissed: true })}
@@ -655,6 +672,11 @@ export default function App() {
         onClose={() => setCustomizeOpen(false)}
         canInstall={canInstall}
         onInstallApp={() => void handleInstallApp()}
+        updateStatus={webUpdate.status}
+        updateAvailable={webUpdate.updateAvailable}
+        lastChecked={webUpdate.lastChecked}
+        onCheckUpdates={webUpdate.checkNow}
+        onRefreshApp={webUpdate.refreshApp}
       />
 
       {drop.pendingGroupCount > 0 && (

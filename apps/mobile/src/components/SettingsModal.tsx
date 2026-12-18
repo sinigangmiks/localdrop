@@ -26,7 +26,7 @@ import {
   type ThemePreference,
 } from '../theme';
 import { Button, Eyebrow, SafeAvatar, useTheme } from './ui';
-import { DiceIcon } from './Icons';
+import { DiceIcon, MoonIcon, SunIcon } from './Icons';
 
 interface SettingsModalProps {
   visible: boolean;
@@ -406,8 +406,8 @@ export function SettingsModal({
                         {(
                           [
                             { key: 'system', label: 'System' },
-                            { key: 'dark', label: '🌙 Dark' },
-                            { key: 'light', label: '☀ Light' },
+                            { key: 'dark', label: 'Dark' },
+                            { key: 'light', label: 'Light' },
                           ] as const
                         ).map((item) => {
                           const selected = modePref === item.key;
@@ -423,6 +423,8 @@ export function SettingsModal({
                                 },
                               ]}
                             >
+                              {item.key === 'dark' ? <MoonIcon color={colors.text} size={14} /> : null}
+                              {item.key === 'light' ? <SunIcon color={colors.text} size={14} /> : null}
                               <Text style={[styles.segText, { color: colors.text }]}>{item.label}</Text>
                             </Pressable>
                           );

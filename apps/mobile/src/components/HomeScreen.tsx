@@ -14,6 +14,7 @@ interface HomeScreenProps {
   radarPeers: RadarPeer[];
   avatarUri?: string | null;
   onToggleRadar: () => void;
+  onRefreshRadar: () => void;
   onRequestDrop: (peer: RadarPeer) => void;
   onHost: () => void;
   onScan: () => void;
@@ -33,18 +34,20 @@ export function HomeScreen({
   radarPeers,
   avatarUri,
   onToggleRadar,
+  onRefreshRadar,
   onRequestDrop,
   onHost,
   onScan,
   onJoinCode,
 }: HomeScreenProps) {
-  const { colors } = useTheme();
+  const { colors, reducedMotion } = useTheme();
   const [showGuide, setShowGuide] = useState(true);
   const hostScale = useRef(new Animated.Value(1)).current;
   const scanScale = useRef(new Animated.Value(1)).current;
   const joinScale = useRef(new Animated.Value(1)).current;
 
   const bounce = (val: Animated.Value, to: number) => {
+    if (reducedMotion) return;
     Animated.spring(val, { toValue: to, friction: 6, tension: 260, useNativeDriver: true }).start();
   };
 
@@ -133,6 +136,7 @@ export function HomeScreen({
         peers={radarPeers}
         avatarUri={avatarUri}
         onToggleVisible={onToggleRadar}
+        onRefresh={onRefreshRadar}
         onRequestDrop={onRequestDrop}
       />
 

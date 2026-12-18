@@ -15,6 +15,7 @@ import type { SessionChatMessage } from '../hooks/use-drop';
 import { platform, webAppUrl } from '../lib/env';
 import type { TransferView } from '../lib/types';
 import { radius, space } from '../theme';
+import { CheckIcon, ClipboardIcon, CloseIcon, CopyIcon, SendIcon } from './Icons';
 import { QrMatrix } from './QrMatrix';
 import { TransferRow } from './TransferRow';
 import { Button, Card, Eyebrow, SafeAvatar, StatusDot, useTheme } from './ui';
@@ -210,14 +211,7 @@ export function RoomScreen({
                   },
                 ]}
               >
-                <Text
-                  style={[
-                    styles.stepNum,
-                    { color: done || active ? '#ffffff' : colors.dim },
-                  ]}
-                >
-                  {done ? '✓' : step.id}
-                </Text>
+                  {done ? <CheckIcon color="#ffffff" size={12} /> : <Text style={[styles.stepNum, { color: active ? '#ffffff' : colors.dim }]}>{step.id}</Text>}
               </View>
               <Text
                 style={[
@@ -500,9 +494,14 @@ export function RoomScreen({
                   <View style={styles.chatFoot}>
                     <View style={styles.chatMetaActions}>
                       <Text style={[styles.chatTime, { color: colors.dim }]}>{timeLabel}</Text>
-                      <Pressable onPress={() => void handleCopyMessage(msg.id, msg.text)} hitSlop={8}>
+                      <Pressable onPress={() => void handleCopyMessage(msg.id, msg.text)} hitSlop={8} style={styles.copyBtn}>
+                        {copiedMsgId === msg.id ? (
+                          <CheckIcon color={colors.orange} size={12} />
+                        ) : (
+                          <CopyIcon color={colors.orange} size={12} />
+                        )}
                         <Text style={[styles.chatCopy, { color: colors.orange }]}>
-                          {copiedMsgId === msg.id ? '✓ Copied' : 'Copy'}
+                          {copiedMsgId === msg.id ? 'Copied' : 'Copy'}
                         </Text>
                       </Pressable>
                     </View>
@@ -538,9 +537,11 @@ export function RoomScreen({
                           },
                         ]}
                       >
-                        <Text style={[styles.reactAddText, { color: colors.muted }]}>
-                          {trayOpen ? '×' : '+'}
-                        </Text>
+                        {trayOpen ? (
+                          <CloseIcon color={colors.muted} size={11} />
+                        ) : (
+                          <Text style={[styles.reactAddText, { color: colors.muted }]}>+</Text>
+                        )}
                       </Pressable>
                     </View>
 
@@ -593,7 +594,7 @@ export function RoomScreen({
               },
             ]}
           >
-            <Text style={styles.pasteBtnText}>📋</Text>
+            <ClipboardIcon color={colors.text} size={18} />
           </Pressable>
           <TextInput
             value={chatDraft}
@@ -629,7 +630,7 @@ export function RoomScreen({
               },
             ]}
           >
-            <Text style={[styles.chatSendText, { color: colors.onAccent }]}>Send</Text>
+            <SendIcon color={colors.onAccent} size={16} />
           </Pressable>
         </View>
       </Card>
@@ -962,6 +963,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
+  },
+  copyBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   chatTime: {
     fontSize: 11,

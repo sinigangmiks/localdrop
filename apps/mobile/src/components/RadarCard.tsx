@@ -1,10 +1,10 @@
 import type { RadarPeer, RadarStatus } from '@localdrop/core';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { radius, space } from '../theme';
-import { UsersIcon } from './Icons';
-import { Button, Card, Eyebrow, useTheme } from './ui';
+import { RefreshIcon, UsersIcon } from './Icons';
+import { Button, Card, Eyebrow, SafeAvatar, useTheme } from './ui';
 
 interface RadarCardProps {
   visible: boolean;
@@ -12,6 +12,7 @@ interface RadarCardProps {
   peers: RadarPeer[];
   avatarUri?: string | null;
   onToggleVisible: () => void;
+  onRefresh: () => void;
   onRequestDrop: (peer: RadarPeer) => void;
 }
 
@@ -21,9 +22,10 @@ export function RadarCard({
   peers,
   avatarUri,
   onToggleVisible,
+  onRefresh,
   onRequestDrop,
 }: RadarCardProps) {
-  const { colors } = useTheme();
+  const { colors, reducedMotion } = useTheme();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const ringScale = useRef(new Animated.Value(0.25)).current;
   const ringOpacity = useRef(new Animated.Value(0.75)).current;
@@ -31,21 +33,38 @@ export function RadarCard({
   const ring2Opacity = useRef(new Animated.Value(0.55)).current;
   const thumbAnim = useRef(new Animated.Value(visible ? 1 : 0)).current;
   const toggleScale = useRef(new Animated.Value(1)).current;
+  const refreshSpin = useRef(new Animated.Value(0)).current;
+
+  const handleRefreshPress = () => {
+    onRefresh();
+    if (reducedMotion) return;
+    refreshSpin.setValue(0);
+    Animated.timing(refreshSpin, {
+      toValue: 1,
+      duration: 550,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  };
 
   useEffect(() => {
+    if (reducedMotion) {
+      thumbAnim.setValue(visible ? 1 : 0);
+      return;
+    }
     Animated.spring(thumbAnim, {
       toValue: visible ? 1 : 0,
       friction: 7,
       tension: 240,
       useNativeDriver: true,
     }).start();
-  }, [thumbAnim, visible]);
+  }, [reducedMotion, thumbAnim, visible]);
 
   const effectiveSelectedId =
     selectedId && peers.some((p) => p.id === selectedId) ? selectedId : (peers[0]?.id ?? null);
 
   useEffect(() => {
-    if (!visible) {
+    if (!visible || reducedMotion) {
       ringScale.setValue(0.25);
       ringOpacity.setValue(0);
       ring2Scale.setValue(0.25);
@@ -75,7 +94,7 @@ export function RadarCard({
       pulse1.stop();
       pulse2.stop();
     };
-  }, [ring2Opacity, ring2Scale, ringOpacity, ringScale, visible]);
+  }, [reducedMotion, ring2Opacity, ring2Scale, ringOpacity, ringScale, visible]);
 
   const selected = peers.find((p) => p.id === effectiveSelectedId) ?? null;
   const groupCount = peers.filter((p) => Boolean(p.room)).length;
@@ -95,23 +114,58 @@ export function RadarCard({
               : 'Radar paused'}
           </Text>
         </View>
-        <Animated.View style={{ transform: [{ scale: toggleScale }] }}>
-          <Pressable
-            onPress={onToggleVisible}
-            onPressIn={() =>
-              Animated.spring(toggleScale, { toValue: 0.94, friction: 6, tension: 260, useNativeDriver: true }).start()
-            }
-            onPressOut={() =>
-              Animated.spring(toggleScale, { toValue: 1, friction: 6, tension: 260, useNativeDriver: true }).start()
-            }
-            style={[
-              styles.toggle,
-              {
-                borderColor: visible ? colors.orange : colors.borderStrong,
-                backgroundColor: colors.panel,
-              },
-            ]}
-          >
+        <View style={styles.headActions}>
+          {visible ? (
+            <Pressable
+              onPress={handleRefreshPress}
+              accessibilityRole="button"
+              accessibilityLabel="Refresh nearby radar"
+              style={[
+                styles.refreshBtn,
+                {
+                  borderColor: colors.borderStrong,
+                  backgroundColor: colors.panel,
+                },
+              ]}
+            >
+              <Animated.View
+                style={{
+                  transform: [
+                    {
+                      rotate: refreshSpin.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: ['0deg', '360deg'],
+                      }),
+                    },
+                  ],
+                }}
+              >
+                <RefreshIcon color={colors.text} size={17} />
+              </Animated.View>
+            </Pressable>
+          ) : null}
+
+          <Animated.View style={{ transform: [{ scale: toggleScale }] }}>
+            <Pressable
+              onPress={onToggleVisible}
+              onPressIn={() => {
+                if (!reducedMotion) {
+                  Animated.spring(toggleScale, { toValue: 0.94, friction: 6, tension: 260, useNativeDriver: true }).start();
+                }
+              }}
+              onPressOut={() => {
+                if (!reducedMotion) {
+                  Animated.spring(toggleScale, { toValue: 1, friction: 6, tension: 260, useNativeDriver: true }).start();
+                }
+              }}
+              style={[
+                styles.toggle,
+                {
+                  borderColor: visible ? colors.orange : colors.borderStrong,
+                  backgroundColor: colors.panel,
+                },
+              ]}
+            >
             <Text style={[styles.toggleText, { color: colors.text }]}>
               {visible ? 'Visible' : 'Hidden'}
             </Text>
@@ -139,6 +193,7 @@ export function RadarCard({
             </View>
           </Pressable>
         </Animated.View>
+        </View>
       </View>
 
       <LinearGradient
@@ -176,7 +231,15 @@ export function RadarCard({
 
         <View style={styles.selfDotWrap}>
           {avatarUri ? (
-            <Image source={{ uri: avatarUri }} style={styles.selfAvatar} resizeMode="cover" />
+            <SafeAvatar
+              uri={avatarUri}
+              size={30}
+              borderColor="#ffffff"
+              borderWidth={2}
+              backgroundColor={colors.orange}
+              fallbackText="Y"
+              fallbackColor={colors.onAccent}
+            />
           ) : (
             <View style={[styles.selfDot, { backgroundColor: colors.orange }]} />
           )}
@@ -209,26 +272,41 @@ export function RadarCard({
                     },
                   ]}
                 >
-                  <View
-                    style={[
-                      styles.avatar,
-                      {
-                        backgroundColor: isSelected
+                  {peer.avatar ? (
+                    <SafeAvatar
+                      uri={peer.avatar}
+                      size={24}
+                      backgroundColor={
+                        isSelected
                           ? colors.red
                           : hasRoom
                             ? colors.orange
-                            : 'rgba(255, 255, 255, 0.28)',
-                      },
-                    ]}
-                  >
-                    {peer.avatar ? (
-                      <Image source={{ uri: peer.avatar }} style={styles.avatarImg} resizeMode="cover" />
-                    ) : hasRoom ? (
-                      <UsersIcon color="#ffffff" size={14} />
-                    ) : (
-                      <Text style={styles.avatarText}>{peer.name.slice(0, 1).toUpperCase()}</Text>
-                    )}
-                  </View>
+                            : 'rgba(255, 255, 255, 0.28)'
+                      }
+                      fallbackText={peer.name.slice(0, 1).toUpperCase()}
+                      fallbackColor="#ffffff"
+                      fallbackFontSize={11.5}
+                    />
+                  ) : (
+                    <View
+                      style={[
+                        styles.avatar,
+                        {
+                          backgroundColor: isSelected
+                            ? colors.red
+                            : hasRoom
+                              ? colors.orange
+                              : 'rgba(255, 255, 255, 0.28)',
+                        },
+                      ]}
+                    >
+                      {hasRoom ? (
+                        <UsersIcon color="#ffffff" size={14} />
+                      ) : (
+                        <Text style={styles.avatarText}>{peer.name.slice(0, 1).toUpperCase()}</Text>
+                      )}
+                    </View>
+                  )}
                   <Text
                     style={[styles.nodeName, { color: isSelected ? colors.red : '#ffffff' }]}
                     numberOfLines={1}
@@ -246,15 +324,24 @@ export function RadarCard({
       {selected ? (
         <View style={[styles.inspector, { borderColor: colors.borderStrong, backgroundColor: colors.inputBg }]}>
           <View style={styles.inspectorRow}>
-            <View style={[styles.avatarLg, { backgroundColor: colors.orange }]}>
-              {selected.avatar ? (
-                <Image source={{ uri: selected.avatar }} style={styles.avatarLgImg} resizeMode="cover" />
-              ) : selected.room ? (
-                <UsersIcon color="#ffffff" size={18} />
-              ) : (
-                <Text style={styles.avatarLgText}>{selected.name.slice(0, 1).toUpperCase()}</Text>
-              )}
-            </View>
+            {selected.avatar ? (
+              <SafeAvatar
+                uri={selected.avatar}
+                size={34}
+                backgroundColor={colors.orange}
+                fallbackText={selected.name.slice(0, 1).toUpperCase()}
+                fallbackColor={colors.onAccent}
+                fallbackFontSize={14}
+              />
+            ) : (
+              <View style={[styles.avatarLg, { backgroundColor: colors.orange }]}>
+                {selected.room ? (
+                  <UsersIcon color="#ffffff" size={18} />
+                ) : (
+                  <Text style={styles.avatarLgText}>{selected.name.slice(0, 1).toUpperCase()}</Text>
+                )}
+              </View>
+            )}
             <View style={styles.inspectorMeta}>
               <Text style={[styles.inspectorName, { color: colors.text }]}>{selected.name}</Text>
               <Text style={[styles.inspectorSub, { color: colors.muted }]}>
@@ -296,6 +383,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: space.sm,
+  },
+  headActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs + 2,
+  },
+  refreshBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   title: {
     fontSize: 16.5,

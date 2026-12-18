@@ -47,9 +47,10 @@ type DiscoveryPacket =
 const CHANNEL_NAME = 'localdrop-nearby-v1';
 const NAME_STORAGE_KEY = 'localdrop.deviceName';
 const VISIBLE_STORAGE_KEY = 'localdrop.visible';
-const STALE_MS = 7_000;
-const HEARTBEAT_MS = 2_000;
+const STALE_MS = 5_000;
+const HEARTBEAT_MS = 1_200;
 const NAME_DEBOUNCE_MS = 650;
+const REQUEST_DEDUP_MS = 4_000;
 
 function detectDefaultName(): string {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
@@ -114,6 +115,19 @@ export function useNearby(customServer?: string, avatarDataUrl?: string) {
   const activeRoomRef = useRef<RadarRoomInfo | undefined>(undefined);
   const nameDebounceRef = useRef<number | null>(null);
   const sentNoticeTimerRef = useRef<number | null>(null);
+  const seenRequestsRef = useRef<Map<string, number>>(new Map());
+
+  const handleIncomingRequest = useCallback((req: DropRequest) => {
+    const key = `${req.fromId}:${req.code}`;
+    const now = Date.now();
+    const prev = seenRequestsRef.current.get(key);
+    if (prev && now - prev < REQUEST_DEDUP_MS) return;
+    seenRequestsRef.current.set(key, now);
+    for (const [k, ts] of seenRequestsRef.current.entries()) {
+      if (now - ts >= REQUEST_DEDUP_MS) seenRequestsRef.current.delete(k);
+    }
+    setIncomingRequest(req);
+  }, []);
 
   const bcSupported = typeof BroadcastChannel !== 'undefined';
 
@@ -225,7 +239,7 @@ export function useNearby(customServer?: string, avatarDataUrl?: string) {
           return next.length === current.length ? current : next;
         });
       } else if (data.type === 'request-drop' && data.targetId === selfIdRef.current) {
-        setIncomingRequest({
+        handleIncomingRequest({
           id: data.id,
           fromId: data.fromId,
           fromName: data.fromName,
@@ -243,7 +257,7 @@ export function useNearby(customServer?: string, avatarDataUrl?: string) {
       channel.close();
       channelRef.current = null;
     };
-  }, [bcSupported]);
+  }, [bcSupported, handleIncomingRequest]);
 
   useEffect(() => {
     if (!bcSupported) return;
@@ -279,7 +293,7 @@ export function useNearby(customServer?: string, avatarDataUrl?: string) {
       peerOptions: getPeerOptions(customServer),
       iceServers,
       onPeers: (next) => setRemotePeers(next),
-      onRequest: (req) => setIncomingRequest(req),
+      onRequest: (req) => handleIncomingRequest(req),
       onStatus: (next) => setRadarStatus(next),
     });
     radarRef.current = client;
@@ -289,7 +303,29 @@ export function useNearby(customServer?: string, avatarDataUrl?: string) {
       client.stop();
       if (radarRef.current === client) radarRef.current = null;
     };
-  }, [customServer, visible]);
+  }, [customServer, handleIncomingRequest, visible]);
+
+  const refresh = useCallback(() => {
+    if (!visible) return;
+    announceLocal();
+    radarRef.current?.refresh();
+  }, [announceLocal, visible]);
+
+  useEffect(() => {
+    if (!visible) return;
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        refresh();
+      }
+    };
+    const onOnline = () => refresh();
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('online', onOnline);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [refresh, visible]);
 
   const peers = useMemo(() => {
     const merged = new Map<string, NearbyPeer>();
@@ -361,6 +397,7 @@ export function useNearby(customServer?: string, avatarDataUrl?: string) {
     incomingRequest,
     dismissRequest,
     requestDrop,
+    refresh,
     sentNotice,
   };
 }

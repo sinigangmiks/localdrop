@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { UploadIcon } from './Icons';
 
 interface DropZoneProps {
   onFiles: (files: File[]) => void;
@@ -53,10 +54,7 @@ export function DropZone({ onFiles, disabled, hint }: DropZoneProps) {
         }}
       />
       <div className="dropzone-icon" aria-hidden>
-        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.7">
-          <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15" strokeLinecap="round" />
-        </svg>
+        <UploadIcon size={26} />
       </div>
       <p className="dropzone-title">{disabled ? 'Waiting for the other device' : 'Drop files here'}</p>
       <p className="dropzone-hint">{hint}</p>

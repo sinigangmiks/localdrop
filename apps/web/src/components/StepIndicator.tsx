@@ -1,5 +1,6 @@
 import type { SessionStatus } from '@localdrop/core';
 import type { TransferView } from '../lib/types';
+import { CheckIcon } from './Icons';
 
 interface StepIndicatorProps {
   status: SessionStatus;
@@ -32,7 +33,7 @@ export function StepIndicator({ status, transfers }: StepIndicatorProps) {
         return (
           <li key={step.id} className={`step step-${state}`}>
             <span className="step-dot" aria-hidden>
-              {state === 'done' ? '✓' : step.id}
+              {state === 'done' ? <CheckIcon size={13} /> : step.id}
             </span>
             <span className="step-label">{step.label}</span>
           </li>

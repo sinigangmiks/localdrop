@@ -1,6 +1,7 @@
 import { formatBytes, formatPercent } from '@localdrop/core';
 import { useEffect, useRef, useState } from 'react';
 import type { TransferStatus, TransferView } from '../lib/types';
+import { SparklesIcon } from './Icons';
 
 const REACTION_EMOJIS = ['👍', '❤️', '🔥', '🎉', '⚡'] as const;
 
@@ -205,7 +206,7 @@ export function TransferList({
                       aria-label="Add reaction"
                       title="Add reaction"
                     >
-                      ☺
+                      <SparklesIcon size={13} />
                     </button>
                     {pickerOpen && (
                       <div className="reaction-tray fade-in" role="group" aria-label="Pick a reaction">

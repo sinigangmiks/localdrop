@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_CHUNK_SIZE,
+  MAX_AVATAR_LENGTH,
   PROTOCOL_VERSION,
   decodeFrame,
   encodeControl,
@@ -108,7 +109,7 @@ describe('control messages', () => {
       avatar: largeValidAvatar,
     });
 
-    const oversizedAvatar = `data:image/png;base64,${'a'.repeat(200_000)}`;
+    const oversizedAvatar = `data:image/png;base64,${'a'.repeat(MAX_AVATAR_LENGTH)}`;
     const chat = parseControl(
       JSON.stringify({ t: 'chat', id: 'c1', text: 'hi', ts: 1, fromAvatar: validAvatar }),
     );

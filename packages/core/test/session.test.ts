@@ -588,4 +588,76 @@ describe('LocalDropSession', () => {
     guest1.close();
     guest2.close();
   });
+
+  it('delivers full 3-peer group member roster with avatars on join and leave', async () => {
+    const avatarH = 'data:image/png;base64,HHHH';
+    const avatar1 = 'data:image/png;base64,1111';
+    const avatar2 = 'data:image/png;base64,2222';
+    let hostRoster: Array<{ id: string; name: string; avatar?: string }> = [];
+    let g1Roster: Array<{ id: string; name: string; avatar?: string }> = [];
+    let g2Roster: Array<{ id: string; name: string; avatar?: string }> = [];
+
+    const host = new LocalDropSession({
+      Peer: FakePeer,
+      role: 'host',
+      code: 'grp301',
+      onRosterChange: (m) => {
+        hostRoster = m;
+      },
+    });
+    const guest1 = new LocalDropSession({
+      Peer: FakePeer,
+      role: 'guest',
+      code: 'grp301',
+      onRosterChange: (m) => {
+        g1Roster = m;
+      },
+    });
+    const guest2 = new LocalDropSession({
+      Peer: FakePeer,
+      role: 'guest',
+      code: 'grp301',
+      onRosterChange: (m) => {
+        g2Roster = m;
+      },
+    });
+
+    host.start();
+    guest1.start();
+    await settle();
+
+    host.sendControl(createHello('Host', 'web', undefined, avatarH));
+    guest1.sendControl(createHello('Guest 1', 'android', undefined, avatar1));
+    await settle();
+
+    guest2.start();
+    await settle();
+    host.allowGroup(true);
+    await settle();
+
+    // Immediately upon open (even before guest2 sends hello), guest2 has host + guest1 in its roster.
+    expect(g2Roster.map((m) => m.name)).toEqual(['Host', 'Guest 1']);
+
+    guest2.sendControl(createHello('Guest 2', 'ios', undefined, avatar2));
+    await settle();
+
+    expect(hostRoster).toHaveLength(2);
+    expect(g1Roster.map((m) => ({ name: m.name, avatar: m.avatar }))).toEqual([
+      { name: 'Host', avatar: avatarH },
+      { name: 'Guest 2', avatar: avatar2 },
+    ]);
+    expect(g2Roster.map((m) => ({ name: m.name, avatar: m.avatar }))).toEqual([
+      { name: 'Host', avatar: avatarH },
+      { name: 'Guest 1', avatar: avatar1 },
+    ]);
+
+    // When guest1 leaves, host and guest2 immediately update their rosters.
+    guest1.close();
+    await settle();
+    expect(hostRoster.map((m) => m.name)).toEqual(['Guest 2']);
+    expect(g2Roster.map((m) => m.name)).toEqual(['Host']);
+
+    host.close();
+    guest2.close();
+  });
 });

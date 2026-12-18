@@ -319,7 +319,7 @@ main {
   margin-top: 0;
 }
 
-@media (min-width: 860px) {
+@media (min-width: 900px) {
   .room-grid {
     grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
     align-items: stretch;
@@ -339,13 +339,14 @@ main {
 
   .room-col-side .pair-card:has(.room-participants) {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(260px, 0.85fr);
+    grid-template-columns: minmax(260px, 1.15fr) minmax(250px, 0.85fr);
     gap: 24px;
     align-items: center;
   }
 
   .room-col-side .pair-card:has(.room-participants) .pair {
     text-align: left;
+    min-width: 0;
   }
 
   .room-col-side .pair-card:has(.room-participants) .code-display {
@@ -903,14 +904,21 @@ main {
   padding: 10px 0 4px;
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
-  font-size: clamp(2.4rem, 6.8vw, 3.3rem);
+  font-size: clamp(2rem, 6.4vw, 3.2rem);
   font-weight: 700;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.14em;
   text-align: center;
-  background: linear-gradient(120deg, var(--orange), var(--red-bright));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--orange);
+  overflow-wrap: anywhere;
+}
+
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .code-display {
+    background: linear-gradient(120deg, var(--orange), var(--red-bright));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
 }
 
 .qr-frame {
@@ -1232,9 +1240,8 @@ main {
   font-size: 12px;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 899px) {
   .home-grid,
-  .room-grid,
   .features {
     grid-template-columns: 1fr;
   }
@@ -4653,4 +4660,101 @@ main {
   font-weight: 700;
   background: var(--accent-soft);
   color: var(--orange);
+}
+
+/* =========================================================
+   Snappy Refresh, Radar Node Pop-In & Progress Shimmer
+   ========================================================= */
+.nearby-head-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.refresh-btn {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-strong);
+  color: var(--text);
+  cursor: pointer;
+  transition:
+    transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1),
+    border-color 0.18s ease,
+    background 0.18s ease;
+}
+
+.refresh-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--orange);
+  color: var(--orange);
+}
+
+.refresh-btn:active {
+  transform: scale(0.92);
+}
+
+.refresh-btn:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 2px;
+}
+
+@keyframes spin360 {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.refresh-btn.is-spinning svg {
+  animation: spin360 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes nodePopIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.72);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+.radar-node {
+  animation: nodePopIn 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes progressShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.progress-fill.active {
+  background-image: linear-gradient(
+    90deg,
+    var(--orange) 0%,
+    var(--red-bright) 38%,
+    rgba(255, 255, 255, 0.36) 50%,
+    var(--red-bright) 62%,
+    var(--orange) 100%
+  );
+  background-size: 200% 100%;
+  animation: progressShimmer 1.6s linear infinite;
+}
+
+.chat-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }

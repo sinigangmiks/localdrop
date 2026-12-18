@@ -4,6 +4,7 @@ import type { TransferView } from '../lib/types';
 import type { SessionChatMessage } from '../lib/use-local-drop';
 import { CodePanel } from './CodePanel';
 import { DropZone } from './DropZone';
+import { UploadIcon } from './Icons';
 import { StepIndicator } from './StepIndicator';
 import { TempChat } from './TempChat';
 import { TransferList } from './TransferList';
@@ -408,7 +409,9 @@ function formatPlatform(platform?: string): string {
       {windowDragging && (
         <div className="drag-overlay fade-in" aria-hidden>
           <div className="drag-overlay-card">
-            <div className="drag-overlay-icon">↑</div>
+            <div className="drag-overlay-icon">
+              <UploadIcon size={28} />
+            </div>
             <h3>Drop files anywhere to send</h3>
             <p>
               {members.length > 1

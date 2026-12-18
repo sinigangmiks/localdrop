@@ -44,9 +44,18 @@ export interface RadarClientOptions {
   onStatus?: (status: RadarStatus) => void;
 }
 
+const MAX_RADAR_PACKET_CHARS = 32_000;
+const RADAR_AVATAR_CHUNK_CHARS = 20_000;
+const MAX_AVATAR_CHUNKS = 20;
+const RADAR_SYNC_INTERVAL_MS = 7_000;
+const RADAR_STALE_GUEST_MS = 25_000;
+const REQUEST_DEDUP_WINDOW_MS = 4_000;
+
 type RadarPacket =
-  | { t: 'radar-hello'; id: string; name: string; platform: string; avatar?: string; room?: RadarRoomInfo }
-  | { t: 'radar-roster'; peers: RadarPeer[] }
+  | { t: 'radar-hello'; id: string; name: string; platform: string; avatar?: string; hasAvatar?: boolean; room?: RadarRoomInfo }
+  | { t: 'radar-roster'; peers: RadarPeer[]; chunked?: boolean }
+  | { t: 'radar-sync'; id: string }
+  | { t: 'radar-avatar-chunk'; id: string; total: number; index: number; chunk: string }
   | {
       t: 'radar-request';
       id: string;
@@ -86,6 +95,7 @@ function parseRadarPacket(raw: unknown): RadarPacket | null {
         name: parsed.name.slice(0, 32),
         platform: typeof parsed.platform === 'string' ? parsed.platform.slice(0, 16) : 'unknown',
         ...(avatar ? { avatar } : {}),
+        ...(parsed.hasAvatar === true ? { hasAvatar: true } : {}),
         room: parseRoomInfo(parsed.room),
       };
     }
@@ -105,7 +115,32 @@ function parseRadarPacket(raw: unknown): RadarPacket | null {
           room: parseRoomInfo(p.room),
         });
       }
-      return { t: 'radar-roster', peers };
+      return { t: 'radar-roster', peers, ...(parsed.chunked ? { chunked: true } : {}) };
+    }
+    if (parsed.t === 'radar-sync' && typeof parsed.id === 'string') {
+      return { t: 'radar-sync', id: parsed.id.slice(0, 64) };
+    }
+    if (
+      parsed.t === 'radar-avatar-chunk' &&
+      typeof parsed.id === 'string' &&
+      typeof parsed.total === 'number' &&
+      Number.isInteger(parsed.total) &&
+      parsed.total >= 1 &&
+      parsed.total <= MAX_AVATAR_CHUNKS &&
+      typeof parsed.index === 'number' &&
+      Number.isInteger(parsed.index) &&
+      parsed.index >= 0 &&
+      parsed.index < parsed.total &&
+      typeof parsed.chunk === 'string' &&
+      parsed.chunk.length <= RADAR_AVATAR_CHUNK_CHARS + 64
+    ) {
+      return {
+        t: 'radar-avatar-chunk',
+        id: parsed.id.slice(0, 64),
+        total: parsed.total,
+        index: parsed.index,
+        chunk: parsed.chunk,
+      };
     }
     if (
       parsed.t === 'radar-request' &&
@@ -142,6 +177,25 @@ function errorTypeOf(error: unknown): string | undefined {
   return undefined;
 }
 
+function buildAvatarChunks(id: string, avatar: string): string[] {
+  const total = Math.ceil(avatar.length / RADAR_AVATAR_CHUNK_CHARS);
+  if (total < 1 || total > MAX_AVATAR_CHUNKS) return [];
+  const packets: string[] = [];
+  for (let index = 0; index < total; index += 1) {
+    const chunk = avatar.slice(index * RADAR_AVATAR_CHUNK_CHARS, (index + 1) * RADAR_AVATAR_CHUNK_CHARS);
+    packets.push(
+      JSON.stringify({
+        t: 'radar-avatar-chunk',
+        id,
+        total,
+        index,
+        chunk,
+      } satisfies RadarPacket),
+    );
+  }
+  return packets;
+}
+
 /**
  * Cross-device peer discovery over PeerJS.
  * Clients join a shared deterministic radar lobby (`ld-radar0` by default); if
@@ -160,7 +214,12 @@ export class RadarClient {
   private stopped = true;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private connectTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
+  private syncTimer: ReturnType<typeof setInterval> | null = null;
   private guests = new Map<PeerDataConnectionLike, RadarPeer>();
+  private avatarCache = new Map<string, string>();
+  private pendingAvatarChunks = new Map<string, { total: number; parts: string[] }>();
+  private guestRoster: RadarPeer[] = [];
+  private recentRequests = new Map<string, number>();
 
   constructor(options: RadarClientOptions) {
     this.options = options;
@@ -183,6 +242,23 @@ export class RadarClient {
     this.options.onStatus?.('off');
   }
 
+  refresh(): void {
+    if (this.stopped) {
+      this.start();
+      return;
+    }
+    if (this.isHost) {
+      this.broadcastRoster();
+      return;
+    }
+    if (this.hostConn && this.hostConn.open !== false) {
+      this.announceSelf();
+      this.sendToHost({ t: 'radar-sync', id: this.options.selfId });
+      return;
+    }
+    this.connectAsGuest();
+  }
+
   updateName(name: string): void {
     this.name = name;
     this.announceSelf();
@@ -190,6 +266,11 @@ export class RadarClient {
 
   updateAvatar(avatar?: string): void {
     this.avatar = parseAvatar(avatar);
+    if (this.avatar) {
+      this.avatarCache.set(this.options.selfId, this.avatar);
+    } else {
+      this.avatarCache.delete(this.options.selfId);
+    }
     this.announceSelf();
   }
 
@@ -204,19 +285,37 @@ export class RadarClient {
       this.broadcastRoster();
       return;
     }
-    this.sendToHost({
+    const fullHello: RadarPacket = {
       t: 'radar-hello',
       id: this.options.selfId,
       name: this.name,
       platform: String(this.options.platform),
       ...(this.avatar ? { avatar: this.avatar } : {}),
       room: this.room,
+    };
+    const serialized = JSON.stringify(fullHello);
+    if (serialized.length <= MAX_RADAR_PACKET_CHARS || !this.avatar) {
+      this.sendRawToHost(serialized);
+      return;
+    }
+
+    // Large avatars exceed WebRTC's ~64 KB SCTP message limit; send lightweight hello first, then chunk the avatar.
+    this.sendToHost({
+      t: 'radar-hello',
+      id: this.options.selfId,
+      name: this.name,
+      platform: String(this.options.platform),
+      hasAvatar: true,
+      room: this.room,
     });
+    for (const chunkPayload of buildAvatarChunks(this.options.selfId, this.avatar)) {
+      this.sendRawToHost(chunkPayload);
+    }
   }
 
   requestDrop(targetId: string, code: string, kind: 'drop' | 'join' = 'drop'): void {
     if (this.stopped) return;
-    const packet: RadarPacket = {
+    const base: Extract<RadarPacket, { t: 'radar-request' }> = {
       t: 'radar-request',
       id: createTransferId(),
       targetId,
@@ -227,6 +326,13 @@ export class RadarClient {
       kind,
       ts: Date.now(),
     };
+    // Avoid exceeding WebRTC SCTP limits if requester avatar is large; peer still sees avatar from radar roster.
+    const serialized = JSON.stringify(base);
+    const packet =
+      serialized.length > MAX_RADAR_PACKET_CHARS && base.fromAvatar
+        ? ({ ...base, fromAvatar: undefined } satisfies RadarPacket)
+        : base;
+
     if (this.isHost) {
       this.relayRequest(packet);
     } else {
@@ -248,11 +354,28 @@ export class RadarClient {
     }
   }
 
+  private startSyncLoop(): void {
+    if (this.syncTimer) return;
+    this.syncTimer = setInterval(() => {
+      if (this.stopped) return;
+      if (this.isHost) {
+        this.broadcastRoster();
+      } else if (this.hostConn && this.hostConn.open !== false) {
+        this.sendToHost({ t: 'radar-sync', id: this.options.selfId });
+      }
+    }, RADAR_SYNC_INTERVAL_MS);
+    (this.syncTimer as { unref?: () => void }).unref?.();
+  }
+
   private teardown(): void {
     this.clearConnectTimeout();
     if (this.retryTimer) {
       clearTimeout(this.retryTimer);
       this.retryTimer = null;
+    }
+    if (this.syncTimer) {
+      clearInterval(this.syncTimer);
+      this.syncTimer = null;
     }
     try {
       this.hostConn?.close();
@@ -268,6 +391,10 @@ export class RadarClient {
       }
     }
     this.guests.clear();
+    this.avatarCache.clear();
+    this.pendingAvatarChunks.clear();
+    this.guestRoster = [];
+    this.recentRequests.clear();
     try {
       this.peer?.destroy();
     } catch {
@@ -284,6 +411,53 @@ export class RadarClient {
       this.retryTimer = null;
       if (!this.stopped) fn();
     }, wait);
+  }
+
+  private isDuplicateRequest(packet: Extract<RadarPacket, { t: 'radar-request' }>): boolean {
+    const now = Date.now();
+    for (const [key, ts] of this.recentRequests.entries()) {
+      if (now - ts > REQUEST_DEDUP_WINDOW_MS) {
+        this.recentRequests.delete(key);
+      }
+    }
+    const idKey = `id:${packet.id}`;
+    const pairKey = `pair:${packet.fromId}:${packet.code}:${packet.kind ?? 'drop'}`;
+    if (this.recentRequests.has(idKey) || this.recentRequests.has(pairKey)) {
+      return true;
+    }
+    this.recentRequests.set(idKey, now);
+    this.recentRequests.set(pairKey, now);
+    return false;
+  }
+
+  private pruneStaleGuests(): void {
+    const now = Date.now();
+    for (const [conn, guest] of this.guests.entries()) {
+      if (conn.open === false || now - guest.lastSeen > RADAR_STALE_GUEST_MS) {
+        this.guests.delete(conn);
+        try {
+          conn.close();
+        } catch {
+          // Ignore.
+        }
+      }
+    }
+  }
+
+  private ingestAvatarChunk(packet: Extract<RadarPacket, { t: 'radar-avatar-chunk' }>): string | null {
+    const existing = this.pendingAvatarChunks.get(packet.id);
+    const entry =
+      existing && existing.total === packet.total
+        ? existing
+        : { total: packet.total, parts: new Array<string>(packet.total) };
+    entry.parts[packet.index] = packet.chunk;
+    this.pendingAvatarChunks.set(packet.id, entry);
+
+    for (let i = 0; i < entry.total; i += 1) {
+      if (typeof entry.parts[i] !== 'string') return null;
+    }
+    this.pendingAvatarChunks.delete(packet.id);
+    return parseAvatar(entry.parts.join('')) ?? null;
   }
 
   private connectAsGuest(): void {
@@ -311,14 +485,8 @@ export class RadarClient {
           if (this.stopped || this.hostConn !== conn) return;
           this.clearConnectTimeout();
           this.options.onStatus?.('online');
-          this.sendToHost({
-            t: 'radar-hello',
-            id: this.options.selfId,
-            name: this.name,
-            platform: String(this.options.platform),
-            ...(this.avatar ? { avatar: this.avatar } : {}),
-            room: this.room,
-          });
+          this.announceSelf();
+          this.startSyncLoop();
         });
 
         conn.on('data', (raw) => {
@@ -326,14 +494,42 @@ export class RadarClient {
           const packet = parseRadarPacket(raw);
           if (!packet) return;
           if (packet.t === 'radar-roster') {
-            const others = packet.peers.filter((p) => p.id !== this.options.selfId);
+            const others = packet.peers
+              .filter((p) => p.id !== this.options.selfId)
+              .map((p) => {
+                if (p.avatar) {
+                  this.avatarCache.set(p.id, p.avatar);
+                  return p;
+                }
+                if (packet.chunked) {
+                  const cached = this.avatarCache.get(p.id);
+                  return cached ? { ...p, avatar: cached } : p;
+                }
+                this.avatarCache.delete(p.id);
+                return p;
+              });
+            this.guestRoster = others;
             this.options.onPeers?.(others);
+          } else if (packet.t === 'radar-avatar-chunk') {
+            const avatar = this.ingestAvatarChunk(packet);
+            if (!avatar || packet.id === this.options.selfId) return;
+            this.avatarCache.set(packet.id, avatar);
+            let changed = false;
+            this.guestRoster = this.guestRoster.map((p) => {
+              if (p.id !== packet.id) return p;
+              changed = true;
+              return { ...p, avatar };
+            });
+            if (changed) {
+              this.options.onPeers?.(this.guestRoster);
+            }
           } else if (packet.t === 'radar-request' && packet.targetId === this.options.selfId) {
+            if (this.isDuplicateRequest(packet)) return;
             this.options.onRequest?.({
               id: packet.id,
               fromId: packet.fromId,
               fromName: packet.fromName,
-              ...(packet.fromAvatar ? { fromAvatar: packet.fromAvatar } : {}),
+              fromAvatar: packet.fromAvatar ?? this.avatarCache.get(packet.fromId),
               code: packet.code,
               kind: packet.kind,
               ts: packet.ts,
@@ -395,6 +591,7 @@ export class RadarClient {
       if (this.stopped || this.peer !== peer) return;
       this.options.onStatus?.('online');
       this.broadcastRoster();
+      this.startSyncLoop();
     });
 
     peer.on('connection', (rawConn) => {
@@ -416,15 +613,40 @@ export class RadarClient {
               }
             }
           }
+          let resolvedAvatar = packet.avatar;
+          if (resolvedAvatar) {
+            this.avatarCache.set(packet.id, resolvedAvatar);
+          } else if (packet.hasAvatar) {
+            resolvedAvatar = this.avatarCache.get(packet.id);
+          } else {
+            this.avatarCache.delete(packet.id);
+          }
           this.guests.set(conn, {
             id: packet.id,
             name: packet.name,
             platform: packet.platform,
             lastSeen: Date.now(),
-            ...(packet.avatar ? { avatar: packet.avatar } : {}),
+            ...(resolvedAvatar ? { avatar: resolvedAvatar } : {}),
             room: packet.room,
           });
           this.broadcastRoster();
+        } else if (packet.t === 'radar-avatar-chunk') {
+          const avatar = this.ingestAvatarChunk(packet);
+          if (!avatar) return;
+          this.avatarCache.set(packet.id, avatar);
+          const guest = this.guests.get(conn);
+          if (guest && guest.id === packet.id) {
+            this.guests.set(conn, { ...guest, avatar, lastSeen: Date.now() });
+          }
+          this.broadcastRoster();
+        } else if (packet.t === 'radar-sync') {
+          const guest = this.guests.get(conn);
+          if (guest) {
+            this.guests.set(conn, { ...guest, lastSeen: Date.now() });
+            this.sendRosterToConn(conn);
+          } else {
+            this.broadcastRoster();
+          }
         } else if (packet.t === 'radar-request') {
           this.relayRequest(packet);
         }
@@ -432,14 +654,22 @@ export class RadarClient {
 
       conn.on('close', () => {
         if (this.stopped || this.peer !== peer) return;
+        const removed = this.guests.get(conn);
         if (this.guests.delete(conn)) {
+          if (removed) {
+            this.pendingAvatarChunks.delete(removed.id);
+          }
           this.broadcastRoster();
         }
       });
 
       conn.on('error', () => {
         if (this.stopped || this.peer !== peer) return;
+        const removed = this.guests.get(conn);
         if (this.guests.delete(conn)) {
+          if (removed) {
+            this.pendingAvatarChunks.delete(removed.id);
+          }
           this.broadcastRoster();
         }
       });
@@ -471,9 +701,13 @@ export class RadarClient {
   }
 
   private sendToHost(packet: RadarPacket): void {
+    this.sendRawToHost(JSON.stringify(packet));
+  }
+
+  private sendRawToHost(serialized: string): void {
     if (!this.hostConn || this.hostConn.open === false) return;
     try {
-      this.hostConn.send(JSON.stringify(packet));
+      this.hostConn.send(serialized);
     } catch {
       // Connection closed; retry handler will reconnect.
     }
@@ -481,11 +715,12 @@ export class RadarClient {
 
   private relayRequest(packet: Extract<RadarPacket, { t: 'radar-request' }>): void {
     if (packet.targetId === this.options.selfId) {
+      if (this.isDuplicateRequest(packet)) return;
       this.options.onRequest?.({
         id: packet.id,
         fromId: packet.fromId,
         fromName: packet.fromName,
-        ...(packet.fromAvatar ? { fromAvatar: packet.fromAvatar } : {}),
+        fromAvatar: packet.fromAvatar ?? this.avatarCache.get(packet.fromId),
         code: packet.code,
         kind: packet.kind,
         ts: packet.ts,
@@ -504,7 +739,46 @@ export class RadarClient {
     }
   }
 
-  private broadcastRoster(): void {
+  private sendRosterToConn(conn: PeerDataConnectionLike, all?: RadarPeer[]): boolean {
+    if (conn.open === false) {
+      this.guests.delete(conn);
+      return false;
+    }
+    const roster = all ?? this.buildAllRoster().all;
+    const serialized = JSON.stringify({ t: 'radar-roster', peers: roster } satisfies RadarPacket);
+    if (serialized.length <= MAX_RADAR_PACKET_CHARS) {
+      try {
+        conn.send(serialized);
+        return true;
+      } catch {
+        this.guests.delete(conn);
+        return false;
+      }
+    }
+
+    const lightweight = roster.map(({ avatar: _drop, ...rest }) => rest);
+    try {
+      conn.send(JSON.stringify({ t: 'radar-roster', peers: lightweight, chunked: true } satisfies RadarPacket));
+    } catch {
+      this.guests.delete(conn);
+      return false;
+    }
+    for (const peer of roster) {
+      if (!peer.avatar) continue;
+      for (const chunkPayload of buildAvatarChunks(peer.id, peer.avatar)) {
+        try {
+          conn.send(chunkPayload);
+        } catch {
+          this.guests.delete(conn);
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  private buildAllRoster(): { others: RadarPeer[]; all: RadarPeer[] } {
+    this.pruneStaleGuests();
     const selfEntry: RadarPeer = {
       id: this.options.selfId,
       name: this.name,
@@ -518,16 +792,20 @@ export class RadarClient {
       deduped.set(guest.id, guest);
     }
     const others = [...deduped.values()];
-    const all: RadarPeer[] = [selfEntry, ...others];
-    this.options.onPeers?.(others);
+    return { others, all: [selfEntry, ...others] };
+  }
 
-    const serialized = JSON.stringify({ t: 'radar-roster', peers: all } satisfies RadarPacket);
-    for (const conn of this.guests.keys()) {
-      try {
-        conn.send(serialized);
-      } catch {
-        // Ignore stale guest.
+  private broadcastRoster(): void {
+    const { others, all } = this.buildAllRoster();
+    this.options.onPeers?.(others);
+    let pruned = false;
+    for (const conn of [...this.guests.keys()]) {
+      if (!this.sendRosterToConn(conn, all)) {
+        pruned = true;
       }
+    }
+    if (pruned) {
+      this.options.onPeers?.(this.buildAllRoster().others);
     }
   }
 }

@@ -1,4 +1,4 @@
-import { BellIcon } from './Icons';
+import { BellIcon, CloseIcon } from './Icons';
 
 export interface OverAppNotification {
   id: string;
@@ -46,7 +46,7 @@ export function OverAppNotif({ notification, onDismiss }: OverAppNotifProps) {
           onClick={onDismiss}
           aria-label="Dismiss notification"
         >
-          ✕
+          <CloseIcon size={14} />
         </button>
       </div>
     </div>

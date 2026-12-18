@@ -42,7 +42,7 @@ export const TransferRow = memo(function TransferRow({
   onShare,
   onReact,
 }: TransferRowProps) {
-  const { colors } = useTheme();
+  const { colors, reducedMotion } = useTheme();
   const rawPercent = transfer.totalBytes > 0 ? (transfer.bytes / transfer.totalBytes) * 100 : 0;
   const percent = Math.min(100, Math.max(0, rawPercent));
   const title =
@@ -76,7 +76,7 @@ export const TransferRow = memo(function TransferRow({
 
   const shimmer = useRef(new Animated.Value(1)).current;
   useEffect(() => {
-    if (transfer.status !== 'active') {
+    if (transfer.status !== 'active' || reducedMotion) {
       shimmer.setValue(1);
       return;
     }
@@ -88,7 +88,7 @@ export const TransferRow = memo(function TransferRow({
     );
     loop.start();
     return () => loop.stop();
-  }, [shimmer, transfer.status]);
+  }, [reducedMotion, shimmer, transfer.status]);
 
   return (
     <View style={[styles.row, { borderColor: colors.border, backgroundColor: colors.panel }]}>

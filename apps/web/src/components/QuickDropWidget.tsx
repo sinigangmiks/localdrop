@@ -2,7 +2,7 @@ import { formatRoomCode, type SessionStatus } from '@localdrop/core';
 import { useEffect, useRef, useState } from 'react';
 import { copyText } from '../lib/clipboard';
 import type { Phase } from '../lib/types';
-import { ArrowUpRightIcon, QrScanIcon } from './Icons';
+import { ArrowUpRightIcon, CheckIcon, CloseIcon, CopyIcon, QrScanIcon } from './Icons';
 
 interface QuickDropWidgetProps {
   visible: boolean;
@@ -97,7 +97,7 @@ export function QuickDropWidget({
                 aria-label="Hide Quick-Drop widget"
                 title="Hide widget (re-enable in Settings)"
               >
-                ✕
+                <CloseIcon size={14} />
               </button>
             </div>
           </div>
@@ -145,7 +145,15 @@ export function QuickDropWidget({
                     });
                   }}
                 >
-                  {copied ? '✓ Copied' : 'Copy code'}
+                  {copied ? (
+                    <>
+                      <CheckIcon size={14} /> Copied
+                    </>
+                  ) : (
+                    <>
+                      <CopyIcon size={14} /> Copy code
+                    </>
+                  )}
                 </button>
               </>
             )}

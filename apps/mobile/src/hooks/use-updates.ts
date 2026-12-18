@@ -1,5 +1,8 @@
 import * as Updates from 'expo-updates';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
+
+const FOREGROUND_CHECK_THROTTLE_MS = 60_000;
 
 export type UpdateState =
   | 'idle'
@@ -16,6 +19,7 @@ export function useAppUpdates(autoUpdate = true) {
   const [lastChecked, setLastChecked] = useState<string | null>(null);
   const inFlightRef = useRef(false);
   const mountedRef = useRef(true);
+  const lastAutoCheckAtRef = useRef(0);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -82,9 +86,26 @@ export function useAppUpdates(autoUpdate = true) {
   );
 
   useEffect(() => {
-    if (autoUpdate) {
+    if (!autoUpdate) return;
+    const now = Date.now();
+    if (now - lastAutoCheckAtRef.current >= FOREGROUND_CHECK_THROTTLE_MS) {
+      lastAutoCheckAtRef.current = now;
       void checkForUpdate(false);
     }
+
+    let prevState = AppState.currentState;
+    const sub = AppState.addEventListener('change', (nextState) => {
+      const was = prevState;
+      prevState = nextState;
+      if (was !== 'active' && nextState === 'active') {
+        const elapsed = Date.now() - lastAutoCheckAtRef.current;
+        if (elapsed >= FOREGROUND_CHECK_THROTTLE_MS) {
+          lastAutoCheckAtRef.current = Date.now();
+          void checkForUpdate(false);
+        }
+      }
+    });
+    return () => sub.remove();
   }, [autoUpdate, checkForUpdate]);
 
   const checkNow = useCallback(() => void checkForUpdate(true), [checkForUpdate]);

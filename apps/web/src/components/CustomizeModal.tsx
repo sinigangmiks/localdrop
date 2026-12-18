@@ -9,7 +9,8 @@ import type {
   ThemePreference,
   UserPreferences,
 } from '../lib/use-preferences';
-import { DiceIcon, NetworkIcon, PaletteIcon, RadarIcon, UserIcon } from './Icons';
+import type { WebUpdateStatus } from '../lib/use-web-update';
+import { DiceIcon, NetworkIcon, PaletteIcon, RadarIcon, RefreshIcon, UserIcon } from './Icons';
 
 interface CustomizeModalProps {
   open: boolean;
@@ -27,6 +28,11 @@ interface CustomizeModalProps {
   onClose: () => void;
   canInstall?: boolean;
   onInstallApp?: () => void;
+  updateStatus?: WebUpdateStatus;
+  updateAvailable?: boolean;
+  lastChecked?: string | null;
+  onCheckUpdates?: () => void;
+  onRefreshApp?: () => void;
 }
 
 type SettingsTab = 'profile' | 'appearance' | 'sharing' | 'network';
@@ -313,6 +319,11 @@ export function CustomizeModal({
   onClose,
   canInstall = false,
   onInstallApp,
+  updateStatus = 'idle',
+  updateAvailable = false,
+  lastChecked = null,
+  onCheckUpdates,
+  onRefreshApp,
 }: CustomizeModalProps) {
   const [tab, setTab] = useState<SettingsTab>('profile');
   const [serverDraft, setServerDraft] = useState(prefs.customServer);
@@ -796,6 +807,41 @@ export function CustomizeModal({
                     checked={prefs.autoUpdate}
                     onToggle={() => onUpdate({ autoUpdate: !prefs.autoUpdate })}
                   />
+                  <div className="setting-row">
+                    <div className="setting-row-copy">
+                      <div className="pref-toggle-title">Software version</div>
+                      <div className="pref-toggle-hint">
+                        {updateAvailable
+                          ? 'A newer version is ready to load.'
+                          : updateStatus === 'checking'
+                            ? 'Checking for updates…'
+                            : updateStatus === 'up-to-date'
+                              ? `Up to date${lastChecked ? ` · Checked ${lastChecked}` : ''}`
+                              : 'Check for the latest LocalDrop web release.'}
+                      </div>
+                    </div>
+                    <div className="row-head-actions">
+                      {onCheckUpdates && (
+                        <button
+                          type="button"
+                          className="btn ghost btn-sm"
+                          disabled={updateStatus === 'checking'}
+                          onClick={onCheckUpdates}
+                        >
+                          <RefreshIcon size={14} /> Check for updates
+                        </button>
+                      )}
+                      {onRefreshApp && (
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${updateAvailable ? 'primary' : 'ghost'}`}
+                          onClick={onRefreshApp}
+                        >
+                          Refresh app
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </SettingSection>
 
                 <SettingSection

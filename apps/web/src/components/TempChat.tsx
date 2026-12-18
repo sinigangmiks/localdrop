@@ -2,6 +2,7 @@ import type { GroupMember } from '@localdrop/core';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { copyText } from '../lib/clipboard';
 import type { SessionChatMessage } from '../lib/use-local-drop';
+import { CheckIcon, ClipboardIcon, SendIcon, SparklesIcon } from './Icons';
 
 const REACTION_EMOJIS = ['👍', '❤️', '🔥', '🎉', '⚡'] as const;
 
@@ -173,7 +174,7 @@ export function TempChat({
                         aria-label="Add reaction"
                         title="Add reaction"
                       >
-                        ☺
+                        <SparklesIcon size={13} />
                       </button>
                     )}
                     {pickerOpen && connected && onReact && (
@@ -207,7 +208,13 @@ export function TempChat({
                       onClick={() => void handleCopy(msg.id, msg.text)}
                       aria-label="Copy message text"
                     >
-                      {copiedId === msg.id ? '✓ Copied' : 'Copy'}
+                      {copiedId === msg.id ? (
+                        <>
+                          <CheckIcon size={12} /> Copied
+                        </>
+                      ) : (
+                        'Copy'
+                      )}
                     </button>
                   </div>
                 </div>
@@ -234,10 +241,7 @@ export function TempChat({
           aria-label="Paste from clipboard"
           title="Paste from clipboard"
         >
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <rect x="8" y="2" width="8" height="4" rx="1" />
-            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-          </svg>
+          <ClipboardIcon size={16} />
         </button>
         <input
           ref={inputRef}
@@ -255,7 +259,7 @@ export function TempChat({
           aria-label="Temporary chat message"
         />
         <button type="submit" className="btn primary btn-sm" disabled={!connected || !draft.trim()}>
-          Send
+          <SendIcon size={14} /> Send
         </button>
       </form>
     </section>

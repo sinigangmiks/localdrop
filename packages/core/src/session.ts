@@ -410,6 +410,9 @@ export class LocalDropSession {
       this.setStatus('connected');
       this.options.onPeersChange?.(this.connections.size);
       this.startKeepAlive();
+      if (this.options.role === 'host' && (this.selfMember || this.peerMeta.size > 0)) {
+        this.sendRosterTo(connection);
+      }
     };
 
     if (connection.open) {
@@ -628,13 +631,29 @@ export class LocalDropSession {
     }
   }
 
-  private broadcastRoster(): void {
-    const all: GroupMember[] = [];
-    if (this.selfMember) all.push(this.selfMember);
+  private buildRosterMembers(): { others: GroupMember[]; all: GroupMember[] } {
+    const deduped = new Map<string, GroupMember>();
     for (const meta of this.peerMeta.values()) {
-      all.push(meta);
+      deduped.set(meta.id, meta);
     }
-    this.options.onRosterChange?.([...this.peerMeta.values()]);
+    const others = [...deduped.values()];
+    const all = this.selfMember ? [this.selfMember, ...others] : others;
+    return { others, all };
+  }
+
+  private sendRosterTo(conn: PeerDataConnectionLike): void {
+    const { all } = this.buildRosterMembers();
+    const packet = encodeControl({ t: 'roster', peers: all });
+    try {
+      conn.send(packet);
+    } catch {
+      // Ignore stale peer.
+    }
+  }
+
+  private broadcastRoster(): void {
+    const { others, all } = this.buildRosterMembers();
+    this.options.onRosterChange?.(others);
     const packet = encodeControl({ t: 'roster', peers: all });
     for (const conn of this.connections) {
       try {

@@ -19,6 +19,7 @@ interface HomeProps {
   radarStatus: RadarStatus;
   peers: NearbyPeer[];
   onRequestDrop: (peer: NearbyPeer) => void;
+  onRefresh?: () => void;
   nearbySupported: boolean;
   guideDismissed: boolean;
   onDismissGuide: () => void;
@@ -38,6 +39,7 @@ export function Home({
   radarStatus,
   peers,
   onRequestDrop,
+  onRefresh,
   nearbySupported,
   guideDismissed,
   onDismissGuide,
@@ -63,6 +65,7 @@ export function Home({
         radarStatus={radarStatus}
         peers={peers}
         onRequestDrop={onRequestDrop}
+        onRefresh={onRefresh}
         supported={nearbySupported}
       />
 

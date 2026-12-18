@@ -421,3 +421,242 @@ export function DiceIcon({ color = '#ffffff', size = 18 }: IconProps) {
     </View>
   );
 }
+
+export function RefreshIcon({ color = '#ffffff', size = 18 }: IconProps) {
+  const ring = Math.round(size * 0.72);
+  const stroke = Math.max(1.8, Math.round(size * 0.11 * 10) / 10);
+  const head = Math.max(4, Math.round(size * 0.24));
+
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{
+          width: ring,
+          height: ring,
+          borderRadius: ring / 2,
+          borderWidth: stroke,
+          borderColor: color,
+          borderTopColor: 'transparent',
+          transform: [{ rotate: '35deg' }],
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          top: Math.round(size * 0.12),
+          right: Math.round(size * 0.16),
+          width: head,
+          height: head,
+          borderTopWidth: stroke,
+          borderRightWidth: stroke,
+          borderColor: color,
+          transform: [{ rotate: '15deg' }],
+        }}
+      />
+    </View>
+  );
+}
+
+export function SendIcon({ color = '#ffffff', size = 18 }: IconProps) {
+  const stroke = Math.max(1.8, Math.round(size * 0.11 * 10) / 10);
+  const head = Math.round(size * 0.44);
+  const shaft = Math.round(size * 0.56);
+
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{
+          position: 'absolute',
+          top: Math.round(size * 0.18),
+          width: head,
+          height: head,
+          borderTopWidth: stroke,
+          borderRightWidth: stroke,
+          borderColor: color,
+          transform: [{ rotate: '-45deg' }],
+        }}
+      />
+      <View
+        style={{
+          width: stroke,
+          height: shaft,
+          backgroundColor: color,
+          borderRadius: 1,
+          marginTop: Math.round(size * 0.16),
+        }}
+      />
+    </View>
+  );
+}
+
+export function CopyIcon({ color = '#ffffff', size = 16 }: IconProps) {
+  const stroke = Math.max(1.5, Math.round(size * 0.1 * 10) / 10);
+  const box = Math.round(size * 0.56);
+  const offset = Math.round(size * 0.14);
+
+  return (
+    <View style={{ width: size, height: size }}>
+      <View
+        style={{
+          position: 'absolute',
+          top: offset,
+          left: offset,
+          width: box,
+          height: box,
+          borderRadius: 2,
+          borderWidth: stroke,
+          borderColor: color,
+          opacity: 0.55,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          bottom: offset,
+          right: offset,
+          width: box,
+          height: box,
+          borderRadius: 2,
+          borderWidth: stroke,
+          borderColor: color,
+          backgroundColor: 'transparent',
+        }}
+      />
+    </View>
+  );
+}
+
+export function ClipboardIcon({ color = '#ffffff', size = 18 }: IconProps) {
+  const stroke = Math.max(1.6, Math.round(size * 0.095 * 10) / 10);
+  const bodyW = Math.round(size * 0.64);
+  const bodyH = Math.round(size * 0.72);
+  const clipW = Math.round(size * 0.34);
+  const clipH = Math.max(3, Math.round(size * 0.16));
+
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{
+          width: bodyW,
+          height: bodyH,
+          borderRadius: 3,
+          borderWidth: stroke,
+          borderColor: color,
+          marginTop: Math.round(size * 0.08),
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: Math.max(2, Math.round(size * 0.1)),
+        }}
+      >
+        <View style={{ width: bodyW * 0.52, height: stroke, backgroundColor: color, opacity: 0.7 }} />
+        <View style={{ width: bodyW * 0.38, height: stroke, backgroundColor: color, opacity: 0.55 }} />
+      </View>
+      <View
+        style={{
+          position: 'absolute',
+          top: Math.round(size * 0.06),
+          width: clipW,
+          height: clipH,
+          borderRadius: 2,
+          backgroundColor: color,
+        }}
+      />
+    </View>
+  );
+}
+
+export function CheckIcon({ color = '#ffffff', size = 14 }: IconProps) {
+  const stroke = Math.max(1.8, Math.round(size * 0.14 * 10) / 10);
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{
+          width: Math.round(size * 0.62),
+          height: Math.round(size * 0.36),
+          borderLeftWidth: stroke,
+          borderBottomWidth: stroke,
+          borderColor: color,
+          transform: [{ rotate: '-45deg' }, { translateY: -1 }],
+        }}
+      />
+    </View>
+  );
+}
+
+export function CloseIcon({ color = '#ffffff', size = 14 }: IconProps) {
+  const stroke = Math.max(1.6, Math.round(size * 0.13 * 10) / 10);
+  const bar = Math.round(size * 0.72);
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{
+          position: 'absolute',
+          width: bar,
+          height: stroke,
+          borderRadius: 1,
+          backgroundColor: color,
+          transform: [{ rotate: '45deg' }],
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          width: bar,
+          height: stroke,
+          borderRadius: 1,
+          backgroundColor: color,
+          transform: [{ rotate: '-45deg' }],
+        }}
+      />
+    </View>
+  );
+}
+
+export function UploadIcon({ color = '#ffffff', size = 18 }: IconProps) {
+  const stroke = Math.max(1.8, Math.round(size * 0.11 * 10) / 10);
+  const head = Math.round(size * 0.38);
+  const shaft = Math.round(size * 0.48);
+  const trayW = Math.round(size * 0.72);
+  const trayH = Math.round(size * 0.24);
+
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{
+          position: 'absolute',
+          top: Math.round(size * 0.16),
+          width: head,
+          height: head,
+          borderTopWidth: stroke,
+          borderLeftWidth: stroke,
+          borderColor: color,
+          transform: [{ rotate: '45deg' }],
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          top: Math.round(size * 0.2),
+          width: stroke,
+          height: shaft,
+          backgroundColor: color,
+          borderRadius: 1,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          bottom: Math.round(size * 0.14),
+          width: trayW,
+          height: trayH,
+          borderLeftWidth: stroke,
+          borderRightWidth: stroke,
+          borderBottomWidth: stroke,
+          borderColor: color,
+          borderBottomLeftRadius: 3,
+          borderBottomRightRadius: 3,
+        }}
+      />
+    </View>
+  );
+}

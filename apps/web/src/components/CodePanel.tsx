@@ -2,6 +2,7 @@ import { formatRoomCode, roomJoinUrl } from '@localdrop/core';
 import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useRef, useState } from 'react';
 import { copyText } from '../lib/clipboard';
+import { CheckIcon, CopyIcon } from './Icons';
 
 interface CodePanelProps {
   code: string;
@@ -78,10 +79,26 @@ export function CodePanel({
 
       <div className="pair-actions">
         <button type="button" className="btn" onClick={() => void handleCopy(code, 'code')}>
-          {copied === 'code' ? '✓ Code copied' : 'Copy code'}
+          {copied === 'code' ? (
+            <>
+              <CheckIcon size={15} /> Code copied
+            </>
+          ) : (
+            <>
+              <CopyIcon size={15} /> Copy code
+            </>
+          )}
         </button>
         <button type="button" className="btn ghost" onClick={() => void handleCopy(joinUrl, 'link')}>
-          {copied === 'link' ? '✓ Link copied' : 'Copy link'}
+          {copied === 'link' ? (
+            <>
+              <CheckIcon size={15} /> Link copied
+            </>
+          ) : (
+            <>
+              <CopyIcon size={15} /> Copy link
+            </>
+          )}
         </button>
         {connected && (
           <button

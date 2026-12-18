@@ -36,6 +36,7 @@ export function useMobileRadar(
   const statusRef = useRef<RadarStatus>('off');
   statusRef.current = status;
   const appStateRef = useRef(AppState.currentState);
+  const seenRequestsRef = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
     if (!visible) {
@@ -57,6 +58,13 @@ export function useMobileRadar(
       iceServers,
       onPeers: (next) => setPeers(next),
       onRequest: (req) => {
+        const now = Date.now();
+        for (const [k, ts] of seenRequestsRef.current) {
+          if (now - ts > 6000) seenRequestsRef.current.delete(k);
+        }
+        const dedupeKey = `${req.fromId}:${req.code}:${req.kind ?? 'drop'}`;
+        if (seenRequestsRef.current.has(dedupeKey)) return;
+        seenRequestsRef.current.set(dedupeKey, now);
         if (hapticsRef.current) Vibration.vibrate([0, 120, 80, 120]);
         setIncomingRequest(req);
       },
@@ -89,14 +97,26 @@ export function useMobileRadar(
     const sub = AppState.addEventListener('change', (nextState) => {
       const prev = appStateRef.current;
       appStateRef.current = nextState;
-      if (prev === 'background' && nextState === 'active' && visible && radarRef.current) {
+      if (prev !== 'active' && nextState === 'active' && visible && radarRef.current) {
         if (statusRef.current !== 'online') {
           radarRef.current.stop();
           radarRef.current.start();
+        } else {
+          radarRef.current.refresh();
         }
       }
     });
     return () => sub.remove();
+  }, [visible]);
+
+  const refresh = useCallback(() => {
+    if (!visible || !radarRef.current) return;
+    if (statusRef.current !== 'online') {
+      radarRef.current.stop();
+      radarRef.current.start();
+    } else {
+      radarRef.current.refresh();
+    }
   }, [visible]);
 
   const setActiveRoom = useCallback((room?: RadarRoomInfo) => {
@@ -125,7 +145,8 @@ export function useMobileRadar(
       incomingRequest,
       dismissRequest,
       requestDrop,
+      refresh,
     }),
-    [dismissRequest, incomingRequest, peers, requestDrop, setActiveRoom, status, visible],
+    [dismissRequest, incomingRequest, peers, refresh, requestDrop, setActiveRoom, status, visible],
   );
 }

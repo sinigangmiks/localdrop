@@ -101,7 +101,7 @@ export function Button({
   }, [isDisabled, reducedMotion, sheen, variant]);
 
   const pressIn = () => {
-    if (isDisabled) return;
+    if (isDisabled || reducedMotion) return;
     Animated.spring(scale, {
       toValue: 0.955,
       friction: 6,
@@ -111,6 +111,10 @@ export function Button({
   };
 
   const pressOut = () => {
+    if (reducedMotion) {
+      scale.setValue(1);
+      return;
+    }
     Animated.spring(scale, {
       toValue: 1,
       friction: 5,

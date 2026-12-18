@@ -241,9 +241,13 @@ export function DropRoot() {
 
   const fadeAnim = useRef(new Animated.Value(1)).current;
   useEffect(() => {
+    if (reducedMotion) {
+      fadeAnim.setValue(1);
+      return;
+    }
     fadeAnim.setValue(0.82);
     Animated.timing(fadeAnim, { toValue: 1, duration: 220, useNativeDriver: true }).start();
-  }, [drop.phase, accent, mode, fadeAnim]);
+  }, [drop.phase, accent, mode, fadeAnim, reducedMotion]);
 
   const handleScan = useCallback(
     (payload: string) => {
@@ -651,6 +655,7 @@ export function DropRoot() {
                 radarPeers={radar.peers}
                 avatarUri={avatarUri}
                 onToggleRadar={() => radar.setVisible((v) => !v)}
+                onRefreshRadar={radar.refresh}
                 onRequestDrop={handleRequestDrop}
                 onHost={drop.startHosting}
                 onScan={() => setScanning(true)}

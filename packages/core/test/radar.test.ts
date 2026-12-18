@@ -251,4 +251,62 @@ describe('RadarClient', () => {
     a.stop();
     b.stop();
   });
+
+  it('delivers large chunked avatars (>32 KB), supports refresh(), and deduplicates rapid requests', async () => {
+    FakeRadarPeer.hosts.clear();
+    const bigAvatarA = `data:image/jpeg;base64,${'A'.repeat(45_000)}`;
+    const bigAvatarB = `data:image/png;base64,${'B'.repeat(45_000)}`;
+    let peersA: RadarPeer[] = [];
+    let peersB: RadarPeer[] = [];
+    const reqsA: RadarDropRequest[] = [];
+
+    const a = new RadarClient({
+      Peer,
+      selfId: 'dev-a',
+      name: 'Phone A',
+      platform: 'android',
+      avatar: bigAvatarA,
+      onPeers: (p) => {
+        peersA = p;
+      },
+      onRequest: (r) => {
+        reqsA.push(r);
+      },
+    });
+    const b = new RadarClient({
+      Peer,
+      selfId: 'dev-b',
+      name: 'Laptop B',
+      platform: 'web',
+      avatar: bigAvatarB,
+      onPeers: (p) => {
+        peersB = p;
+      },
+    });
+
+    a.start();
+    await settle();
+    b.start();
+    await settle(40);
+
+    expect(peersA[0]?.avatar).toBe(bigAvatarB);
+    expect(peersB[0]?.avatar).toBe(bigAvatarA);
+
+    // Refresh should re-sync cleanly without dropping chunked avatars.
+    b.refresh();
+    a.refresh();
+    await settle(40);
+    expect(peersA[0]?.avatar).toBe(bigAvatarB);
+    expect(peersB[0]?.avatar).toBe(bigAvatarA);
+
+    // Rapid duplicate drop requests with same (fromId + code) are deduplicated.
+    b.requestDrop('dev-a', 'xyz789');
+    b.requestDrop('dev-a', 'xyz789');
+    await settle();
+    expect(reqsA).toHaveLength(1);
+    expect(reqsA[0]?.fromAvatar).toBe(bigAvatarB);
+
+    a.stop();
+    b.stop();
+  });
 });

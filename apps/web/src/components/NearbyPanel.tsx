@@ -1,7 +1,7 @@
 import type { RadarStatus } from '@localdrop/core';
 import { useEffect, useState } from 'react';
 import type { NearbyPeer } from '../lib/use-nearby';
-import { DiceIcon, RadarIcon, UsersIcon } from './Icons';
+import { DiceIcon, RadarIcon, RefreshIcon, UsersIcon } from './Icons';
 
 interface NearbyPanelProps {
   deviceName: string;
@@ -13,6 +13,7 @@ interface NearbyPanelProps {
   radarStatus?: RadarStatus;
   peers: NearbyPeer[];
   onRequestDrop: (peer: NearbyPeer) => void;
+  onRefresh?: () => void;
   supported: boolean;
 }
 
@@ -41,9 +42,12 @@ export function NearbyPanel({
   radarStatus = 'online',
   peers,
   onRequestDrop,
+  onRefresh,
   supported,
 }: NearbyPanelProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [spinning, setSpinning] = useState(false);
+  const [brokenAvatars, setBrokenAvatars] = useState<Record<string, true>>({});
 
   useEffect(() => {
     if (peers.length === 0) {
@@ -76,18 +80,35 @@ export function NearbyPanel({
           </h2>
         </div>
 
-        <button
-          type="button"
-          role="switch"
-          aria-checked={visible}
-          className={`switch ${visible ? 'is-on' : ''}`}
-          onClick={() => onVisibleChange(!visible)}
-        >
-          <span className="switch-label">{visible ? 'Visible' : 'Hidden'}</span>
-          <span className="switch-track">
-            <span className="switch-thumb" />
-          </span>
-        </button>
+        <div className="nearby-head-controls">
+          {visible && onRefresh && (
+            <button
+              type="button"
+              className={`refresh-btn ${spinning ? 'is-spinning' : ''}`}
+              onClick={() => {
+                setSpinning(true);
+                onRefresh();
+                window.setTimeout(() => setSpinning(false), 650);
+              }}
+              aria-label="Refresh nearby radar"
+              title="Refresh nearby radar"
+            >
+              <RefreshIcon size={16} />
+            </button>
+          )}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={visible}
+            className={`switch ${visible ? 'is-on' : ''}`}
+            onClick={() => onVisibleChange(!visible)}
+          >
+            <span className="switch-label">{visible ? 'Visible' : 'Hidden'}</span>
+            <span className="switch-track">
+              <span className="switch-thumb" />
+            </span>
+          </button>
+        </div>
       </div>
 
       <div className="nearby-identity">
@@ -170,8 +191,15 @@ export function NearbyPanel({
                 <span className="radar-node-avatar" aria-hidden>
                   {hasRoom ? (
                     <UsersIcon size={16} />
-                  ) : peer.avatar ? (
-                    <img src={peer.avatar} alt="" className="radar-node-avatar-img" />
+                  ) : peer.avatar && !brokenAvatars[peer.id] ? (
+                    <img
+                      src={peer.avatar}
+                      alt=""
+                      className="radar-node-avatar-img"
+                      onError={() =>
+                        setBrokenAvatars((prev) => (prev[peer.id] ? prev : { ...prev, [peer.id]: true }))
+                      }
+                    />
                   ) : (
                     peer.name.slice(0, 1).toUpperCase()
                   )}
@@ -199,8 +227,17 @@ export function NearbyPanel({
                 >
                   {selectedPeer.room ? (
                     <UsersIcon size={20} />
-                  ) : selectedPeer.avatar ? (
-                    <img src={selectedPeer.avatar} alt="" className="peer-avatar-img" />
+                  ) : selectedPeer.avatar && !brokenAvatars[selectedPeer.id] ? (
+                    <img
+                      src={selectedPeer.avatar}
+                      alt=""
+                      className="peer-avatar-img"
+                      onError={() =>
+                        setBrokenAvatars((prev) =>
+                          prev[selectedPeer.id] ? prev : { ...prev, [selectedPeer.id]: true },
+                        )
+                      }
+                    />
                   ) : (
                     selectedPeer.name.slice(0, 1).toUpperCase()
                   )}
