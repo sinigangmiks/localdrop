@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { playPingTone } from '../lib/notify';
 import type {
   AccentPreset,
@@ -9,7 +9,7 @@ import type {
   ThemePreference,
   UserPreferences,
 } from '../lib/use-preferences';
-import { DiceIcon } from './Icons';
+import { DiceIcon, NetworkIcon, PaletteIcon, RadarIcon, UserIcon } from './Icons';
 
 interface CustomizeModalProps {
   open: boolean;
@@ -29,13 +29,38 @@ interface CustomizeModalProps {
   onInstallApp?: () => void;
 }
 
-type SettingsTab = 'profile' | 'appearance' | 'discovery' | 'network';
+type SettingsTab = 'profile' | 'appearance' | 'sharing' | 'network';
 
-const TABS: { id: SettingsTab; label: string }[] = [
-  { id: 'profile', label: 'Profile' },
-  { id: 'appearance', label: 'Appearance' },
-  { id: 'discovery', label: 'Discovery' },
-  { id: 'network', label: 'Network' },
+const TABS: {
+  id: SettingsTab;
+  label: string;
+  subtitle: string;
+  renderIcon: () => ReactNode;
+}[] = [
+  {
+    id: 'profile',
+    label: 'Profile',
+    subtitle: 'Avatar & name',
+    renderIcon: () => <UserIcon size={17} />,
+  },
+  {
+    id: 'appearance',
+    label: 'Appearance',
+    subtitle: 'Theme & layout',
+    renderIcon: () => <PaletteIcon size={17} />,
+  },
+  {
+    id: 'sharing',
+    label: 'Sharing',
+    subtitle: 'Radar & alerts',
+    renderIcon: () => <RadarIcon size={17} />,
+  },
+  {
+    id: 'network',
+    label: 'Network',
+    subtitle: 'Server & reset',
+    renderIcon: () => <NetworkIcon size={17} />,
+  },
 ];
 
 const ACCENTS: { id: AccentPreset; label: string; swatch: string }[] = [
@@ -61,27 +86,6 @@ const AVATAR_PRESETS: { id: string; label: string; glyph: string; c1: string; c2
   { id: 'initial', label: 'Initial', glyph: 'INITIAL', c1: '#ea580c', c2: '#9a3412' },
 ];
 
-function renderPresetAvatarPng(glyph: string, c1: string, c2: string, deviceName: string): string {
-  const size = 72;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return '';
-  const grad = ctx.createLinearGradient(0, 0, size, size);
-  grad.addColorStop(0, c1);
-  grad.addColorStop(1, c2);
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-  const text = glyph === 'INITIAL' ? (deviceName.trim() || 'L').slice(0, 1).toUpperCase() : glyph;
-  ctx.fillStyle = '#ffffff';
-  ctx.font = glyph === 'INITIAL' ? 'bold 34px system-ui, sans-serif' : '32px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, size / 2, size / 2 + 2);
-  return canvas.toDataURL('image/png');
-}
-
 const RADII: { id: RadiusStyle; label: string }[] = [
   { id: 'sharp', label: 'Sharp' },
   { id: 'rounded', label: 'Rounded' },
@@ -103,6 +107,27 @@ const DENSITIES: { id: DensityMode; label: string }[] = [
   { id: 'comfortable', label: 'Comfortable' },
   { id: 'compact', label: 'Compact' },
 ];
+
+function renderPresetAvatarPng(glyph: string, c1: string, c2: string, deviceName: string): string {
+  const size = 72;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+  const grad = ctx.createLinearGradient(0, 0, size, size);
+  grad.addColorStop(0, c1);
+  grad.addColorStop(1, c2);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const text = glyph === 'INITIAL' ? (deviceName.trim() || 'L').slice(0, 1).toUpperCase() : glyph;
+  ctx.fillStyle = '#ffffff';
+  ctx.font = glyph === 'INITIAL' ? 'bold 34px system-ui, sans-serif' : '32px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, size / 2, size / 2 + 2);
+  return canvas.toDataURL('image/png');
+}
 
 function resizeAvatarToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -137,6 +162,99 @@ function resizeAvatarToDataUrl(file: File): Promise<string> {
     };
     img.src = url;
   });
+}
+
+function SettingSection({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="setting-section">
+      <div className="setting-section-head">
+        <h3>{title}</h3>
+        {description ? <p>{description}</p> : null}
+      </div>
+      <div className="setting-card">{children}</div>
+    </section>
+  );
+}
+
+function SettingSwitchRow({
+  title,
+  hint,
+  checked,
+  onToggle,
+  extra,
+}: {
+  title: string;
+  hint: string;
+  checked: boolean;
+  onToggle: () => void;
+  extra?: ReactNode;
+}) {
+  return (
+    <div className="setting-row">
+      <div className="setting-row-copy">
+        <div className="pref-toggle-title">{title}</div>
+        <div className="pref-toggle-hint">{hint}</div>
+      </div>
+      <div className="row-head-actions">
+        {extra}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={checked}
+          aria-label={title}
+          className={`switch ${checked ? 'is-on' : ''}`}
+          onClick={onToggle}
+        >
+          <span className="switch-track">
+            <span className="switch-thumb" />
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SegmentedControl<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { id: T; label: string }[];
+  value: T;
+  onChange: (next: T) => void;
+}) {
+  return (
+    <div className="setting-control-block">
+      <span className="pref-label">{label}</span>
+      <div
+        className="theme-segment"
+        style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
+        role="group"
+        aria-label={label}
+      >
+        {options.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={`theme-seg-btn ${value === item.id ? 'is-active' : ''}`}
+            onClick={() => onChange(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export function BrandIcon({ style, size = 38 }: { style: IconStyle; size?: number }) {
@@ -199,11 +317,13 @@ export function CustomizeModal({
   const [tab, setTab] = useState<SettingsTab>('profile');
   const [serverDraft, setServerDraft] = useState(prefs.customServer);
   const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
   const serverTimerRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setServerDraft(prefs.customServer);
+    if (!open) setConfirmReset(false);
   }, [prefs.customServer, open]);
 
   useEffect(() => {
@@ -266,8 +386,8 @@ export function CustomizeModal({
         if (event.target === event.currentTarget) handleClose();
       }}
     >
-      <div className="sheet sheet-lg">
-        <div className="row-head">
+      <div className="sheet sheet-lg settings-modal">
+        <div className="settings-header row-head">
           <div>
             <span className="eyebrow">Settings</span>
             <h2 id="customize-title">Preferences &amp; profile</h2>
@@ -277,574 +397,456 @@ export function CustomizeModal({
           </button>
         </div>
 
-        <div className="settings-tabs" role="tablist" aria-label="Settings categories">
-          {TABS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === item.id}
-              className={`settings-tab ${tab === item.id ? 'is-active' : ''}`}
-              onClick={() => setTab(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+        <div className="settings-shell">
+          <nav className="settings-nav" role="tablist" aria-label="Settings categories">
+            {TABS.map((item) => {
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  className={`settings-nav-btn ${active ? 'is-active' : ''}`}
+                  onClick={() => {
+                    setTab(item.id);
+                    setConfirmReset(false);
+                  }}
+                >
+                  <span className="settings-nav-icon">{item.renderIcon()}</span>
+                  <span className="settings-nav-text">
+                    <span className="settings-nav-title">{item.label}</span>
+                    <span className="settings-nav-sub">{item.subtitle}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
 
-        <div className="pref-sections">
-          {tab === 'profile' && (
-            <div className="pref-panel fade-in">
-              <div className="avatar-editor">
-                <div className="avatar-preview-wrap">
-                  {prefs.avatarDataUrl ? (
-                    <img
-                      src={prefs.avatarDataUrl}
-                      alt="Your profile"
-                      className="avatar-preview-img"
-                    />
-                  ) : (
-                    <span className="avatar-preview-fallback">
-                      {(deviceName || 'Y').slice(0, 1).toUpperCase()}
-                    </span>
-                  )}
-                </div>
-                <div className="avatar-editor-meta">
-                  <div className="pref-toggle-title">Profile picture</div>
-                  <div className="pref-toggle-hint">
-                    Stored only on this device. Shown on your header and radar beacon.
-                  </div>
-                  <div className="avatar-editor-actions">
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*"
-                      className="sr-only"
-                      onChange={(e) => void handleAvatarPick(e)}
-                    />
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      {prefs.avatarDataUrl ? 'Change photo' : 'Upload photo'}
-                    </button>
-                    {prefs.avatarDataUrl && (
-                      <button
-                        type="button"
-                        className="btn ghost btn-sm"
-                        onClick={() => onUpdate({ avatarDataUrl: '' })}
-                      >
-                        Remove
-                      </button>
-                    )}
-                  </div>
-                  {avatarError && <div className="pref-error">{avatarError}</div>}
-                </div>
-              </div>
-
-              <div className="pref-group">
-                <span className="pref-label">Built-in avatar presets</span>
-                <div className="avatar-preset-grid" role="group" aria-label="Built-in avatar presets">
-                  {AVATAR_PRESETS.map((preset) => {
-                    const labelText =
-                      preset.glyph === 'INITIAL'
-                        ? (deviceName.trim() || 'L').slice(0, 1).toUpperCase()
-                        : preset.glyph;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        className="avatar-preset-btn"
-                        style={{ background: `linear-gradient(135deg, ${preset.c1}, ${preset.c2})` }}
-                        onClick={() => {
-                          const dataUrl = renderPresetAvatarPng(
-                            preset.glyph,
-                            preset.c1,
-                            preset.c2,
-                            deviceName,
-                          );
-                          if (dataUrl) onUpdate({ avatarDataUrl: dataUrl });
-                        }}
-                        aria-label={`Use ${preset.label} avatar`}
-                        title={preset.label}
-                      >
-                        {labelText}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="pref-group">
-                <label className="inline-field">
-                  <span>Device name</span>
-                  <div className="name-input-row">
-                    <input
-                      type="text"
-                      value={deviceName}
-                      maxLength={32}
-                      placeholder="e.g. Ember Fox"
-                      onChange={(event) => onDeviceNameChange(event.target.value)}
-                    />
-                    <button
-                      type="button"
-                      className="dice-btn"
-                      onClick={onRandomizeName}
-                      aria-label="Randomize device name"
-                      title="Randomize device name"
-                    >
-                      <DiceIcon size={18} />
-                    </button>
-                  </div>
-                </label>
-              </div>
-            </div>
-          )}
-
-          {tab === 'appearance' && (
-            <div className="pref-panel fade-in">
-              <div className="pref-mini-app" aria-label="Live theme preview">
-                <div className="pref-mini-header">
-                  <div className="pref-mini-brand">
-                    {prefs.avatarDataUrl ? (
-                      <img src={prefs.avatarDataUrl} alt="" className="pref-mini-avatar" />
-                    ) : (
-                      <BrandIcon style={prefs.icon} size={26} />
-                    )}
-                    <div>
-                      <div className="pref-mini-title">{deviceName || 'Your device'}</div>
-                      <div className="pref-mini-sub">
-                        {ACCENTS.find((a) => a.id === prefs.accent)?.label} ·{' '}
-                        {prefs.themeMode === 'system'
-                          ? `System (${prefs.theme})`
-                          : prefs.theme === 'dark'
-                            ? 'Dark'
-                            : 'Light'}{' '}
-                        · {prefs.density === 'compact' ? 'Compact' : 'Comfortable'}
+          <div className="settings-content">
+            {tab === 'profile' && (
+              <div className="pref-panel fade-in">
+                <SettingSection
+                  title="Avatar &amp; beacon"
+                  description="Stored only on this device. Shared with nearby peers on radar and room chat."
+                >
+                  <div className="setting-row-block">
+                    <div className="avatar-editor-bare">
+                      <div className="avatar-preview-wrap">
+                        {prefs.avatarDataUrl ? (
+                          <img src={prefs.avatarDataUrl} alt="Your profile" className="avatar-preview-img" />
+                        ) : (
+                          <span className="avatar-preview-fallback">
+                            {(deviceName || 'Y').slice(0, 1).toUpperCase()}
+                          </span>
+                        )}
+                      </div>
+                      <div className="avatar-editor-meta">
+                        <div className="pref-toggle-title">Profile picture</div>
+                        <div className="pref-toggle-hint">Upload a photo or pick a quick preset below.</div>
+                        <div className="avatar-editor-actions">
+                          <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept="image/*"
+                            className="sr-only"
+                            onChange={(e) => void handleAvatarPick(e)}
+                          />
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => fileInputRef.current?.click()}
+                          >
+                            {prefs.avatarDataUrl ? 'Change photo' : 'Upload photo'}
+                          </button>
+                          {prefs.avatarDataUrl && (
+                            <button
+                              type="button"
+                              className="btn ghost btn-sm"
+                              onClick={() => onUpdate({ avatarDataUrl: '' })}
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                        {avatarError && <div className="pref-error">{avatarError}</div>}
                       </div>
                     </div>
                   </div>
-                  <span className="pref-mini-pill">Preview</span>
-                </div>
 
-                <div className="pref-mini-body">
-                  <div className="pref-mini-card">
-                    <span className="pref-mini-card-label">Direct P2P ready</span>
-                    <span className="pref-mini-btn">Send files</span>
+                  <div className="setting-row-block">
+                    <span className="pref-label">Built-in presets</span>
+                    <div className="avatar-preset-grid" role="group" aria-label="Built-in avatar presets">
+                      {AVATAR_PRESETS.map((preset) => {
+                        const labelText =
+                          preset.glyph === 'INITIAL'
+                            ? (deviceName.trim() || 'L').slice(0, 1).toUpperCase()
+                            : preset.glyph;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            className="avatar-preset-btn"
+                            style={{ background: `linear-gradient(135deg, ${preset.c1}, ${preset.c2})` }}
+                            onClick={() => {
+                              const dataUrl = renderPresetAvatarPng(
+                                preset.glyph,
+                                preset.c1,
+                                preset.c2,
+                                deviceName,
+                              );
+                              if (dataUrl) onUpdate({ avatarDataUrl: dataUrl });
+                            }}
+                            aria-label={`Use ${preset.label} avatar`}
+                            title={preset.label}
+                          >
+                            {labelText}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div className="pref-mini-bubble">
-                    <span>Ready to drop!</span>
-                  </div>
-                </div>
-              </div>
+                </SettingSection>
 
-              <div className="pref-group">
-                <span className="pref-label">Theme mode</span>
-                <div className="theme-segment" role="group" aria-label="Theme mode">
-                  {THEMES.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={`theme-seg-btn ${prefs.themeMode === item.id ? 'is-active' : ''}`}
-                      onClick={() => onUpdate({ themeMode: item.id })}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="pref-group">
-                <span className="pref-label">Layout density</span>
-                <div className="theme-segment" role="group" aria-label="Layout density">
-                  {DENSITIES.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={`theme-seg-btn ${prefs.density === item.id ? 'is-active' : ''}`}
-                      onClick={() => onUpdate({ density: item.id })}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="pref-group">
-                <span className="pref-label">Corner style</span>
-                <div className="theme-segment" role="group" aria-label="Corner style">
-                  {RADII.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={`theme-seg-btn ${prefs.radiusStyle === item.id ? 'is-active' : ''}`}
-                      onClick={() => onUpdate({ radiusStyle: item.id })}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="pref-group">
-                <span className="pref-label">Text scale</span>
-                <div className="theme-segment" role="group" aria-label="Text scale">
-                  {TEXT_SCALES.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={`theme-seg-btn ${prefs.textScale === item.id ? 'is-active' : ''}`}
-                      onClick={() => onUpdate({ textScale: item.id })}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="pref-toggle-row">
-                <div>
-                  <div className="pref-toggle-title">High contrast</div>
-                  <div className="pref-toggle-hint">
-                    Strengthen card borders and muted text contrast across all themes.
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={prefs.highContrast}
-                  aria-label="High contrast"
-                  className={`switch ${prefs.highContrast ? 'is-on' : ''}`}
-                  onClick={() => onUpdate({ highContrast: !prefs.highContrast })}
+                <SettingSection
+                  title="Device identity"
+                  description="Broadcast name visible on the nearby radar and participant list."
                 >
-                  <span className="switch-track">
-                    <span className="switch-thumb" />
-                  </span>
-                </button>
-              </div>
-
-              <div className="pref-toggle-row">
-                <div>
-                  <div className="pref-toggle-title">Reduced motion</div>
-                  <div className="pref-toggle-hint">
-                    Minimize animations and transitions across the app.
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={prefs.reducedMotion}
-                  aria-label="Reduced motion"
-                  className={`switch ${prefs.reducedMotion ? 'is-on' : ''}`}
-                  onClick={() => onUpdate({ reducedMotion: !prefs.reducedMotion })}
-                >
-                  <span className="switch-track">
-                    <span className="switch-thumb" />
-                  </span>
-                </button>
-              </div>
-
-              <div className="pref-group">
-                <div className="pref-label-row">
-                  <span className="pref-label">App theme &amp; icon</span>
-                  <span className="pref-sub-note">Updates theme &amp; app icon</span>
-                </div>
-                <div className="theme-grid">
-                  {ACCENTS.map((item) => {
-                    const active = prefs.accent === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className={`theme-tile ${active ? 'is-active' : ''}`}
-                        onClick={() => onUpdate({ accent: item.id })}
-                      >
-                        <span
-                          className="theme-tile-orb"
-                          style={{ background: item.swatch }}
-                          aria-hidden
+                  <div className="setting-row-block">
+                    <label className="inline-field">
+                      <span>Device name</span>
+                      <div className="name-input-row">
+                        <input
+                          type="text"
+                          value={deviceName}
+                          maxLength={32}
+                          placeholder="e.g. Ember Fox"
+                          onChange={(event) => onDeviceNameChange(event.target.value)}
                         />
-                        <span className="theme-tile-label">{item.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {tab === 'discovery' && (
-            <div className="pref-panel fade-in">
-              <div className="pref-toggle-row">
-                <div>
-                  <div className="pref-toggle-title">Visible on nearby radar</div>
-                  <div className="pref-toggle-hint">
-                    Allow nearby devices to discover you and request drops or join rooms.
+                        <button
+                          type="button"
+                          className="dice-btn"
+                          onClick={onRandomizeName}
+                          aria-label="Randomize device name"
+                          title="Randomize device name"
+                        >
+                          <DiceIcon size={18} />
+                        </button>
+                      </div>
+                    </label>
                   </div>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={visible}
-                  aria-label="Visible on nearby radar"
-                  className={`switch ${visible ? 'is-on' : ''}`}
-                  onClick={() => onVisibleChange(!visible)}
-                >
-                  <span className="switch-track">
-                    <span className="switch-thumb" />
-                  </span>
-                </button>
+                </SettingSection>
               </div>
+            )}
 
-              <div className="pref-toggle-row">
-                <div>
-                  <div className="pref-toggle-title">Auto-accept from paired device</div>
-                  <div className="pref-toggle-hint">
-                    Automatically accept incoming file transfers while connected in a room.
+            {tab === 'appearance' && (
+              <div className="pref-panel fade-in">
+                <div className="pref-mini-app" aria-label="Live theme preview">
+                  <div className="pref-mini-header">
+                    <div className="pref-mini-brand">
+                      {prefs.avatarDataUrl ? (
+                        <img src={prefs.avatarDataUrl} alt="" className="pref-mini-avatar" />
+                      ) : (
+                        <BrandIcon style={prefs.icon} size={26} />
+                      )}
+                      <div>
+                        <div className="pref-mini-title">{deviceName || 'Your device'}</div>
+                        <div className="pref-mini-sub">
+                          {ACCENTS.find((a) => a.id === prefs.accent)?.label} ·{' '}
+                          {prefs.themeMode === 'system'
+                            ? `System (${prefs.theme})`
+                            : prefs.theme === 'dark'
+                              ? 'Dark'
+                              : 'Light'}{' '}
+                          · {prefs.density === 'compact' ? 'Compact' : 'Comfortable'}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="pref-mini-pill">Live preview</span>
                   </div>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={prefs.autoAccept}
-                  aria-label="Auto-accept from paired device"
-                  className={`switch ${prefs.autoAccept ? 'is-on' : ''}`}
-                  onClick={() => onUpdate({ autoAccept: !prefs.autoAccept })}
-                >
-                  <span className="switch-track">
-                    <span className="switch-thumb" />
-                  </span>
-                </button>
-              </div>
 
-              <div className="pref-toggle-row">
-                <div>
-                  <div className="pref-toggle-title">Auto-copy room code</div>
-                  <div className="pref-toggle-hint">
-                    Automatically copy the 6-character code when creating a drop.
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={prefs.autoCopyCode}
-                  aria-label="Auto-copy room code"
-                  className={`switch ${prefs.autoCopyCode ? 'is-on' : ''}`}
-                  onClick={() => onUpdate({ autoCopyCode: !prefs.autoCopyCode })}
-                >
-                  <span className="switch-track">
-                    <span className="switch-thumb" />
-                  </span>
-                </button>
-              </div>
-
-              <div className="pref-toggle-row">
-                <div>
-                  <div className="pref-toggle-title">Notification sound</div>
-                  <div className="pref-toggle-hint">
-                    Play a subtle chime for incoming drops, requests, and chat messages.
-                  </div>
-                </div>
-                <div className="row-head-actions">
-                  <button
-                    type="button"
-                    className="btn ghost btn-sm"
-                    onClick={() => playPingTone()}
-                  >
-                    Test chime
-                  </button>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={prefs.soundEnabled}
-                    aria-label="Notification sound"
-                    className={`switch ${prefs.soundEnabled ? 'is-on' : ''}`}
-                    onClick={() => onUpdate({ soundEnabled: !prefs.soundEnabled })}
-                  >
-                    <span className="switch-track">
-                      <span className="switch-thumb" />
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="pref-toggle-row">
-                <div>
-                  <div className="pref-toggle-title">Floating Quick-Drop widget</div>
-                  <div className="pref-toggle-hint">
-                    Keep a compact floating pill in the corner for 1-click drop, scan, and code copy.
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={prefs.widgetEnabled}
-                  aria-label="Floating Quick-Drop widget"
-                  className={`switch ${prefs.widgetEnabled ? 'is-on' : ''}`}
-                  onClick={() => onUpdate({ widgetEnabled: !prefs.widgetEnabled })}
-                >
-                  <span className="switch-track">
-                    <span className="switch-thumb" />
-                  </span>
-                </button>
-              </div>
-
-              {canInstall && onInstallApp && (
-                <div className="pref-toggle-row">
-                  <div>
-                    <div className="pref-toggle-title">Install / Pin as Widget</div>
-                    <div className="pref-toggle-hint">
-                      Install LocalDrop as a standalone app with Create &amp; Scan shortcuts.
+                  <div className="pref-mini-body">
+                    <div className="pref-mini-card">
+                      <span className="pref-mini-card-label">Direct P2P ready</span>
+                      <span className="pref-mini-btn">Send files</span>
+                    </div>
+                    <div className="pref-mini-bubble">
+                      <span>Ready to drop!</span>
                     </div>
                   </div>
-                  <button type="button" className="btn primary btn-sm" onClick={onInstallApp}>
-                    Install
-                  </button>
                 </div>
-              )}
 
-              <div className="pref-toggle-row">
-                <div>
-                  <div className="pref-toggle-title">Quick-start guide</div>
-                  <div className="pref-toggle-hint">
-                    Show the 3-step pairing walkthrough on the home screen.
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={!prefs.guideDismissed}
-                  aria-label="Show quick-start guide"
-                  className={`switch ${!prefs.guideDismissed ? 'is-on' : ''}`}
-                  onClick={() => onUpdate({ guideDismissed: !prefs.guideDismissed })}
+                <SettingSection
+                  title="Theme &amp; color"
+                  description="Choose surface brightness and accent palette across the app."
                 >
-                  <span className="switch-track">
-                    <span className="switch-thumb" />
-                  </span>
-                </button>
-              </div>
-            </div>
-          )}
+                  <div className="setting-row-block">
+                    <SegmentedControl
+                      label="Theme mode"
+                      options={THEMES}
+                      value={prefs.themeMode}
+                      onChange={(themeMode) => onUpdate({ themeMode })}
+                    />
+                  </div>
+                  <div className="setting-row-block">
+                    <div className="pref-label-row">
+                      <span className="pref-label">Color theme &amp; app icon</span>
+                      <span className="pref-sub-note">Applies to theme &amp; icon</span>
+                    </div>
+                    <div className="theme-grid">
+                      {ACCENTS.map((item) => {
+                        const active = prefs.accent === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className={`theme-tile ${active ? 'is-active' : ''}`}
+                            onClick={() => onUpdate({ accent: item.id })}
+                          >
+                            <span
+                              className="theme-tile-orb"
+                              style={{ background: item.swatch }}
+                              aria-hidden
+                            />
+                            <span className="theme-tile-label">{item.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </SettingSection>
 
-          {tab === 'network' && (
-            <div className="pref-panel fade-in">
-              <div className="pref-group">
-                <span className="pref-label">Built-in avatar presets</span>
-                <div className="avatar-preset-grid" role="group" aria-label="Built-in avatar presets">
-                  {AVATAR_PRESETS.map((preset) => {
-                    const labelText =
-                      preset.glyph === 'INITIAL'
-                        ? (deviceName.trim() || 'L').slice(0, 1).toUpperCase()
-                        : preset.glyph;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        className="avatar-preset-btn"
-                        style={{ background: `linear-gradient(135deg, ${preset.c1}, ${preset.c2})` }}
-                        onClick={() => {
-                          const dataUrl = renderPresetAvatarPng(
-                            preset.glyph,
-                            preset.c1,
-                            preset.c2,
-                            deviceName,
-                          );
-                          if (dataUrl) onUpdate({ avatarDataUrl: dataUrl });
-                        }}
-                        aria-label={`Use ${preset.label} avatar`}
-                        title={preset.label}
-                      >
-                        {labelText}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                <SettingSection title="Layout &amp; shape">
+                  <div className="setting-row-block">
+                    <SegmentedControl
+                      label="Layout density"
+                      options={DENSITIES}
+                      value={prefs.density}
+                      onChange={(density) => onUpdate({ density })}
+                    />
+                  </div>
+                  <div className="setting-row-block">
+                    <SegmentedControl
+                      label="Corner style"
+                      options={RADII}
+                      value={prefs.radiusStyle}
+                      onChange={(radiusStyle) => onUpdate({ radiusStyle })}
+                    />
+                  </div>
+                </SettingSection>
 
-              <div className="pref-group">
-                <label className="inline-field">
-                  <span>Offline / LAN signaling server (optional)</span>
-                  <input
-                    type="text"
-                    value={serverDraft}
-                    maxLength={120}
-                    placeholder="Leave blank for default, or enter 192.168.1.20:9000"
-                    onChange={(event) => {
-                      const next = event.target.value;
-                      setServerDraft(next);
-                      if (serverTimerRef.current) window.clearTimeout(serverTimerRef.current);
-                      serverTimerRef.current = window.setTimeout(() => {
-                        onUpdate({ customServer: next });
-                      }, 700);
-                    }}
-                    onBlur={() => {
-                      if (serverTimerRef.current) {
-                        window.clearTimeout(serverTimerRef.current);
-                        serverTimerRef.current = null;
-                      }
-                      if (serverDraft !== prefs.customServer) {
-                        onUpdate({ customServer: serverDraft });
-                      }
-                    }}
+                <SettingSection title="Accessibility &amp; readability">
+                  <div className="setting-row-block">
+                    <SegmentedControl
+                      label="Text scale"
+                      options={TEXT_SCALES}
+                      value={prefs.textScale}
+                      onChange={(textScale) => onUpdate({ textScale })}
+                    />
+                  </div>
+                  <SettingSwitchRow
+                    title="High contrast"
+                    hint="Strengthen card borders and muted text contrast across all themes."
+                    checked={prefs.highContrast}
+                    onToggle={() => onUpdate({ highContrast: !prefs.highContrast })}
                   />
-                </label>
+                  <SettingSwitchRow
+                    title="Reduced motion"
+                    hint="Minimize animations and transitions across the app."
+                    checked={prefs.reducedMotion}
+                    onToggle={() => onUpdate({ reducedMotion: !prefs.reducedMotion })}
+                  />
+                </SettingSection>
               </div>
+            )}
 
-              {canNotify && (
-                <div className="pref-toggle-row">
-                  <div>
-                    <div className="pref-toggle-title">Desktop notifications</div>
-                    <div className="pref-toggle-hint">
-                      {notifPermission === 'granted'
-                        ? 'Enabled for incoming drops and join requests.'
-                        : notifPermission === 'denied'
-                          ? 'Blocked in browser site settings.'
-                          : 'Get alerted when someone requests a drop.'}
+            {tab === 'sharing' && (
+              <div className="pref-panel fade-in">
+                <SettingSection
+                  title="Radar &amp; transfer automation"
+                  description="Control how nearby peers find you and how incoming drops behave."
+                >
+                  <SettingSwitchRow
+                    title="Visible on nearby radar"
+                    hint="Allow nearby devices to discover you and request drops or join rooms."
+                    checked={visible}
+                    onToggle={() => onVisibleChange(!visible)}
+                  />
+                  <SettingSwitchRow
+                    title="Auto-accept from paired device"
+                    hint="Automatically accept incoming file transfers while connected in a room."
+                    checked={prefs.autoAccept}
+                    onToggle={() => onUpdate({ autoAccept: !prefs.autoAccept })}
+                  />
+                  <SettingSwitchRow
+                    title="Auto-copy room code"
+                    hint="Copy the 6-character pairing code to your clipboard when creating a drop."
+                    checked={prefs.autoCopyCode}
+                    onToggle={() => onUpdate({ autoCopyCode: !prefs.autoCopyCode })}
+                  />
+                </SettingSection>
+
+                <SettingSection title="Alerts &amp; sound">
+                  <SettingSwitchRow
+                    title="Notification sound"
+                    hint="Play a subtle chime for incoming drops, requests, and chat messages."
+                    checked={prefs.soundEnabled}
+                    onToggle={() => onUpdate({ soundEnabled: !prefs.soundEnabled })}
+                    extra={
+                      <button type="button" className="btn ghost btn-sm" onClick={() => playPingTone()}>
+                        Test chime
+                      </button>
+                    }
+                  />
+                  {canNotify && (
+                    <div className="setting-row">
+                      <div className="setting-row-copy">
+                        <div className="pref-toggle-title">Desktop notifications</div>
+                        <div className="pref-toggle-hint">
+                          {notifPermission === 'granted'
+                            ? 'Enabled for incoming drops and join requests.'
+                            : notifPermission === 'denied'
+                              ? 'Blocked in your browser site settings.'
+                              : 'Receive a system alert when someone requests a drop.'}
+                        </div>
+                      </div>
+                      {notifPermission !== 'granted' && notifPermission !== 'denied' ? (
+                        <button type="button" className="btn btn-sm" onClick={onEnableAlerts}>
+                          Enable
+                        </button>
+                      ) : (
+                        <span className="setting-status-pill">
+                          {notifPermission === 'granted' ? 'Enabled' : 'Blocked'}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </SettingSection>
+
+                <SettingSection title="Workspace helpers">
+                  <SettingSwitchRow
+                    title="Floating Quick-Drop widget"
+                    hint="Keep a compact floating pill in the corner for 1-click drop, scan, and code copy."
+                    checked={prefs.widgetEnabled}
+                    onToggle={() => onUpdate({ widgetEnabled: !prefs.widgetEnabled })}
+                  />
+                  <SettingSwitchRow
+                    title="Quick-start guide"
+                    hint="Show the 3-step pairing walkthrough on the home screen."
+                    checked={!prefs.guideDismissed}
+                    onToggle={() => onUpdate({ guideDismissed: !prefs.guideDismissed })}
+                  />
+                  {canInstall && onInstallApp && (
+                    <div className="setting-row">
+                      <div className="setting-row-copy">
+                        <div className="pref-toggle-title">Install as standalone app</div>
+                        <div className="pref-toggle-hint">
+                          Pin LocalDrop with Create drop and Scan QR quick shortcuts.
+                        </div>
+                      </div>
+                      <button type="button" className="btn primary btn-sm" onClick={onInstallApp}>
+                        Install
+                      </button>
+                    </div>
+                  )}
+                </SettingSection>
+              </div>
+            )}
+
+            {tab === 'network' && (
+              <div className="pref-panel fade-in">
+                <SettingSection
+                  title="Offline &amp; LAN signaling"
+                  description="Leave blank for the default cloud relay, or enter your local server address for offline Wi-Fi drops."
+                >
+                  <div className="setting-row-block">
+                    <label className="inline-field">
+                      <span>Signaling server host</span>
+                      <input
+                        type="text"
+                        value={serverDraft}
+                        maxLength={120}
+                        placeholder="e.g. 192.168.1.20:9000 (blank = default)"
+                        onChange={(event) => {
+                          const next = event.target.value;
+                          setServerDraft(next);
+                          if (serverTimerRef.current) window.clearTimeout(serverTimerRef.current);
+                          serverTimerRef.current = window.setTimeout(() => {
+                            onUpdate({ customServer: next });
+                          }, 700);
+                        }}
+                        onBlur={() => {
+                          if (serverTimerRef.current) {
+                            window.clearTimeout(serverTimerRef.current);
+                            serverTimerRef.current = null;
+                          }
+                          if (serverDraft !== prefs.customServer) {
+                            onUpdate({ customServer: serverDraft });
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
+                </SettingSection>
+
+                <SettingSection title="App &amp; updates">
+                  <SettingSwitchRow
+                    title="Auto-update"
+                    hint="Automatically check for and load the latest web app updates."
+                    checked={prefs.autoUpdate}
+                    onToggle={() => onUpdate({ autoUpdate: !prefs.autoUpdate })}
+                  />
+                </SettingSection>
+
+                <SettingSection
+                  title="Reset settings"
+                  description="Restoring defaults will clear your custom profile photo, server address, and appearance preferences."
+                >
+                  <div className="setting-row">
+                    <div className="setting-row-copy">
+                      <div className="pref-toggle-title">Restore default preferences</div>
+                      <div className="pref-toggle-hint">
+                        {confirmReset
+                          ? 'Click Confirm reset to restore everything to factory defaults.'
+                          : 'Resets theme, layout choices, alerts, and saved avatar.'}
+                      </div>
+                    </div>
+                    <div className="row-head-actions">
+                      {confirmReset ? (
+                        <>
+                          <button
+                            type="button"
+                            className="btn ghost btn-sm"
+                            onClick={() => setConfirmReset(false)}
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            className="btn primary btn-sm"
+                            onClick={() => {
+                              setConfirmReset(false);
+                              onReset();
+                            }}
+                          >
+                            Confirm reset
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn ghost btn-sm"
+                          onClick={() => setConfirmReset(true)}
+                        >
+                          Reset all
+                        </button>
+                      )}
                     </div>
                   </div>
-                  {notifPermission !== 'granted' && notifPermission !== 'denied' && (
-                    <button type="button" className="btn btn-sm" onClick={onEnableAlerts}>
-                      Enable
-                    </button>
-                  )}
-                </div>
-              )}
-
-              <div className="pref-toggle-row">
-                <div>
-                  <div className="pref-toggle-title">Auto-update</div>
-                  <div className="pref-toggle-hint">
-                    Automatically check for and load the latest web app updates.
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={prefs.autoUpdate}
-                  aria-label="Auto-update"
-                  className={`switch ${prefs.autoUpdate ? 'is-on' : ''}`}
-                  onClick={() => onUpdate({ autoUpdate: !prefs.autoUpdate })}
-                >
-                  <span className="switch-track">
-                    <span className="switch-thumb" />
-                  </span>
-                </button>
+                </SettingSection>
               </div>
-
-              <div className="pref-toggle-row">
-                <div>
-                  <div className="pref-toggle-title">Reset preferences</div>
-                  <div className="pref-toggle-hint">
-                    Restore default theme, icon, server, and clear your stored profile photo.
-                  </div>
-                </div>
-                <button type="button" className="btn ghost btn-sm" onClick={onReset}>
-                  Reset all
-                </button>
-              </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
     </div>

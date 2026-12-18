@@ -199,7 +199,7 @@ export function SettingsModal({
                       : item === 'appearance'
                         ? 'Theme'
                         : item === 'discovery'
-                          ? 'Radar'
+                          ? 'Sharing'
                           : 'Network'}
                   </Text>
                 </Pressable>
@@ -214,106 +214,114 @@ export function SettingsModal({
           >
             {tab === 'profile' ? (
               <>
-                <View style={styles.avatarCardWrap}>
-                  <View style={[styles.avatarCard, { borderColor: colors.border, backgroundColor: colors.panel }]}>
-                    <SafeAvatar
-                      uri={avatarUri}
-                      size={60}
-                      borderRadius={30}
-                      backgroundColor={colors.orange}
-                      borderColor={colors.orange}
-                      borderWidth={2}
-                      fallbackText={(deviceName || 'Y').slice(0, 1).toUpperCase()}
-                      fallbackColor="#ffffff"
-                      fallbackFontSize={22}
-                    />
-                    <View style={styles.avatarMeta}>
-                      <Text style={[styles.toggleTitle, { color: colors.text }]}>Profile picture</Text>
-                      <Text style={[styles.toggleSub, { color: colors.muted }]}>
-                        Stored on this device and shared on radar &amp; chat.
-                      </Text>
-                      <View style={styles.avatarBtns}>
-                        <Button
-                          label={avatarUri ? 'Change photo' : 'Upload photo'}
-                          variant="ghost"
-                          onPress={onPickAvatar}
-                          style={styles.avatarBtn}
-                        />
-                        {avatarUri ? (
+                <View style={styles.sectionBlock}>
+                  <Text style={[styles.sectionHeader, { color: colors.muted }]}>AVATAR &amp; BEACON</Text>
+                  <View style={[styles.toggleCard, { borderColor: colors.border, backgroundColor: colors.panel }]}>
+                    <View style={styles.avatarRow}>
+                      <SafeAvatar
+                        uri={avatarUri}
+                        size={60}
+                        borderRadius={30}
+                        backgroundColor={colors.orange}
+                        borderColor={colors.orange}
+                        borderWidth={2}
+                        fallbackText={(deviceName || 'Y').slice(0, 1).toUpperCase()}
+                        fallbackColor="#ffffff"
+                        fallbackFontSize={22}
+                      />
+                      <View style={styles.avatarMeta}>
+                        <Text style={[styles.toggleTitle, { color: colors.text }]}>Profile picture</Text>
+                        <Text style={[styles.toggleSub, { color: colors.muted }]}>
+                          Stored on this device and shared on radar &amp; chat.
+                        </Text>
+                        <View style={styles.avatarBtns}>
                           <Button
-                            label="Remove"
+                            label={avatarUri ? 'Change photo' : 'Upload photo'}
                             variant="ghost"
-                            onPress={onRemoveAvatar}
+                            onPress={onPickAvatar}
                             style={styles.avatarBtn}
                           />
-                        ) : null}
+                          {avatarUri ? (
+                            <Button
+                              label="Remove"
+                              variant="ghost"
+                              onPress={onRemoveAvatar}
+                              style={styles.avatarBtn}
+                            />
+                          ) : null}
+                        </View>
+                      </View>
+                    </View>
+                    {avatarWarning ? (
+                      <Text style={[styles.avatarWarn, { color: colors.amber }]}>{avatarWarning}</Text>
+                    ) : null}
+
+                    <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+                    <View style={styles.group}>
+                      <Text style={[styles.label, { color: colors.muted }]}>Built-in presets</Text>
+                      <View style={styles.presetRow}>
+                        {AVATAR_PRESETS.map((preset) => {
+                          const uri = createPresetAvatarDataUrl(preset.id);
+                          const selected = presetAvatarId === preset.id;
+                          return (
+                            <Pressable
+                              key={preset.id}
+                              onPress={() => onSelectPresetAvatar(preset.id)}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Select ${preset.label} avatar`}
+                              style={[
+                                styles.presetChip,
+                                {
+                                  borderColor: selected ? colors.orange : colors.borderStrong,
+                                  backgroundColor: selected ? colors.panelStrong : colors.inputBg,
+                                },
+                              ]}
+                            >
+                              {uri ? <Image source={{ uri }} style={styles.presetImg} /> : null}
+                            </Pressable>
+                          );
+                        })}
                       </View>
                     </View>
                   </View>
-                  {avatarWarning ? (
-                    <Text style={[styles.avatarWarn, { color: colors.amber }]}>{avatarWarning}</Text>
-                  ) : null}
                 </View>
 
-                <View style={styles.group}>
-                  <Text style={[styles.label, { color: colors.muted }]}>Built-in avatar presets</Text>
-                  <View style={styles.presetRow}>
-                    {AVATAR_PRESETS.map((preset) => {
-                      const uri = createPresetAvatarDataUrl(preset.id);
-                      const selected = presetAvatarId === preset.id;
-                      return (
-                        <Pressable
-                          key={preset.id}
-                          onPress={() => onSelectPresetAvatar(preset.id)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Select ${preset.label} avatar`}
-                          style={[
-                            styles.presetChip,
-                            {
-                              borderColor: selected ? colors.orange : colors.borderStrong,
-                              backgroundColor: selected ? colors.panelStrong : colors.inputBg,
-                            },
-                          ]}
-                        >
-                          {uri ? <Image source={{ uri }} style={styles.presetImg} /> : null}
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </View>
-
-                <View style={styles.group}>
-                  <Text style={[styles.label, { color: colors.muted }]}>Device username</Text>
-                  <View style={styles.nameRow}>
-                    <TextInput
-                      value={deviceName}
-                      onChangeText={(text) => onDeviceNameChange(text.slice(0, 32))}
-                      placeholder="Ember Fox"
-                      placeholderTextColor={colors.dim}
-                      style={[
-                        styles.input,
-                        styles.nameInput,
-                        {
-                          borderColor: colors.borderStrong,
-                          backgroundColor: colors.inputBg,
-                          color: colors.text,
-                        },
-                      ]}
-                    />
-                    <Pressable
-                      onPress={onRandomizeName}
-                      accessibilityRole="button"
-                      accessibilityLabel="Randomize device name"
-                      style={[
-                        styles.diceBtn,
-                        {
-                          borderColor: colors.borderStrong,
-                          backgroundColor: colors.inputBg,
-                        },
-                      ]}
-                    >
-                      <DiceIcon color={colors.text} size={18} />
-                    </Pressable>
+                <View style={styles.sectionBlock}>
+                  <Text style={[styles.sectionHeader, { color: colors.muted }]}>DEVICE IDENTITY</Text>
+                  <View style={[styles.toggleCard, { borderColor: colors.border, backgroundColor: colors.panel }]}>
+                    <Text style={[styles.label, { color: colors.muted }]}>Device username</Text>
+                    <View style={styles.nameRow}>
+                      <TextInput
+                        value={deviceName}
+                        onChangeText={(text) => onDeviceNameChange(text.slice(0, 32))}
+                        placeholder="Ember Fox"
+                        placeholderTextColor={colors.dim}
+                        style={[
+                          styles.input,
+                          styles.nameInput,
+                          {
+                            borderColor: colors.borderStrong,
+                            backgroundColor: colors.inputBg,
+                            color: colors.text,
+                          },
+                        ]}
+                      />
+                      <Pressable
+                        onPress={onRandomizeName}
+                        accessibilityRole="button"
+                        accessibilityLabel="Randomize device name"
+                        style={[
+                          styles.diceBtn,
+                          {
+                            borderColor: colors.borderStrong,
+                            backgroundColor: colors.inputBg,
+                          },
+                        ]}
+                      >
+                        <DiceIcon color={colors.text} size={18} />
+                      </Pressable>
+                    </View>
                   </View>
                 </View>
               </>
@@ -389,350 +397,389 @@ export function SettingsModal({
                   </View>
                 </View>
 
-                <View style={styles.group}>
-                  <Text style={[styles.label, { color: colors.muted }]}>Appearance mode</Text>
-              <View style={styles.segRow}>
-                {(
-                  [
-                    { key: 'system', label: 'System' },
-                    { key: 'dark', label: '🌙 Dark' },
-                    { key: 'light', label: '☀ Light' },
-                  ] as const
-                ).map((item) => {
-                  const selected = modePref === item.key;
-                  return (
-                    <Pressable
-                      key={item.key}
-                      onPress={() => onModePrefChange(item.key)}
-                      style={[
-                        styles.segBtn,
-                        {
-                          borderColor: selected ? colors.orange : colors.borderStrong,
-                          backgroundColor: selected ? colors.panelStrong : colors.inputBg,
-                        },
-                      ]}
-                    >
-                      <Text style={[styles.segText, { color: colors.text }]}>{item.label}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
+                <View style={styles.sectionBlock}>
+                  <Text style={[styles.sectionHeader, { color: colors.muted }]}>THEME &amp; PALETTE</Text>
+                  <View style={[styles.toggleCard, { borderColor: colors.border, backgroundColor: colors.panel }]}>
+                    <View style={styles.group}>
+                      <Text style={[styles.label, { color: colors.muted }]}>Appearance mode</Text>
+                      <View style={styles.segRow}>
+                        {(
+                          [
+                            { key: 'system', label: 'System' },
+                            { key: 'dark', label: '🌙 Dark' },
+                            { key: 'light', label: '☀ Light' },
+                          ] as const
+                        ).map((item) => {
+                          const selected = modePref === item.key;
+                          return (
+                            <Pressable
+                              key={item.key}
+                              onPress={() => onModePrefChange(item.key)}
+                              style={[
+                                styles.segBtn,
+                                {
+                                  borderColor: selected ? colors.orange : colors.borderStrong,
+                                  backgroundColor: selected ? colors.panelStrong : colors.inputBg,
+                                },
+                              ]}
+                            >
+                              <Text style={[styles.segText, { color: colors.text }]}>{item.label}</Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
 
-            <View style={styles.group}>
-              <Text style={[styles.label, { color: colors.muted }]}>Layout density</Text>
-              <View style={styles.segRow}>
-                {(
-                  [
-                    { key: 'comfortable', label: 'Comfortable' },
-                    { key: 'compact', label: 'Compact' },
-                  ] as const
-                ).map((item) => {
-                  const selected = density === item.key;
-                  return (
-                    <Pressable
-                      key={item.key}
-                      onPress={() => onDensityChange(item.key)}
-                      style={[
-                        styles.segBtn,
-                        {
-                          borderColor: selected ? colors.orange : colors.borderStrong,
-                          backgroundColor: selected ? colors.panelStrong : colors.inputBg,
-                        },
-                      ]}
-                    >
-                      <Text style={[styles.segText, { color: colors.text }]}>{item.label}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
+                    <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
-            <View style={styles.group}>
-              <Text style={[styles.label, { color: colors.muted }]}>Corner style</Text>
-              <View style={styles.segRow}>
-                {(
-                  [
-                    { key: 'sharp', label: 'Sharp' },
-                    { key: 'rounded', label: 'Rounded' },
-                    { key: 'pill', label: 'Pill' },
-                  ] as const
-                ).map((item) => {
-                  const selected = cornerStyle === item.key;
-                  return (
-                    <Pressable
-                      key={item.key}
-                      onPress={() => onCornerStyleChange(item.key)}
-                      style={[
-                        styles.segBtn,
-                        {
-                          borderColor: selected ? colors.orange : colors.borderStrong,
-                          backgroundColor: selected ? colors.panelStrong : colors.inputBg,
-                        },
-                      ]}
-                    >
-                      <Text style={[styles.segText, { color: colors.text }]}>{item.label}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            <View style={styles.group}>
-              <Text style={[styles.label, { color: colors.muted }]}>Text scale</Text>
-              <View style={styles.segRow}>
-                {(
-                  [
-                    { key: 'normal', label: 'Default' },
-                    { key: 'large', label: 'Large' },
-                  ] as const
-                ).map((item) => {
-                  const selected = textScale === item.key;
-                  return (
-                    <Pressable
-                      key={item.key}
-                      onPress={() => onTextScaleChange(item.key)}
-                      style={[
-                        styles.segBtn,
-                        {
-                          borderColor: selected ? colors.orange : colors.borderStrong,
-                          backgroundColor: selected ? colors.panelStrong : colors.inputBg,
-                        },
-                      ]}
-                    >
-                      <Text style={[styles.segText, { color: colors.text }]}>{item.label}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            <View style={[styles.toggleCard, { borderColor: colors.border, backgroundColor: colors.panel }]}>
-              <View style={styles.toggleRow}>
-                <View style={styles.toggleTextWrap}>
-                  <Text style={[styles.toggleTitle, { color: colors.text }]}>High contrast</Text>
-                  <Text style={[styles.toggleSub, { color: colors.muted }]}>
-                    Strengthen text and border contrast across all themes.
-                  </Text>
+                    <View style={styles.group}>
+                      <Text style={[styles.label, { color: colors.muted }]}>Color theme</Text>
+                      <View style={styles.segRow}>
+                        {ACCENTS.map((key) => {
+                          const selected = accent === key;
+                          const item = ACCENT_HEX[key];
+                          return (
+                            <Pressable
+                              key={key}
+                              onPress={() => setAccent(key)}
+                              style={[
+                                styles.segBtn,
+                                {
+                                  borderColor: selected ? item.primary : colors.borderStrong,
+                                  backgroundColor: selected ? colors.panelStrong : colors.inputBg,
+                                },
+                              ]}
+                            >
+                              <View style={[styles.swatch, { backgroundColor: item.primary }]} />
+                              <Text style={[styles.segText, { color: colors.text }]}>{item.label}</Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  </View>
                 </View>
-                <Switch
-                  value={highContrast}
-                  onValueChange={onHighContrastChange}
-                  trackColor={{ false: colors.borderStrong, true: colors.orange }}
-                  thumbColor="#ffffff"
-                />
-              </View>
 
-              <View style={[styles.divider, { backgroundColor: colors.border }]} />
+                <View style={styles.sectionBlock}>
+                  <Text style={[styles.sectionHeader, { color: colors.muted }]}>LAYOUT &amp; SHAPE</Text>
+                  <View style={[styles.toggleCard, { borderColor: colors.border, backgroundColor: colors.panel }]}>
+                    <View style={styles.group}>
+                      <Text style={[styles.label, { color: colors.muted }]}>Layout density</Text>
+                      <View style={styles.segRow}>
+                        {(
+                          [
+                            { key: 'comfortable', label: 'Comfortable' },
+                            { key: 'compact', label: 'Compact' },
+                          ] as const
+                        ).map((item) => {
+                          const selected = density === item.key;
+                          return (
+                            <Pressable
+                              key={item.key}
+                              onPress={() => onDensityChange(item.key)}
+                              style={[
+                                styles.segBtn,
+                                {
+                                  borderColor: selected ? colors.orange : colors.borderStrong,
+                                  backgroundColor: selected ? colors.panelStrong : colors.inputBg,
+                                },
+                              ]}
+                            >
+                              <Text style={[styles.segText, { color: colors.text }]}>{item.label}</Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
 
-              <View style={styles.toggleRow}>
-                <View style={styles.toggleTextWrap}>
-                  <Text style={[styles.toggleTitle, { color: colors.text }]}>Reduced motion</Text>
-                  <Text style={[styles.toggleSub, { color: colors.muted }]}>
-                    Minimize decorative animations and pulsing indicators.
-                  </Text>
+                    <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+                    <View style={styles.group}>
+                      <Text style={[styles.label, { color: colors.muted }]}>Corner style</Text>
+                      <View style={styles.segRow}>
+                        {(
+                          [
+                            { key: 'sharp', label: 'Sharp' },
+                            { key: 'rounded', label: 'Rounded' },
+                            { key: 'pill', label: 'Pill' },
+                          ] as const
+                        ).map((item) => {
+                          const selected = cornerStyle === item.key;
+                          return (
+                            <Pressable
+                              key={item.key}
+                              onPress={() => onCornerStyleChange(item.key)}
+                              style={[
+                                styles.segBtn,
+                                {
+                                  borderColor: selected ? colors.orange : colors.borderStrong,
+                                  backgroundColor: selected ? colors.panelStrong : colors.inputBg,
+                                },
+                              ]}
+                            >
+                              <Text style={[styles.segText, { color: colors.text }]}>{item.label}</Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  </View>
                 </View>
-                <Switch
-                  value={reducedMotion}
-                  onValueChange={onReducedMotionChange}
-                  trackColor={{ false: colors.borderStrong, true: colors.orange }}
-                  thumbColor="#ffffff"
-                />
-              </View>
-            </View>
 
-            <View style={styles.group}>
-              <Text style={[styles.label, { color: colors.muted }]}>Color theme</Text>
-              <View style={styles.segRow}>
-                {ACCENTS.map((key) => {
-                  const selected = accent === key;
-                  const item = ACCENT_HEX[key];
-                  return (
-                    <Pressable
-                      key={key}
-                      onPress={() => setAccent(key)}
-                      style={[
-                        styles.segBtn,
-                        {
-                          borderColor: selected ? item.primary : colors.borderStrong,
-                          backgroundColor: selected ? colors.panelStrong : colors.inputBg,
-                        },
-                      ]}
-                    >
-                      <View style={[styles.swatch, { backgroundColor: item.primary }]} />
-                      <Text style={[styles.segText, { color: colors.text }]}>{item.label}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
+                <View style={styles.sectionBlock}>
+                  <Text style={[styles.sectionHeader, { color: colors.muted }]}>ACCESSIBILITY &amp; READABILITY</Text>
+                  <View style={[styles.toggleCard, { borderColor: colors.border, backgroundColor: colors.panel }]}>
+                    <View style={styles.group}>
+                      <Text style={[styles.label, { color: colors.muted }]}>Text scale</Text>
+                      <View style={styles.segRow}>
+                        {(
+                          [
+                            { key: 'normal', label: 'Default' },
+                            { key: 'large', label: 'Large' },
+                          ] as const
+                        ).map((item) => {
+                          const selected = textScale === item.key;
+                          return (
+                            <Pressable
+                              key={item.key}
+                              onPress={() => onTextScaleChange(item.key)}
+                              style={[
+                                styles.segBtn,
+                                {
+                                  borderColor: selected ? colors.orange : colors.borderStrong,
+                                  backgroundColor: selected ? colors.panelStrong : colors.inputBg,
+                                },
+                              ]}
+                            >
+                              <Text style={[styles.segText, { color: colors.text }]}>{item.label}</Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+
+                    <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+                    <View style={styles.toggleRow}>
+                      <View style={styles.toggleTextWrap}>
+                        <Text style={[styles.toggleTitle, { color: colors.text }]}>High contrast</Text>
+                        <Text style={[styles.toggleSub, { color: colors.muted }]}>
+                          Strengthen text and border contrast across all themes.
+                        </Text>
+                      </View>
+                      <Switch
+                        value={highContrast}
+                        onValueChange={onHighContrastChange}
+                        trackColor={{ false: colors.borderStrong, true: colors.orange }}
+                        thumbColor="#ffffff"
+                      />
+                    </View>
+
+                    <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+                    <View style={styles.toggleRow}>
+                      <View style={styles.toggleTextWrap}>
+                        <Text style={[styles.toggleTitle, { color: colors.text }]}>Reduced motion</Text>
+                        <Text style={[styles.toggleSub, { color: colors.muted }]}>
+                          Minimize decorative animations and pulsing indicators.
+                        </Text>
+                      </View>
+                      <Switch
+                        value={reducedMotion}
+                        onValueChange={onReducedMotionChange}
+                        trackColor={{ false: colors.borderStrong, true: colors.orange }}
+                        thumbColor="#ffffff"
+                      />
+                    </View>
+                  </View>
+                </View>
               </>
             ) : null}
 
             {tab === 'discovery' ? (
-              <View style={[styles.toggleCard, { borderColor: colors.border, backgroundColor: colors.panel }]}>
-                <View style={styles.toggleRow}>
-                  <View style={styles.toggleTextWrap}>
-                    <Text style={[styles.toggleTitle, { color: colors.text }]}>Visible on nearby radar</Text>
-                    <Text style={[styles.toggleSub, { color: colors.muted }]}>
-                      Allow other LocalDrop users to find you and request drops.
-                    </Text>
+              <>
+                <View style={styles.sectionBlock}>
+                  <Text style={[styles.sectionHeader, { color: colors.muted }]}>RADAR &amp; TRANSFERS</Text>
+                  <View style={[styles.toggleCard, { borderColor: colors.border, backgroundColor: colors.panel }]}>
+                    <View style={styles.toggleRow}>
+                      <View style={styles.toggleTextWrap}>
+                        <Text style={[styles.toggleTitle, { color: colors.text }]}>Visible on nearby radar</Text>
+                        <Text style={[styles.toggleSub, { color: colors.muted }]}>
+                          Allow other LocalDrop users to find you and request drops.
+                        </Text>
+                      </View>
+                      <Switch
+                        value={radarVisible}
+                        onValueChange={onRadarVisibleChange}
+                        trackColor={{ false: colors.borderStrong, true: colors.orange }}
+                        thumbColor="#ffffff"
+                      />
+                    </View>
+
+                    <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+                    <View style={styles.toggleRow}>
+                      <View style={styles.toggleTextWrap}>
+                        <Text style={[styles.toggleTitle, { color: colors.text }]}>Auto-accept from paired device</Text>
+                        <Text style={[styles.toggleSub, { color: colors.muted }]}>
+                          Start receiving files immediately once paired in a room.
+                        </Text>
+                      </View>
+                      <Switch
+                        value={autoAccept}
+                        onValueChange={onAutoAcceptChange}
+                        trackColor={{ false: colors.borderStrong, true: colors.orange }}
+                        thumbColor="#ffffff"
+                      />
+                    </View>
                   </View>
-                  <Switch
-                    value={radarVisible}
-                    onValueChange={onRadarVisibleChange}
-                    trackColor={{ false: colors.borderStrong, true: colors.orange }}
-                    thumbColor="#ffffff"
-                  />
                 </View>
 
-                <View style={[styles.divider, { backgroundColor: colors.border }]} />
-
-                <View style={styles.toggleRow}>
-                  <View style={styles.toggleTextWrap}>
-                    <Text style={[styles.toggleTitle, { color: colors.text }]}>Auto-accept from paired device</Text>
-                    <Text style={[styles.toggleSub, { color: colors.muted }]}>
-                      Start receiving files immediately once paired in a room.
-                    </Text>
+                <View style={styles.sectionBlock}>
+                  <Text style={[styles.sectionHeader, { color: colors.muted }]}>ALERTS &amp; HAPTICS</Text>
+                  <View style={[styles.toggleCard, { borderColor: colors.border, backgroundColor: colors.panel }]}>
+                    <View style={styles.toggleRow}>
+                      <View style={styles.toggleTextWrap}>
+                        <Text style={[styles.toggleTitle, { color: colors.text }]}>Haptic feedback</Text>
+                        <Text style={[styles.toggleSub, { color: colors.muted }]}>
+                          Vibrate on incoming drop offers, requests, and chat messages.
+                        </Text>
+                      </View>
+                      <Switch
+                        value={hapticsEnabled}
+                        onValueChange={onHapticsEnabledChange}
+                        trackColor={{ false: colors.borderStrong, true: colors.orange }}
+                        thumbColor="#ffffff"
+                      />
+                    </View>
                   </View>
-                  <Switch
-                    value={autoAccept}
-                    onValueChange={onAutoAcceptChange}
-                    trackColor={{ false: colors.borderStrong, true: colors.orange }}
-                    thumbColor="#ffffff"
-                  />
                 </View>
 
-                <View style={[styles.divider, { backgroundColor: colors.border }]} />
+                <View style={styles.sectionBlock}>
+                  <Text style={[styles.sectionHeader, { color: colors.muted }]}>WIDGET &amp; SHORTCUTS</Text>
+                  <View style={[styles.toggleCard, { borderColor: colors.border, backgroundColor: colors.panel }]}>
+                    <View style={styles.toggleRow}>
+                      <View style={styles.toggleTextWrap}>
+                        <Text style={[styles.toggleTitle, { color: colors.text }]}>Floating Quick-Drop widget</Text>
+                        <Text style={[styles.toggleSub, { color: colors.muted }]}>
+                          Keep a 1-tap floating pill for Create drop, Scan QR, and Choose files.
+                        </Text>
+                      </View>
+                      <Switch
+                        value={widgetEnabled}
+                        onValueChange={onWidgetEnabledChange}
+                        trackColor={{ false: colors.borderStrong, true: colors.orange }}
+                        thumbColor="#ffffff"
+                      />
+                    </View>
 
-                <View style={styles.toggleRow}>
-                  <View style={styles.toggleTextWrap}>
-                    <Text style={[styles.toggleTitle, { color: colors.text }]}>Haptic feedback</Text>
-                    <Text style={[styles.toggleSub, { color: colors.muted }]}>
-                      Vibrate on incoming drop offers, requests, and chat messages.
-                    </Text>
+                    <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+                    <View style={styles.shortcutBox}>
+                      <Text style={[styles.toggleTitle, { color: colors.text }]}>Deep link actions</Text>
+                      <Text style={[styles.toggleSub, { color: colors.muted }]}>
+                        Pin or trigger quick actions via: localdrop://host, localdrop://scan, or localdrop://join?code=XXXXXX
+                      </Text>
+                    </View>
                   </View>
-                  <Switch
-                    value={hapticsEnabled}
-                    onValueChange={onHapticsEnabledChange}
-                    trackColor={{ false: colors.borderStrong, true: colors.orange }}
-                    thumbColor="#ffffff"
-                  />
                 </View>
-
-                <View style={[styles.divider, { backgroundColor: colors.border }]} />
-
-                <View style={styles.toggleRow}>
-                  <View style={styles.toggleTextWrap}>
-                    <Text style={[styles.toggleTitle, { color: colors.text }]}>Floating Quick-Drop widget</Text>
-                    <Text style={[styles.toggleSub, { color: colors.muted }]}>
-                      Keep a 1-tap floating pill for Create drop, Scan QR, and Choose files.
-                    </Text>
-                  </View>
-                  <Switch
-                    value={widgetEnabled}
-                    onValueChange={onWidgetEnabledChange}
-                    trackColor={{ false: colors.borderStrong, true: colors.orange }}
-                    thumbColor="#ffffff"
-                  />
-                </View>
-
-                <View style={[styles.divider, { backgroundColor: colors.border }]} />
-
-                <View style={styles.shortcutBox}>
-                  <Text style={[styles.toggleTitle, { color: colors.text }]}>Widget &amp; home shortcuts</Text>
-                  <Text style={[styles.toggleSub, { color: colors.muted }]}>
-                    Pin or trigger quick actions via deep links: localdrop://host, localdrop://scan, or localdrop://join?code=XXXXXX
-                  </Text>
-                </View>
-              </View>
+              </>
             ) : null}
 
             {tab === 'network' ? (
               <>
-                <View style={styles.group}>
-                  <Text style={[styles.label, { color: colors.muted }]}>
-                    Offline / LAN signaling server (optional)
-                  </Text>
-                  <TextInput
-                    value={serverDraft}
-                    onChangeText={(next) => {
-                      setServerDraft(next);
-                      if (serverTimerRef.current) clearTimeout(serverTimerRef.current);
-                      serverTimerRef.current = setTimeout(() => {
-                        onCustomServerChange(next);
-                      }, 700);
-                    }}
-                    onBlur={() => {
-                      if (serverTimerRef.current) {
-                        clearTimeout(serverTimerRef.current);
-                        serverTimerRef.current = null;
-                      }
-                      if (serverDraft !== customServer) {
-                        onCustomServerChange(serverDraft);
-                      }
-                    }}
-                    placeholder="Leave blank for default, or enter 192.168.1.20:9000"
-                    placeholderTextColor={colors.dim}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    style={[
-                      styles.input,
-                      {
-                        borderColor: colors.borderStrong,
-                        backgroundColor: colors.inputBg,
-                        color: colors.text,
-                      },
-                    ]}
-                  />
-                </View>
-
-                <View style={[styles.updateBox, { borderColor: colors.border, backgroundColor: colors.panel }]}>
-                  <Text style={[styles.updateTitle, { color: colors.text }]}>Storage &amp; cache</Text>
-                  <Text style={[styles.updateMeta, { color: colors.muted }]}>
-                    {cacheStatus ?? 'Temporary received files are cleaned automatically when a session ends.'}
-                  </Text>
-                  <Button label="Clear temp cache" variant="ghost" onPress={onClearCache} />
-                </View>
-
-                <View style={[styles.updateBox, { borderColor: colors.border, backgroundColor: colors.panel }]}>
-                  <View style={styles.toggleRow}>
-                    <View style={styles.toggleTextWrap}>
-                      <Text style={[styles.updateTitle, { color: colors.text }]}>Auto-update</Text>
-                      <Text style={[styles.updateMeta, { color: colors.muted }]}>
-                        Automatically check &amp; download OTA updates on launch.
-                      </Text>
-                    </View>
-                    <Switch
-                      value={autoUpdate}
-                      onValueChange={onAutoUpdateChange}
-                      trackColor={{ false: colors.borderStrong, true: colors.orange }}
-                      thumbColor="#ffffff"
+                <View style={styles.sectionBlock}>
+                  <Text style={[styles.sectionHeader, { color: colors.muted }]}>OFFLINE &amp; LAN SIGNALING</Text>
+                  <View style={[styles.toggleCard, { borderColor: colors.border, backgroundColor: colors.panel }]}>
+                    <Text style={[styles.label, { color: colors.muted }]}>
+                      Signaling server host (optional)
+                    </Text>
+                    <TextInput
+                      value={serverDraft}
+                      onChangeText={(next) => {
+                        setServerDraft(next);
+                        if (serverTimerRef.current) clearTimeout(serverTimerRef.current);
+                        serverTimerRef.current = setTimeout(() => {
+                          onCustomServerChange(next);
+                        }, 700);
+                      }}
+                      onBlur={() => {
+                        if (serverTimerRef.current) {
+                          clearTimeout(serverTimerRef.current);
+                          serverTimerRef.current = null;
+                        }
+                        if (serverDraft !== customServer) {
+                          onCustomServerChange(serverDraft);
+                        }
+                      }}
+                      placeholder="Leave blank for default, or enter 192.168.1.20:9000"
+                      placeholderTextColor={colors.dim}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      style={[
+                        styles.input,
+                        {
+                          borderColor: colors.borderStrong,
+                          backgroundColor: colors.inputBg,
+                          color: colors.text,
+                        },
+                      ]}
                     />
                   </View>
-                  <Text style={[styles.updateMeta, { color: colors.muted }]}>
-                    Channel: {channel} · Runtime: {runtimeVersion}
-                    {lastChecked ? ` · Checked ${lastChecked}` : ''}
-                  </Text>
-                  {updateMessage ? (
-                    <Text style={[styles.updateMsg, { color: colors.orange }]}>{updateMessage}</Text>
-                  ) : null}
+                </View>
 
-                  {updateState === 'ready' ? (
-                    <Button label="Restart & apply update" variant="primary" onPress={onApplyUpdate} />
-                  ) : (
-                    <Button
-                      label={
-                        updateState === 'checking'
-                          ? 'Checking…'
-                          : updateState === 'downloading'
-                            ? 'Downloading update…'
-                            : 'Check for updates'
-                      }
-                      loading={updateState === 'checking' || updateState === 'downloading'}
-                      onPress={onCheckUpdate}
-                    />
-                  )}
+                <View style={styles.sectionBlock}>
+                  <Text style={[styles.sectionHeader, { color: colors.muted }]}>STORAGE &amp; CACHE</Text>
+                  <View style={[styles.updateBox, { borderColor: colors.border, backgroundColor: colors.panel }]}>
+                    <Text style={[styles.updateTitle, { color: colors.text }]}>Temporary received files</Text>
+                    <Text style={[styles.updateMeta, { color: colors.muted }]}>
+                      {cacheStatus ?? 'Temporary received files are cleaned automatically when a session ends.'}
+                    </Text>
+                    <Button label="Clear temp cache" variant="ghost" onPress={onClearCache} />
+                  </View>
+                </View>
+
+                <View style={styles.sectionBlock}>
+                  <Text style={[styles.sectionHeader, { color: colors.muted }]}>APP UPDATES</Text>
+                  <View style={[styles.updateBox, { borderColor: colors.border, backgroundColor: colors.panel }]}>
+                    <View style={styles.toggleRow}>
+                      <View style={styles.toggleTextWrap}>
+                        <Text style={[styles.updateTitle, { color: colors.text }]}>Auto-update</Text>
+                        <Text style={[styles.updateMeta, { color: colors.muted }]}>
+                          Automatically check &amp; download OTA updates on launch.
+                        </Text>
+                      </View>
+                      <Switch
+                        value={autoUpdate}
+                        onValueChange={onAutoUpdateChange}
+                        trackColor={{ false: colors.borderStrong, true: colors.orange }}
+                        thumbColor="#ffffff"
+                      />
+                    </View>
+                    <Text style={[styles.updateMeta, { color: colors.muted }]}>
+                      Channel: {channel} · Runtime: {runtimeVersion}
+                      {lastChecked ? ` · Checked ${lastChecked}` : ''}
+                    </Text>
+                    {updateMessage ? (
+                      <Text style={[styles.updateMsg, { color: colors.orange }]}>{updateMessage}</Text>
+                    ) : null}
+
+                    {updateState === 'ready' ? (
+                      <Button label="Restart & apply update" variant="primary" onPress={onApplyUpdate} />
+                    ) : (
+                      <Button
+                        label={
+                          updateState === 'checking'
+                            ? 'Checking…'
+                            : updateState === 'downloading'
+                              ? 'Downloading update…'
+                              : 'Check for updates'
+                        }
+                        loading={updateState === 'checking' || updateState === 'downloading'}
+                        onPress={onCheckUpdate}
+                      />
+                    )}
+                  </View>
                 </View>
               </>
             ) : null}
@@ -774,6 +821,20 @@ const styles = StyleSheet.create({
   stack: {
     gap: space.lg,
     paddingBottom: space.sm,
+  },
+  sectionBlock: {
+    gap: 8,
+  },
+  sectionHeader: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    paddingHorizontal: 2,
+  },
+  avatarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
   },
   group: {
     gap: space.sm,
