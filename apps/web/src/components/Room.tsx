@@ -198,75 +198,79 @@ export function Room({
       )}
 
       <div className="room-grid">
-        <div className="card pair-card">
-          <CodePanel
-            code={code}
-            connected={connected}
-            peerName={peerName}
-            peerCount={peerCount}
-            role={role}
-            autoCopy={autoCopyCode}
-          />
+        <div className="room-col-main">
+          <div className="card send-card">
+            <div className="card-head row-head">
+              <div>
+                <span className="eyebrow">Transfer</span>
+                <h2>{connected ? 'Send files' : 'Standing by'}</h2>
+              </div>
+              {connected && (
+                <button type="button" className="btn ghost btn-sm" onClick={onRequestFiles}>
+                  Request files
+                </button>
+              )}
+            </div>
+
+            {connected && members.length > 1 && (
+              <div className="recipient-row" role="group" aria-label="Choose recipient">
+                <span className="recipient-label">Send to:</span>
+                <button
+                  type="button"
+                  className={`seg-btn ${targetPeerId === 'all' ? 'is-selected' : ''}`}
+                  onClick={() => setTargetPeerId('all')}
+                >
+                  Everyone ({members.length})
+                </button>
+                {members.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className={`seg-btn ${targetPeerId === m.id ? 'is-selected' : ''}`}
+                    onClick={() => setTargetPeerId(m.id)}
+                  >
+                    {m.name}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <DropZone onFiles={sendWithTarget} disabled={!connected} hint={hint} />
+
+            <div className="list-head">
+              <span className="eyebrow">Activity</span>
+            </div>
+            <TransferList
+              transfers={transfers}
+              onCancel={onCancel}
+              onSave={onSave}
+              onShare={onShare}
+              canSave={canSave}
+            />
+          </div>
         </div>
 
-        <div className="card send-card">
-          <div className="card-head row-head">
-            <div>
-              <span className="eyebrow">Transfer</span>
-              <h2>{connected ? 'Send files' : 'Standing by'}</h2>
-            </div>
-            {connected && (
-              <button type="button" className="btn ghost btn-sm" onClick={onRequestFiles}>
-                Request files
-              </button>
-            )}
+        <div className="room-col-side">
+          <div className="card pair-card">
+            <CodePanel
+              code={code}
+              connected={connected}
+              peerName={peerName}
+              peerCount={peerCount}
+              role={role}
+              autoCopy={autoCopyCode}
+            />
           </div>
 
-          {connected && members.length > 1 && (
-            <div className="recipient-row" role="group" aria-label="Choose recipient">
-              <span className="recipient-label">Send to:</span>
-              <button
-                type="button"
-                className={`seg-btn ${targetPeerId === 'all' ? 'is-selected' : ''}`}
-                onClick={() => setTargetPeerId('all')}
-              >
-                Everyone ({members.length})
-              </button>
-              {members.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  className={`seg-btn ${targetPeerId === m.id ? 'is-selected' : ''}`}
-                  onClick={() => setTargetPeerId(m.id)}
-                >
-                  {m.name}
-                </button>
-              ))}
-            </div>
-          )}
-
-          <DropZone onFiles={sendWithTarget} disabled={!connected} hint={hint} />
-
-          <div className="list-head">
-            <span className="eyebrow">Activity</span>
-          </div>
-          <TransferList
-            transfers={transfers}
-            onCancel={onCancel}
-            onSave={onSave}
-            onShare={onShare}
-            canSave={canSave}
+          <TempChat
+            messages={messages}
+            peerName={peerName}
+            connected={connected}
+            onSend={onSendChat}
+            pastedText={pastedText}
           />
         </div>
       </div>
-
-      <TempChat
-        messages={messages}
-        peerName={peerName}
-        connected={connected}
-        onSend={onSendChat}
-        pastedText={pastedText}
-      />
 
       <div className="room-footer">
         <button

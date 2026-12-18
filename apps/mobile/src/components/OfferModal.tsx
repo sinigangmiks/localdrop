@@ -106,6 +106,7 @@ const styles = StyleSheet.create({
   },
   fileSize: {
     fontSize: 12.5,
+    fontVariant: ['tabular-nums'],
   },
   note: {
     fontSize: 12.5,

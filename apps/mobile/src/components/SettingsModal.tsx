@@ -534,6 +534,8 @@ const styles = StyleSheet.create({
   doneText: {
     fontSize: 15,
     fontWeight: '700',
+    paddingVertical: 10,
+    paddingHorizontal: 4,
   },
   stack: {
     gap: space.lg,
@@ -584,8 +586,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     borderRadius: radius.sm,
     borderWidth: 1,
   },
@@ -660,7 +663,8 @@ const styles = StyleSheet.create({
   },
   tabBtn: {
     flex: 1,
-    paddingVertical: 8,
+    minHeight: 44,
+    paddingVertical: 10,
     borderRadius: radius.md - 4,
     alignItems: 'center',
     justifyContent: 'center',
@@ -706,9 +710,9 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   avatarBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    minHeight: 34,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    minHeight: 44,
   },
   nameRow: {
     flexDirection: 'row',
@@ -719,8 +723,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   diceBtn: {
-    width: 44,
-    height: 44,
+    width: 46,
+    height: 46,
     borderRadius: radius.md,
     borderWidth: 1,
     alignItems: 'center',

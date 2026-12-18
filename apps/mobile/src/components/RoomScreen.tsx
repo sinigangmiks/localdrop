@@ -464,6 +464,7 @@ const styles = StyleSheet.create({
   stepNum: {
     fontSize: 11,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   stepLabel: {
     fontSize: 11.5,
@@ -489,11 +490,13 @@ const styles = StyleSheet.create({
   },
   actions: {
     flexDirection: 'row',
-    gap: space.md,
+    flexWrap: 'wrap',
+    gap: space.sm + 2,
     marginTop: space.lg,
   },
   action: {
     flex: 1,
+    minWidth: 100,
   },
   error: {
     marginTop: space.md,
@@ -575,7 +578,7 @@ const styles = StyleSheet.create({
   },
   chatInput: {
     flex: 1,
-    minHeight: 44,
+    minHeight: 46,
     paddingHorizontal: space.md,
     paddingVertical: space.sm,
     borderRadius: radius.pill,
@@ -583,7 +586,7 @@ const styles = StyleSheet.create({
     fontSize: 14.5,
   },
   chatSendBtn: {
-    minHeight: 44,
+    minHeight: 46,
     paddingHorizontal: space.lg,
     borderRadius: radius.pill,
     alignItems: 'center',
@@ -606,8 +609,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   recipientPill: {
-    minHeight: 34,
-    paddingHorizontal: 12,
+    minHeight: 44,
+    paddingHorizontal: 14,
     borderRadius: radius.pill,
     borderWidth: 1,
     alignItems: 'center',
