@@ -108,7 +108,7 @@ export function useDrop(
   displayName?: string,
   customServer?: string,
   autoAccept = false,
-  avatar?: string,
+  avatar?: string | null,
   hapticsEnabled = true,
 ): UseDropResult {
   const [phase, setPhase] = useState<'home' | 'room'>('home');
@@ -509,7 +509,9 @@ export function useDrop(
             const fallback =
               platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android phone' : 'Mobile device';
             const label = displayNameRef.current?.trim() || fallback;
-            session.sendControl(createHello(label, platform, session.selfId, avatarRef.current));
+            session.sendControl(
+              createHello(label, platform, session.selfId, avatarRef.current ?? undefined),
+            );
           }
         },
         onControl: handleControl,
@@ -641,6 +643,7 @@ export function useDrop(
         totalBytes,
         chunkSize: DEFAULT_CHUNK_SIZE,
         targetPeerId,
+        fromAvatar: avatarRef.current ?? undefined,
       });
     },
     [addTransfer, touchActivity],
@@ -689,11 +692,11 @@ export function useDrop(
       ts,
       fromName: label,
       fromPeerId: session.selfId,
-      fromAvatar: avatarRef.current,
+      fromAvatar: avatarRef.current ?? undefined,
     });
     setMessages((current) => [
       ...current,
-      { id, sender: 'me', senderAvatar: avatarRef.current, text, ts },
+      { id, sender: 'me', senderAvatar: avatarRef.current ?? undefined, text, ts },
     ]);
     touchActivity();
   }, [touchActivity]);
@@ -741,7 +744,11 @@ export function useDrop(
     const fallback =
       platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android phone' : 'Mobile device';
     const label = displayNameRef.current?.trim() || fallback;
-    session.sendControl({ t: 'request-drop', fromName: label });
+    session.sendControl({
+      t: 'request-drop',
+      fromName: label,
+      fromAvatar: avatarRef.current ?? undefined,
+    });
     setNotice('Sent a file request to the other device.');
     touchActivity();
   }, [touchActivity]);
@@ -909,6 +916,15 @@ export function useDrop(
   const dismissNotice = useCallback(() => {
     setNotice(null);
   }, []);
+
+  useEffect(() => {
+    const session = sessionRef.current;
+    if (!session || status !== 'connected') return;
+    const fallback =
+      platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android phone' : 'Mobile device';
+    const label = displayName?.trim() || fallback;
+    session.sendControl(createHello(label, platform, session.selfId, avatar ?? undefined));
+  }, [avatar, displayName, status]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {

@@ -1,8 +1,11 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
+import { playPingTone } from '../lib/notify';
 import type {
   AccentPreset,
   DensityMode,
   IconStyle,
+  RadiusStyle,
+  TextScale,
   ThemePreference,
   UserPreferences,
 } from '../lib/use-preferences';
@@ -36,14 +39,57 @@ const TABS: { id: SettingsTab; label: string }[] = [
 ];
 
 const ACCENTS: { id: AccentPreset; label: string; swatch: string }[] = [
-  { id: 'ember', label: 'Default', swatch: 'linear-gradient(135deg, #ff6b1a, #dc2626)' },
-  { id: 'crimson', label: 'Crimson', swatch: 'linear-gradient(135deg, #ef4444, #7f1009)' },
-  { id: 'solar', label: 'Solar Flare', swatch: 'linear-gradient(135deg, #fb923c, #c2410c)' },
-  { id: 'glass', label: 'Liquid Glass', swatch: 'linear-gradient(135deg, #38bdf8, #4f46e5)' },
-  { id: 'monochrome', label: 'Monochrome', swatch: 'linear-gradient(135deg, #fafafa, #27272a)' },
-  { id: 'aurora', label: 'Aurora', swatch: 'linear-gradient(135deg, #10b981, #0284c7)' },
-  { id: 'cyber', label: 'Cyber Neon', swatch: 'linear-gradient(135deg, #ec4899, #7c3aed)' },
-  { id: 'sunset', label: 'Dusk Rose', swatch: 'linear-gradient(135deg, #fb7185, #e11d48)' },
+  { id: 'ember', label: 'Default Ember', swatch: 'linear-gradient(135deg, #ff6b1a, #dc2626)' },
+  { id: 'obsidian', label: 'Obsidian', swatch: 'linear-gradient(135deg, #e4e4e7, #3f3f46)' },
+  { id: 'cobalt', label: 'Cobalt Glass', swatch: 'linear-gradient(135deg, #38bdf8, #2563eb)' },
+  { id: 'rose', label: 'Midnight Rose', swatch: 'linear-gradient(135deg, #fb7185, #be123c)' },
+  { id: 'emerald', label: 'Emerald Nord', swatch: 'linear-gradient(135deg, #10b981, #047857)' },
+  { id: 'amethyst', label: 'Amethyst Dusk', swatch: 'linear-gradient(135deg, #c084fc, #7c3aed)' },
+  { id: 'amber', label: 'Amber Gold', swatch: 'linear-gradient(135deg, #fbbf24, #d97706)' },
+  { id: 'ruby', label: 'Ruby Flame', swatch: 'linear-gradient(135deg, #f43f5e, #9f1239)' },
+];
+
+const AVATAR_PRESETS: { id: string; label: string; glyph: string; c1: string; c2: string }[] = [
+  { id: 'flame', label: 'Ember', glyph: '🔥', c1: '#ff6b1a', c2: '#dc2626' },
+  { id: 'bolt', label: 'Bolt', glyph: '⚡', c1: '#fbbf24', c2: '#d97706' },
+  { id: 'wave', label: 'Cobalt', glyph: '🌊', c1: '#38bdf8', c2: '#2563eb' },
+  { id: 'leaf', label: 'Emerald', glyph: '🌿', c1: '#10b981', c2: '#047857' },
+  { id: 'gem', label: 'Amethyst', glyph: '💎', c1: '#c084fc', c2: '#7c3aed' },
+  { id: 'rose', label: 'Rose', glyph: '🌸', c1: '#fb7185', c2: '#be123c' },
+  { id: 'star', label: 'Mono', glyph: '✦', c1: '#52525b', c2: '#18181b' },
+  { id: 'initial', label: 'Initial', glyph: 'INITIAL', c1: '#ea580c', c2: '#9a3412' },
+];
+
+function renderPresetAvatarPng(glyph: string, c1: string, c2: string, deviceName: string): string {
+  const size = 72;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+  const grad = ctx.createLinearGradient(0, 0, size, size);
+  grad.addColorStop(0, c1);
+  grad.addColorStop(1, c2);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const text = glyph === 'INITIAL' ? (deviceName.trim() || 'L').slice(0, 1).toUpperCase() : glyph;
+  ctx.fillStyle = '#ffffff';
+  ctx.font = glyph === 'INITIAL' ? 'bold 34px system-ui, sans-serif' : '32px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, size / 2, size / 2 + 2);
+  return canvas.toDataURL('image/png');
+}
+
+const RADII: { id: RadiusStyle; label: string }[] = [
+  { id: 'sharp', label: 'Sharp' },
+  { id: 'rounded', label: 'Rounded' },
+  { id: 'pill', label: 'Pill' },
+];
+
+const TEXT_SCALES: { id: TextScale; label: string }[] = [
+  { id: 'normal', label: 'Normal' },
+  { id: 'large', label: 'Large' },
 ];
 
 const THEMES: { id: ThemePreference; label: string }[] = [
@@ -297,6 +343,39 @@ export function CustomizeModal({
               </div>
 
               <div className="pref-group">
+                <span className="pref-label">Built-in avatar presets</span>
+                <div className="avatar-preset-grid" role="group" aria-label="Built-in avatar presets">
+                  {AVATAR_PRESETS.map((preset) => {
+                    const labelText =
+                      preset.glyph === 'INITIAL'
+                        ? (deviceName.trim() || 'L').slice(0, 1).toUpperCase()
+                        : preset.glyph;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        className="avatar-preset-btn"
+                        style={{ background: `linear-gradient(135deg, ${preset.c1}, ${preset.c2})` }}
+                        onClick={() => {
+                          const dataUrl = renderPresetAvatarPng(
+                            preset.glyph,
+                            preset.c1,
+                            preset.c2,
+                            deviceName,
+                          );
+                          if (dataUrl) onUpdate({ avatarDataUrl: dataUrl });
+                        }}
+                        aria-label={`Use ${preset.label} avatar`}
+                        title={preset.label}
+                      >
+                        {labelText}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="pref-group">
                 <label className="inline-field">
                   <span>Device name</span>
                   <div className="name-input-row">
@@ -389,6 +468,59 @@ export function CustomizeModal({
                     </button>
                   ))}
                 </div>
+              </div>
+
+              <div className="pref-group">
+                <span className="pref-label">Corner style</span>
+                <div className="theme-segment" role="group" aria-label="Corner style">
+                  {RADII.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`theme-seg-btn ${prefs.radiusStyle === item.id ? 'is-active' : ''}`}
+                      onClick={() => onUpdate({ radiusStyle: item.id })}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pref-group">
+                <span className="pref-label">Text scale</span>
+                <div className="theme-segment" role="group" aria-label="Text scale">
+                  {TEXT_SCALES.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`theme-seg-btn ${prefs.textScale === item.id ? 'is-active' : ''}`}
+                      onClick={() => onUpdate({ textScale: item.id })}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pref-toggle-row">
+                <div>
+                  <div className="pref-toggle-title">High contrast</div>
+                  <div className="pref-toggle-hint">
+                    Strengthen card borders and muted text contrast across all themes.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={prefs.highContrast}
+                  aria-label="High contrast"
+                  className={`switch ${prefs.highContrast ? 'is-on' : ''}`}
+                  onClick={() => onUpdate({ highContrast: !prefs.highContrast })}
+                >
+                  <span className="switch-track">
+                    <span className="switch-thumb" />
+                  </span>
+                </button>
               </div>
 
               <div className="pref-toggle-row">
@@ -513,18 +645,27 @@ export function CustomizeModal({
                     Play a subtle chime for incoming drops, requests, and chat messages.
                   </div>
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={prefs.soundEnabled}
-                  aria-label="Notification sound"
-                  className={`switch ${prefs.soundEnabled ? 'is-on' : ''}`}
-                  onClick={() => onUpdate({ soundEnabled: !prefs.soundEnabled })}
-                >
-                  <span className="switch-track">
-                    <span className="switch-thumb" />
-                  </span>
-                </button>
+                <div className="row-head-actions">
+                  <button
+                    type="button"
+                    className="btn ghost btn-sm"
+                    onClick={() => playPingTone()}
+                  >
+                    Test chime
+                  </button>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={prefs.soundEnabled}
+                    aria-label="Notification sound"
+                    className={`switch ${prefs.soundEnabled ? 'is-on' : ''}`}
+                    onClick={() => onUpdate({ soundEnabled: !prefs.soundEnabled })}
+                  >
+                    <span className="switch-track">
+                      <span className="switch-thumb" />
+                    </span>
+                  </button>
+                </div>
               </div>
 
               <div className="pref-toggle-row">
@@ -587,6 +728,39 @@ export function CustomizeModal({
 
           {tab === 'network' && (
             <div className="pref-panel fade-in">
+              <div className="pref-group">
+                <span className="pref-label">Built-in avatar presets</span>
+                <div className="avatar-preset-grid" role="group" aria-label="Built-in avatar presets">
+                  {AVATAR_PRESETS.map((preset) => {
+                    const labelText =
+                      preset.glyph === 'INITIAL'
+                        ? (deviceName.trim() || 'L').slice(0, 1).toUpperCase()
+                        : preset.glyph;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        className="avatar-preset-btn"
+                        style={{ background: `linear-gradient(135deg, ${preset.c1}, ${preset.c2})` }}
+                        onClick={() => {
+                          const dataUrl = renderPresetAvatarPng(
+                            preset.glyph,
+                            preset.c1,
+                            preset.c2,
+                            deviceName,
+                          );
+                          if (dataUrl) onUpdate({ avatarDataUrl: dataUrl });
+                        }}
+                        aria-label={`Use ${preset.label} avatar`}
+                        title={preset.label}
+                      >
+                        {labelText}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="pref-group">
                 <label className="inline-field">
                   <span>Offline / LAN signaling server (optional)</span>

@@ -23,6 +23,7 @@ export interface DropRequest {
   id: string;
   fromId: string;
   fromName: string;
+  fromAvatar?: string;
   code: string;
   kind?: 'drop' | 'join';
   ts: number;
@@ -37,6 +38,7 @@ type DiscoveryPacket =
       targetId: string;
       fromId: string;
       fromName: string;
+      fromAvatar?: string;
       code: string;
       kind?: 'drop' | 'join';
       ts: number;
@@ -227,6 +229,7 @@ export function useNearby(customServer?: string, avatarDataUrl?: string) {
           id: data.id,
           fromId: data.fromId,
           fromName: data.fromName,
+          fromAvatar: data.fromAvatar,
           code: data.code,
           kind: data.kind,
           ts: data.ts,
@@ -318,6 +321,7 @@ export function useNearby(customServer?: string, avatarDataUrl?: string) {
         targetId: peer.id,
         fromId: selfIdRef.current,
         fromName: label,
+        fromAvatar: avatarRef.current || undefined,
         code,
         kind,
         ts: Date.now(),

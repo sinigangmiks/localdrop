@@ -1,5 +1,5 @@
 import { formatBytes, type OfferMessage } from '@localdrop/core';
-import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { radius, space } from '../theme';
 import { Button, Eyebrow, useTheme } from './ui';
 
@@ -23,12 +23,19 @@ export function OfferModal({ offer, onAccept, onDecline }: OfferModalProps) {
             { borderColor: colors.borderStrong, backgroundColor: colors.sheetBg },
           ]}
         >
-          <Eyebrow>Incoming</Eyebrow>
-          <Text style={[styles.title, { color: colors.text }]}>
-            {offer
-              ? `${offer.files.length === 1 ? 'One file' : `${offer.files.length} files`} · ${formatBytes(offer.totalBytes)}`
-              : ''}
-          </Text>
+          <View style={styles.headRow}>
+            {offer?.fromAvatar ? (
+              <Image source={{ uri: offer.fromAvatar }} style={styles.senderAvatar} />
+            ) : null}
+            <View style={styles.headCopy}>
+              <Eyebrow>Incoming</Eyebrow>
+              <Text style={[styles.title, { color: colors.text }]}>
+                {offer
+                  ? `${offer.files.length === 1 ? 'One file' : `${offer.files.length} files`} · ${formatBytes(offer.totalBytes)}`
+                  : ''}
+              </Text>
+            </View>
+          </View>
 
           <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
             {offer?.files.map((file) => (
@@ -79,6 +86,19 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     gap: space.sm,
+  },
+  headRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+  },
+  headCopy: {
+    flex: 1,
+  },
+  senderAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
   },
   title: {
     fontSize: 19,

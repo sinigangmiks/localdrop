@@ -16,8 +16,10 @@ import {
   space,
   type AccentPreset,
   type AppColors,
+  type CornerStyle,
   type DensityMode,
   type IconStyle,
+  type TextScale,
   type ThemeMode,
 } from '../theme';
 
@@ -26,6 +28,9 @@ interface ThemeContextValue {
   accent: AccentPreset;
   icon: IconStyle;
   density: DensityMode;
+  cornerStyle: CornerStyle;
+  textScale: TextScale;
+  highContrast: boolean;
   reducedMotion: boolean;
   colors: AppColors;
   toggle: () => void;
@@ -38,6 +43,9 @@ const ThemeContext = createContext<ThemeContextValue>({
   accent: 'ember',
   icon: 'arrows',
   density: 'comfortable',
+  cornerStyle: 'rounded',
+  textScale: 'normal',
+  highContrast: false,
   reducedMotion: false,
   colors: darkColors,
   toggle: () => undefined,
@@ -68,8 +76,10 @@ export function Button({
   loading = false,
   style,
 }: ButtonProps) {
-  const { colors, reducedMotion } = useTheme();
+  const { colors, cornerStyle, textScale, reducedMotion } = useTheme();
   const isDisabled = disabled || loading;
+  const buttonRadius =
+    cornerStyle === 'sharp' ? 10 : cornerStyle === 'rounded' ? 16 : radius.pill;
   const scale = useRef(new Animated.Value(1)).current;
   const sheen = useRef(new Animated.Value(-1)).current;
 
@@ -125,6 +135,7 @@ export function Button({
         style={[
           styles.button,
           {
+            borderRadius: buttonRadius,
             borderColor: variant === 'primary' ? 'transparent' : colors.borderStrong,
             backgroundColor:
               variant === 'primary'
@@ -160,6 +171,7 @@ export function Button({
           <Text
             style={[
               styles.buttonLabel,
+              textScale === 'large' && { fontSize: 16 },
               { color: variant === 'primary' ? colors.onAccent : colors.text },
             ]}
           >
@@ -172,12 +184,13 @@ export function Button({
 }
 
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const { colors } = useTheme();
+  const { colors, cornerStyle } = useTheme();
+  const cardRadius = cornerStyle === 'sharp' ? 10 : cornerStyle === 'pill' ? 28 : radius.lg;
   return (
     <View
       style={[
         styles.card,
-        { borderColor: colors.border, backgroundColor: colors.panel },
+        { borderRadius: cardRadius, borderColor: colors.border, backgroundColor: colors.panel },
         style,
       ]}
     >
@@ -187,8 +200,18 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
 }
 
 export function Eyebrow({ children }: { children: ReactNode }) {
-  const { colors } = useTheme();
-  return <Text style={[styles.eyebrow, { color: colors.orange }]}>{children}</Text>;
+  const { colors, textScale } = useTheme();
+  return (
+    <Text
+      style={[
+        styles.eyebrow,
+        textScale === 'large' && { fontSize: 13.5 },
+        { color: colors.orange },
+      ]}
+    >
+      {children}
+    </Text>
+  );
 }
 
 export function StatusDot({ tone }: { tone: 'live' | 'wait' | 'bad' }) {

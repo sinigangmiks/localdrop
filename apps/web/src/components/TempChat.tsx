@@ -1,3 +1,4 @@
+import type { GroupMember } from '@localdrop/core';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { copyText } from '../lib/clipboard';
 import type { SessionChatMessage } from '../lib/use-local-drop';
@@ -8,6 +9,7 @@ interface TempChatProps {
   messages: SessionChatMessage[];
   peerName: string | null;
   selfAvatar?: string;
+  members?: GroupMember[];
   connected: boolean;
   onSend: (text: string) => void;
   reactions?: Record<string, Record<string, number>>;
@@ -21,6 +23,7 @@ export function TempChat({
   messages,
   peerName,
   selfAvatar,
+  members,
   connected,
   onSend,
   reactions,
@@ -98,7 +101,15 @@ export function TempChat({
         <ul className="chat-list" ref={listRef}>
           {messages.map((msg) => {
             const label = msg.sender === 'me' ? 'You' : msg.senderName ?? peerName ?? 'Peer';
-            const avatar = msg.sender === 'me' ? msg.senderAvatar || selfAvatar : msg.senderAvatar;
+            const avatar =
+              msg.sender === 'me'
+                ? msg.senderAvatar || selfAvatar
+                : msg.senderAvatar ||
+                  members?.find(
+                    (m) =>
+                      (msg.senderId && m.id === msg.senderId) ||
+                      (msg.senderName && m.name === msg.senderName),
+                  )?.avatar;
             const msgReactions = reactions?.[msg.id] ?? {};
             return (
               <li key={msg.id} className={`chat-bubble ${msg.sender === 'me' ? 'is-me' : 'is-peer'}`}>

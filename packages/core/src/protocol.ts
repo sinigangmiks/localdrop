@@ -30,6 +30,7 @@ export interface OfferMessage {
   chunkSize: number;
   targetPeerId?: string;
   fromPeerId?: string;
+  fromAvatar?: string;
 }
 
 export interface AcceptMessage {
@@ -83,6 +84,7 @@ export interface RequestDropMessage {
   t: 'request-drop';
   fromName: string;
   note?: string;
+  fromAvatar?: string;
 }
 
 export interface ChatMessage {
@@ -142,7 +144,7 @@ export function encodeControl(message: ControlMessage): string {
   return JSON.stringify(message);
 }
 
-export const MAX_AVATAR_LENGTH = 65_536;
+export const MAX_AVATAR_LENGTH = 96_000;
 
 export function parseAvatar(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
@@ -240,6 +242,8 @@ export function parseControl(raw: string): ControlMessage | null {
       };
       if (isString(parsed.targetPeerId)) msg.targetPeerId = parsed.targetPeerId.slice(0, 64);
       if (isString(parsed.fromPeerId)) msg.fromPeerId = parsed.fromPeerId.slice(0, 64);
+      const fromAvatar = parseAvatar(parsed.fromAvatar);
+      if (fromAvatar) msg.fromAvatar = fromAvatar;
       return msg;
     }
     case 'accept': {
@@ -305,6 +309,8 @@ export function parseControl(raw: string): ControlMessage | null {
         fromName: parsed.fromName.slice(0, 64),
       };
       if (isString(parsed.note)) message.note = parsed.note.slice(0, 200);
+      const fromAvatar = parseAvatar(parsed.fromAvatar);
+      if (fromAvatar) message.fromAvatar = fromAvatar;
       return message;
     }
     case 'chat': {

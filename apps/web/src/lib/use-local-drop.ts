@@ -43,6 +43,7 @@ interface ActiveReceiver {
 export interface SessionChatMessage {
   id: string;
   sender: 'me' | 'peer';
+  senderId?: string;
   senderName?: string;
   senderAvatar?: string;
   text: string;
@@ -467,6 +468,7 @@ export function useLocalDrop(
             {
               id: message.id,
               sender: 'peer',
+              senderId: message.fromPeerId,
               senderName: message.fromName,
               senderAvatar: message.fromAvatar,
               text: message.text,
@@ -683,11 +685,22 @@ export function useLocalDrop(
     }
   }, []);
 
+  useEffect(() => {
+    const session = sessionRef.current;
+    if (!session || status !== 'connected') return;
+    const label = displayName?.trim() || 'Web browser';
+    session.sendControl(createHello(label, 'web', session.selfId, avatarDataUrl || undefined));
+  }, [avatarDataUrl, displayName, status]);
+
   const requestFiles = useCallback(() => {
     const session = sessionRef.current;
     if (!session) return;
     const label = displayNameRef.current?.trim() || 'Web browser';
-    session.sendControl({ t: 'request-drop', fromName: label });
+    session.sendControl({
+      t: 'request-drop',
+      fromName: label,
+      fromAvatar: avatarRef.current || undefined,
+    });
     setNotice('Sent a file request to the other device.');
     touchActivity();
   }, [touchActivity]);
@@ -748,6 +761,7 @@ export function useLocalDrop(
         totalBytes,
         chunkSize: DEFAULT_CHUNK_SIZE,
         targetPeerId,
+        fromAvatar: avatarRef.current || undefined,
       });
     },
     [addTransfer, touchActivity],

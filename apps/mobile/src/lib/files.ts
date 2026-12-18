@@ -250,6 +250,155 @@ export function clearLocalDropCache(): number {
 
 const AVATAR_FILENAME = 'localdrop-avatar.img';
 
+export interface AvatarPreset {
+  id: string;
+  label: string;
+  from: readonly [number, number, number];
+  to: readonly [number, number, number];
+}
+
+export const AVATAR_PRESETS: readonly AvatarPreset[] = [
+  { id: 'ember', label: 'Ember', from: [255, 107, 26], to: [220, 38, 38] },
+  { id: 'cobalt', label: 'Cobalt', from: [59, 130, 246], to: [29, 78, 216] },
+  { id: 'emerald', label: 'Emerald', from: [16, 185, 129], to: [4, 120, 87] },
+  { id: 'amethyst', label: 'Amethyst', from: [168, 85, 247], to: [126, 34, 206] },
+  { id: 'rose', label: 'Rose', from: [244, 63, 94], to: [190, 18, 60] },
+  { id: 'amber', label: 'Amber', from: [245, 158, 11], to: [180, 83, 9] },
+  { id: 'obsidian', label: 'Obsidian', from: [82, 82, 91], to: [24, 24, 27] },
+  { id: 'ruby', label: 'Ruby', from: [239, 68, 68], to: [153, 27, 27] },
+];
+
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i += 1) {
+    let c = i;
+    for (let k = 0; k < 8; k += 1) {
+      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[i] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(bytes: Uint8Array): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i += 1) {
+    c = CRC_TABLE[(c ^ bytes[i]!) & 0xff]! ^ (c >>> 8);
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function adler32(bytes: Uint8Array): number {
+  let a = 1;
+  let b = 0;
+  for (let i = 0; i < bytes.length; i += 1) {
+    a = (a + bytes[i]!) % 65521;
+    b = (b + a) % 65521;
+  }
+  return ((b << 16) | a) >>> 0;
+}
+
+function writeU32BE(buf: Uint8Array, offset: number, val: number): void {
+  buf[offset] = (val >>> 24) & 0xff;
+  buf[offset + 1] = (val >>> 16) & 0xff;
+  buf[offset + 2] = (val >>> 8) & 0xff;
+  buf[offset + 3] = val & 0xff;
+}
+
+function makePngChunk(type: string, data: Uint8Array): Uint8Array {
+  const out = new Uint8Array(12 + data.length);
+  writeU32BE(out, 0, data.length);
+  for (let i = 0; i < 4; i += 1) out[4 + i] = type.charCodeAt(i);
+  out.set(data, 8);
+  writeU32BE(out, 8 + data.length, crc32(out.subarray(4, 8 + data.length)));
+  return out;
+}
+
+const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i]!;
+    const b1 = i + 1 < bytes.length ? bytes[i + 1]! : 0;
+    const b2 = i + 2 < bytes.length ? bytes[i + 2]! : 0;
+    const triple = (b0 << 16) | (b1 << 8) | b2;
+    out += BASE64_CHARS[(triple >>> 18) & 0x3f];
+    out += BASE64_CHARS[(triple >>> 12) & 0x3f];
+    out += i + 1 < bytes.length ? BASE64_CHARS[(triple >>> 6) & 0x3f] : '=';
+    out += i + 2 < bytes.length ? BASE64_CHARS[triple & 0x3f] : '=';
+  }
+  return out;
+}
+
+const presetCache = new Map<string, string>();
+
+/** Encodes a crisp 24x24 RGB PNG gradient badge (< 2.5 KB) for preset avatars. */
+export function createPresetAvatarDataUrl(presetId: string): string | null {
+  const cached = presetCache.get(presetId);
+  if (cached) return cached;
+  const preset = AVATAR_PRESETS.find((p) => p.id === presetId);
+  if (!preset) return null;
+
+  const size = 24;
+  const rowBytes = 1 + size * 3;
+  const raw = new Uint8Array(rowBytes * size);
+  for (let y = 0; y < size; y += 1) {
+    const rowOff = y * rowBytes;
+    raw[rowOff] = 0; // filter None
+    for (let x = 0; x < size; x += 1) {
+      const t = (x + y) / (2 * (size - 1));
+      const dx = x - (size - 1) / 2;
+      const dy = y - (size - 1) / 2;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const highlight = dist < 4.5 ? 28 : dist < 7.5 && dist > 6.2 ? 36 : 0;
+      const r = Math.min(255, Math.round(preset.from[0] * (1 - t) + preset.to[0] * t + highlight));
+      const g = Math.min(255, Math.round(preset.from[1] * (1 - t) + preset.to[1] * t + highlight));
+      const b = Math.min(255, Math.round(preset.from[2] * (1 - t) + preset.to[2] * t + highlight));
+      const px = rowOff + 1 + x * 3;
+      raw[px] = r;
+      raw[px + 1] = g;
+      raw[px + 2] = b;
+    }
+  }
+
+  // Zlib stored block (uncompressed, single block <= 65535 bytes)
+  const zlib = new Uint8Array(2 + 5 + raw.length + 4);
+  zlib[0] = 0x78;
+  zlib[1] = 0x01;
+  zlib[2] = 0x01; // BFINAL=1, BTYPE=00 (stored)
+  zlib[3] = raw.length & 0xff;
+  zlib[4] = (raw.length >>> 8) & 0xff;
+  const nlen = ~raw.length & 0xffff;
+  zlib[5] = nlen & 0xff;
+  zlib[6] = (nlen >>> 8) & 0xff;
+  zlib.set(raw, 7);
+  writeU32BE(zlib, 7 + raw.length, adler32(raw));
+
+  const ihdr = new Uint8Array(13);
+  writeU32BE(ihdr, 0, size);
+  writeU32BE(ihdr, 4, size);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 2; // RGB
+  ihdr[10] = 0;
+  ihdr[11] = 0;
+  ihdr[12] = 0;
+
+  const sig = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  const c1 = makePngChunk('IHDR', ihdr);
+  const c2 = makePngChunk('IDAT', zlib);
+  const c3 = makePngChunk('IEND', new Uint8Array(0));
+  const png = new Uint8Array(sig.length + c1.length + c2.length + c3.length);
+  png.set(sig, 0);
+  png.set(c1, sig.length);
+  png.set(c2, sig.length + c1.length);
+  png.set(c3, sig.length + c1.length + c2.length);
+
+  const dataUrl = `data:image/png;base64,${bytesToBase64(png)}`;
+  presetCache.set(presetId, dataUrl);
+  return dataUrl;
+}
+
 export function getStoredAvatarUri(): string | null {
   try {
     const file = new File(Paths.document, AVATAR_FILENAME);
@@ -283,16 +432,19 @@ export async function pickAndStoreAvatar(): Promise<string | null> {
   return `${dest.uri}?t=${Date.now()}`;
 }
 
-export async function getAvatarDataUrl(): Promise<string | null> {
+export async function getAvatarDataUrl(presetAvatarId?: string | null): Promise<string | null> {
   try {
     const file = new File(Paths.document, AVATAR_FILENAME);
-    if (!file.exists) return null;
-    const b64 = await file.base64();
-    if (!b64 || b64.length > 60_000) return null;
-    return `data:image/jpeg;base64,${b64}`;
+    if (file.exists) {
+      const b64 = await file.base64();
+      if (b64 && b64.length <= 90_000) {
+        return `data:image/jpeg;base64,${b64}`;
+      }
+    }
   } catch {
-    return null;
+    // Fall through to preset avatar if available.
   }
+  return presetAvatarId ? createPresetAvatarDataUrl(presetAvatarId) : null;
 }
 
 export function clearStoredAvatar(): void {
@@ -335,12 +487,15 @@ export function saveStoredDeviceName(name: string): void {
 export interface StoredPrefs {
   mode: 'system' | 'dark' | 'light';
   accent: string;
-  launcherIcon: string;
+  presetAvatarId: string | null;
   autoAccept: boolean;
   autoUpdate: boolean;
   radarVisible: boolean;
   customServer: string;
   density: 'comfortable' | 'compact';
+  cornerStyle: 'sharp' | 'rounded' | 'pill';
+  textScale: 'normal' | 'large';
+  highContrast: boolean;
   hapticsEnabled: boolean;
   reducedMotion: boolean;
   widgetEnabled: boolean;
@@ -349,15 +504,28 @@ export interface StoredPrefs {
 const DEFAULT_PREFS: StoredPrefs = {
   mode: 'dark',
   accent: 'ember',
-  launcherIcon: 'match',
+  presetAvatarId: null,
   autoAccept: false,
   autoUpdate: true,
   radarVisible: true,
   customServer: '',
   density: 'comfortable',
+  cornerStyle: 'rounded',
+  textScale: 'normal',
+  highContrast: false,
   hapticsEnabled: true,
   reducedMotion: false,
   widgetEnabled: true,
+};
+
+const ACCENT_MIGRATION: Record<string, string> = {
+  monochrome: 'obsidian',
+  glass: 'cobalt',
+  sunset: 'rose',
+  aurora: 'emerald',
+  cyber: 'amethyst',
+  solar: 'amber',
+  crimson: 'ruby',
 };
 
 const PREFS_FILENAME = 'localdrop-prefs.json';
@@ -367,15 +535,23 @@ export function loadStoredPrefs(): StoredPrefs {
     const file = new File(Paths.document, PREFS_FILENAME);
     if (!file.exists) return { ...DEFAULT_PREFS };
     const raw = JSON.parse(file.textSync()) as Partial<StoredPrefs>;
+    const rawAccent = typeof raw.accent === 'string' ? raw.accent : DEFAULT_PREFS.accent;
+    const migratedAccent = ACCENT_MIGRATION[rawAccent] ?? rawAccent;
     return {
       mode: raw.mode === 'system' || raw.mode === 'dark' || raw.mode === 'light' ? raw.mode : DEFAULT_PREFS.mode,
-      accent: typeof raw.accent === 'string' ? raw.accent : DEFAULT_PREFS.accent,
-      launcherIcon: typeof raw.launcherIcon === 'string' ? raw.launcherIcon : DEFAULT_PREFS.launcherIcon,
+      accent: migratedAccent,
+      presetAvatarId: typeof raw.presetAvatarId === 'string' ? raw.presetAvatarId : null,
       autoAccept: typeof raw.autoAccept === 'boolean' ? raw.autoAccept : DEFAULT_PREFS.autoAccept,
       autoUpdate: typeof raw.autoUpdate === 'boolean' ? raw.autoUpdate : DEFAULT_PREFS.autoUpdate,
       radarVisible: typeof raw.radarVisible === 'boolean' ? raw.radarVisible : DEFAULT_PREFS.radarVisible,
       customServer: typeof raw.customServer === 'string' ? raw.customServer : DEFAULT_PREFS.customServer,
       density: raw.density === 'compact' ? 'compact' : DEFAULT_PREFS.density,
+      cornerStyle:
+        raw.cornerStyle === 'sharp' || raw.cornerStyle === 'rounded' || raw.cornerStyle === 'pill'
+          ? raw.cornerStyle
+          : DEFAULT_PREFS.cornerStyle,
+      textScale: raw.textScale === 'large' ? 'large' : DEFAULT_PREFS.textScale,
+      highContrast: typeof raw.highContrast === 'boolean' ? raw.highContrast : DEFAULT_PREFS.highContrast,
       hapticsEnabled: typeof raw.hapticsEnabled === 'boolean' ? raw.hapticsEnabled : DEFAULT_PREFS.hapticsEnabled,
       reducedMotion: typeof raw.reducedMotion === 'boolean' ? raw.reducedMotion : DEFAULT_PREFS.reducedMotion,
       widgetEnabled: typeof raw.widgetEnabled === 'boolean' ? raw.widgetEnabled : DEFAULT_PREFS.widgetEnabled,

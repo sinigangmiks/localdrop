@@ -3,26 +3,46 @@ import { useCallback, useEffect, useState } from 'react';
 export type ThemeMode = 'dark' | 'light';
 export type ThemePreference = 'system' | 'dark' | 'light';
 export type DensityMode = 'comfortable' | 'compact';
+export type RadiusStyle = 'sharp' | 'rounded' | 'pill';
+export type TextScale = 'normal' | 'large';
 export type AccentPreset =
   | 'ember'
-  | 'solar'
-  | 'crimson'
-  | 'glass'
-  | 'monochrome'
-  | 'aurora'
-  | 'cyber'
-  | 'sunset';
+  | 'obsidian'
+  | 'cobalt'
+  | 'rose'
+  | 'emerald'
+  | 'amethyst'
+  | 'amber'
+  | 'ruby';
 export type IconStyle = 'arrows' | 'bolt' | 'orb' | 'pulse';
 
 const ACCENT_FAVICON_COLORS: Record<AccentPreset, [string, string]> = {
   ember: ['#ff6b1a', '#dc2626'],
-  solar: ['#fb923c', '#c2410c'],
-  crimson: ['#ef4444', '#7f1009'],
-  glass: ['#38bdf8', '#4f46e5'],
-  monochrome: ['#fafafa', '#27272a'],
-  aurora: ['#10b981', '#0284c7'],
-  cyber: ['#ec4899', '#7c3aed'],
-  sunset: ['#fb7185', '#e11d48'],
+  obsidian: ['#e4e4e7', '#3f3f46'],
+  cobalt: ['#38bdf8', '#2563eb'],
+  rose: ['#fb7185', '#be123c'],
+  emerald: ['#10b981', '#047857'],
+  amethyst: ['#c084fc', '#7c3aed'],
+  amber: ['#fbbf24', '#d97706'],
+  ruby: ['#f43f5e', '#9f1239'],
+};
+
+const LEGACY_ACCENT_MAP: Record<string, AccentPreset> = {
+  ember: 'ember',
+  obsidian: 'obsidian',
+  cobalt: 'cobalt',
+  rose: 'rose',
+  emerald: 'emerald',
+  amethyst: 'amethyst',
+  amber: 'amber',
+  ruby: 'ruby',
+  solar: 'amber',
+  crimson: 'ruby',
+  glass: 'cobalt',
+  monochrome: 'obsidian',
+  aurora: 'emerald',
+  cyber: 'amethyst',
+  sunset: 'rose',
 };
 
 export interface UserPreferences {
@@ -32,6 +52,9 @@ export interface UserPreferences {
   accent: AccentPreset;
   icon: IconStyle;
   density: DensityMode;
+  radiusStyle: RadiusStyle;
+  textScale: TextScale;
+  highContrast: boolean;
   soundEnabled: boolean;
   reducedMotion: boolean;
   widgetEnabled: boolean;
@@ -65,21 +88,16 @@ function sanitizePrefs(parsed: Partial<UserPreferences>, fallback: UserPreferenc
         ? parsed.theme
         : fallback.themeMode;
 
+  const mappedAccent =
+    typeof parsed.accent === 'string' && LEGACY_ACCENT_MAP[parsed.accent]
+      ? LEGACY_ACCENT_MAP[parsed.accent]!
+      : fallback.accent;
+
   return {
-    version: 2,
+    version: 3,
     themeMode,
     theme: resolveTheme(themeMode),
-    accent:
-      parsed.accent === 'ember' ||
-      parsed.accent === 'solar' ||
-      parsed.accent === 'crimson' ||
-      parsed.accent === 'glass' ||
-      parsed.accent === 'monochrome' ||
-      parsed.accent === 'aurora' ||
-      parsed.accent === 'cyber' ||
-      parsed.accent === 'sunset'
-        ? parsed.accent
-        : fallback.accent,
+    accent: mappedAccent,
     icon:
       parsed.icon === 'arrows' ||
       parsed.icon === 'bolt' ||
@@ -88,6 +106,12 @@ function sanitizePrefs(parsed: Partial<UserPreferences>, fallback: UserPreferenc
         ? parsed.icon
         : fallback.icon,
     density: parsed.density === 'compact' || parsed.density === 'comfortable' ? parsed.density : fallback.density,
+    radiusStyle:
+      parsed.radiusStyle === 'sharp' || parsed.radiusStyle === 'rounded' || parsed.radiusStyle === 'pill'
+        ? parsed.radiusStyle
+        : fallback.radiusStyle,
+    textScale: parsed.textScale === 'large' || parsed.textScale === 'normal' ? parsed.textScale : fallback.textScale,
+    highContrast: Boolean(parsed.highContrast),
     soundEnabled: parsed.soundEnabled !== undefined ? Boolean(parsed.soundEnabled) : fallback.soundEnabled,
     reducedMotion: Boolean(parsed.reducedMotion),
     widgetEnabled: parsed.widgetEnabled !== undefined ? Boolean(parsed.widgetEnabled) : fallback.widgetEnabled,
@@ -105,12 +129,15 @@ function sanitizePrefs(parsed: Partial<UserPreferences>, fallback: UserPreferenc
 
 function loadPreferences(): UserPreferences {
   const fallback: UserPreferences = {
-    version: 2,
+    version: 3,
     themeMode: 'system',
     theme: detectSystemTheme(),
     accent: 'ember',
     icon: 'arrows',
     density: 'comfortable',
+    radiusStyle: 'rounded',
+    textScale: 'normal',
+    highContrast: false,
     soundEnabled: true,
     reducedMotion: false,
     widgetEnabled: true,
@@ -162,6 +189,9 @@ export function usePreferences() {
     root.dataset.theme = resolved;
     root.dataset.accent = prefs.accent;
     root.dataset.density = prefs.density;
+    root.dataset.radius = prefs.radiusStyle;
+    root.dataset.scale = prefs.textScale;
+    root.dataset.contrast = prefs.highContrast ? 'high' : 'normal';
     root.dataset.motion = prefs.reducedMotion ? 'reduced' : 'full';
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...prefs, theme: resolved }));
@@ -200,12 +230,15 @@ export function usePreferences() {
 
   const reset = useCallback(() => {
     setPrefs({
-      version: 2,
+      version: 3,
       themeMode: 'system',
       theme: detectSystemTheme(),
       accent: 'ember',
       icon: 'arrows',
       density: 'comfortable',
+      radiusStyle: 'rounded',
+      textScale: 'normal',
+      highContrast: false,
       soundEnabled: true,
       reducedMotion: false,
       widgetEnabled: true,

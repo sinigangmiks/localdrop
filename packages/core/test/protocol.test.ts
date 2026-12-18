@@ -96,11 +96,37 @@ describe('control messages', () => {
     );
     expect(invalidHello).toEqual({ t: 'hello', v: 1, name: 'Ada', platform: 'web' });
 
-    const oversizedAvatar = `data:image/png;base64,${'a'.repeat(65_536)}`;
+    const oversizedAvatar = `data:image/png;base64,${'a'.repeat(96_000)}`;
     const chat = parseControl(
       JSON.stringify({ t: 'chat', id: 'c1', text: 'hi', ts: 1, fromAvatar: validAvatar }),
     );
     expect(chat).toEqual({ t: 'chat', id: 'c1', text: 'hi', ts: 1, fromAvatar: validAvatar });
+
+    const reqDrop = parseControl(
+      JSON.stringify({ t: 'request-drop', fromName: 'Ada', fromAvatar: validAvatar }),
+    );
+    expect(reqDrop).toEqual({ t: 'request-drop', fromName: 'Ada', fromAvatar: validAvatar });
+
+    const offer = parseControl(
+      JSON.stringify({
+        t: 'offer',
+        v: 1,
+        transferId: 'tx1',
+        files: [{ id: 0, name: 'a.txt', size: 1, mime: 'text/plain' }],
+        totalBytes: 1,
+        chunkSize: 1024,
+        fromAvatar: validAvatar,
+      }),
+    );
+    expect(offer).toEqual({
+      t: 'offer',
+      v: 1,
+      transferId: 'tx1',
+      files: [{ id: 0, name: 'a.txt', size: 1, mime: 'text/plain' }],
+      totalBytes: 1,
+      chunkSize: 1024,
+      fromAvatar: validAvatar,
+    });
 
     const roster = parseControl(
       JSON.stringify({

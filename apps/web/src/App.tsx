@@ -595,32 +595,49 @@ export default function App() {
       {drop.incomingOffer && (
         <IncomingOffer
           offer={drop.incomingOffer}
+          members={drop.members}
           onAccept={drop.acceptOffer}
           onDecline={drop.declineOffer}
         />
       )}
 
       {nearby.incomingRequest &&
-        !(drop.phase === 'room' && drop.code === nearby.incomingRequest.code) && (
-        <div className="overlay fade-in" role="dialog" aria-modal="true" aria-labelledby="drop-request-title">
-          <div className="sheet">
-            <span className="eyebrow">Drop request</span>
-            <h2 id="drop-request-title">{nearby.incomingRequest.fromName} wants to connect</h2>
-            <p className="sheet-note" style={{ marginTop: 10 }}>
-              Accept to join room <strong>{nearby.incomingRequest.code.toUpperCase()}</strong> and
-              share files directly.
-            </p>
-            <div className="sheet-actions">
-              <button type="button" className="btn primary" onClick={handleAcceptRequest}>
-                Accept &amp; join
-              </button>
-              <button type="button" className="btn ghost" onClick={nearby.dismissRequest}>
-                Dismiss
-              </button>
+        !(drop.phase === 'room' && drop.code === nearby.incomingRequest.code) && (() => {
+          const req = nearby.incomingRequest;
+          const reqAvatar =
+            req.fromAvatar || nearby.peers.find((p) => p.id === req.fromId)?.avatar;
+          return (
+            <div className="overlay fade-in" role="dialog" aria-modal="true" aria-labelledby="drop-request-title">
+              <div className="sheet">
+                <div className="offer-head">
+                  {reqAvatar ? (
+                    <img src={reqAvatar} alt="" className="offer-sender-avatar" />
+                  ) : (
+                    <span className="offer-sender-fallback" aria-hidden>
+                      {req.fromName.slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                  <div>
+                    <span className="eyebrow">Drop request</span>
+                    <h2 id="drop-request-title">{req.fromName} wants to connect</h2>
+                  </div>
+                </div>
+                <p className="sheet-note" style={{ marginTop: 10 }}>
+                  Accept to join room <strong>{req.code.toUpperCase()}</strong> and
+                  share files directly.
+                </p>
+                <div className="sheet-actions">
+                  <button type="button" className="btn primary" onClick={handleAcceptRequest}>
+                    Accept &amp; join
+                  </button>
+                  <button type="button" className="btn ghost" onClick={nearby.dismissRequest}>
+                    Dismiss
+                  </button>
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          );
+        })()}
 
       <CustomizeModal
         open={customizeOpen}

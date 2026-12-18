@@ -21,6 +21,7 @@ export interface RadarDropRequest {
   id: string;
   fromId: string;
   fromName: string;
+  fromAvatar?: string;
   code: string;
   kind?: 'drop' | 'join';
   ts: number;
@@ -52,6 +53,7 @@ type RadarPacket =
       targetId: string;
       fromId: string;
       fromName: string;
+      fromAvatar?: string;
       code: string;
       kind?: 'drop' | 'join';
       ts: number;
@@ -113,12 +115,14 @@ function parseRadarPacket(raw: unknown): RadarPacket | null {
       typeof parsed.fromName === 'string' &&
       typeof parsed.code === 'string'
     ) {
+      const fromAvatar = parseAvatar(parsed.fromAvatar);
       return {
         t: 'radar-request',
         id: parsed.id,
         targetId: parsed.targetId,
         fromId: parsed.fromId,
         fromName: parsed.fromName.slice(0, 32),
+        ...(fromAvatar ? { fromAvatar } : {}),
         code: parsed.code,
         kind: parsed.kind === 'join' ? 'join' : 'drop',
         ts: typeof parsed.ts === 'number' ? parsed.ts : Date.now(),
@@ -218,6 +222,7 @@ export class RadarClient {
       targetId,
       fromId: this.options.selfId,
       fromName: this.name,
+      ...(this.avatar ? { fromAvatar: this.avatar } : {}),
       code,
       kind,
       ts: Date.now(),
@@ -328,6 +333,7 @@ export class RadarClient {
               id: packet.id,
               fromId: packet.fromId,
               fromName: packet.fromName,
+              ...(packet.fromAvatar ? { fromAvatar: packet.fromAvatar } : {}),
               code: packet.code,
               kind: packet.kind,
               ts: packet.ts,
@@ -479,6 +485,7 @@ export class RadarClient {
         id: packet.id,
         fromId: packet.fromId,
         fromName: packet.fromName,
+        ...(packet.fromAvatar ? { fromAvatar: packet.fromAvatar } : {}),
         code: packet.code,
         kind: packet.kind,
         ts: packet.ts,

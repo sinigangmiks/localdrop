@@ -1,4 +1,3 @@
-import { supportsAlternateIcons } from 'expo-alternate-app-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -15,13 +14,15 @@ import {
   View,
 } from 'react-native';
 import type { UpdateState } from '../hooks/use-updates';
+import { AVATAR_PRESETS, createPresetAvatarDataUrl } from '../lib/files';
 import {
   ACCENT_HEX,
   radius,
   space,
   type AccentPreset,
+  type CornerStyle,
   type DensityMode,
-  type LauncherIconKey,
+  type TextScale,
   type ThemePreference,
 } from '../theme';
 import { Button, Eyebrow, useTheme } from './ui';
@@ -33,6 +34,8 @@ interface SettingsModalProps {
   onDeviceNameChange: (name: string) => void;
   onRandomizeName: () => void;
   avatarUri: string | null;
+  presetAvatarId: string | null;
+  onSelectPresetAvatar: (id: string) => void;
   onPickAvatar: () => void;
   onRemoveAvatar: () => void;
   radarVisible: boolean;
@@ -45,6 +48,12 @@ interface SettingsModalProps {
   onModePrefChange: (value: ThemePreference) => void;
   density: DensityMode;
   onDensityChange: (value: DensityMode) => void;
+  cornerStyle: CornerStyle;
+  onCornerStyleChange: (value: CornerStyle) => void;
+  textScale: TextScale;
+  onTextScaleChange: (value: TextScale) => void;
+  highContrast: boolean;
+  onHighContrastChange: (value: boolean) => void;
   hapticsEnabled: boolean;
   onHapticsEnabledChange: (value: boolean) => void;
   reducedMotion: boolean;
@@ -53,8 +62,6 @@ interface SettingsModalProps {
   onWidgetEnabledChange: (value: boolean) => void;
   customServer: string;
   onCustomServerChange: (value: string) => void;
-  launcherIcon: LauncherIconKey;
-  onLauncherIconChange: (key: LauncherIconKey) => void;
   onClearCache: () => void;
   cacheStatus: string | null;
   updateState: UpdateState;
@@ -69,27 +76,13 @@ interface SettingsModalProps {
 
 const ACCENTS: AccentPreset[] = [
   'ember',
-  'crimson',
-  'solar',
-  'glass',
-  'monochrome',
-  'aurora',
-  'cyber',
-  'sunset',
-];
-
-const ICON_PREVIEWS: {
-  key: LauncherIconKey;
-  label: string;
-  gradient: readonly [string, string];
-  ink: string;
-}[] = [
-  { key: 'match', label: 'Auto (theme)', gradient: ['#ff6b1a', '#dc2626'], ink: '#ffffff' },
-  { key: 'default', label: 'Ember', gradient: ['#ff6b1a', '#dc2626'], ink: '#ffffff' },
-  { key: 'Monochrome', label: 'Mono', gradient: ['#fafafa', '#e4e4e7'], ink: '#111111' },
-  { key: 'Glass', label: 'Glass', gradient: ['#38bdf8', '#4f46e5'], ink: '#ffffff' },
-  { key: 'Crimson', label: 'Crimson', gradient: ['#ef4444', '#7f1009'], ink: '#ffffff' },
-  { key: 'Solar', label: 'Solar', gradient: ['#fb923c', '#c2410c'], ink: '#ffffff' },
+  'obsidian',
+  'cobalt',
+  'rose',
+  'emerald',
+  'amethyst',
+  'amber',
+  'ruby',
 ];
 
 export function SettingsModal({
@@ -98,6 +91,8 @@ export function SettingsModal({
   onDeviceNameChange,
   onRandomizeName,
   avatarUri,
+  presetAvatarId,
+  onSelectPresetAvatar,
   onPickAvatar,
   onRemoveAvatar,
   radarVisible,
@@ -110,6 +105,12 @@ export function SettingsModal({
   onModePrefChange,
   density,
   onDensityChange,
+  cornerStyle,
+  onCornerStyleChange,
+  textScale,
+  onTextScaleChange,
+  highContrast,
+  onHighContrastChange,
   hapticsEnabled,
   onHapticsEnabledChange,
   reducedMotion,
@@ -118,8 +119,6 @@ export function SettingsModal({
   onWidgetEnabledChange,
   customServer,
   onCustomServerChange,
-  launcherIcon,
-  onLauncherIconChange,
   onClearCache,
   cacheStatus,
   updateState,
@@ -247,6 +246,33 @@ export function SettingsModal({
                 </View>
 
                 <View style={styles.group}>
+                  <Text style={[styles.label, { color: colors.muted }]}>Built-in avatar presets</Text>
+                  <View style={styles.presetRow}>
+                    {AVATAR_PRESETS.map((preset) => {
+                      const uri = createPresetAvatarDataUrl(preset.id);
+                      const selected = presetAvatarId === preset.id;
+                      return (
+                        <Pressable
+                          key={preset.id}
+                          onPress={() => onSelectPresetAvatar(preset.id)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Select ${preset.label} avatar`}
+                          style={[
+                            styles.presetChip,
+                            {
+                              borderColor: selected ? colors.orange : colors.borderStrong,
+                              backgroundColor: selected ? colors.panelStrong : colors.inputBg,
+                            },
+                          ]}
+                        >
+                          {uri ? <Image source={{ uri }} style={styles.presetImg} /> : null}
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                <View style={styles.group}>
                   <Text style={[styles.label, { color: colors.muted }]}>Device username</Text>
                   <View style={styles.nameRow}>
                     <TextInput
@@ -353,65 +379,8 @@ export function SettingsModal({
                   </View>
                 </View>
 
-                {/* Visual App Icon Strip inspired by Apple / iOS icon picker */}
                 <View style={styles.group}>
-                  <Text style={[styles.label, { color: colors.muted }]}>
-                    App icon {supportsAlternateIcons ? '' : '(APK build)'}
-                  </Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.iconStrip}
-              >
-                {ICON_PREVIEWS.map((item) => {
-                  const selected = launcherIcon === item.key;
-                  const grad: readonly [string, string] =
-                    item.key === 'match'
-                      ? [ACCENT_HEX[accent].primary, ACCENT_HEX[accent].secondary]
-                      : item.gradient;
-                  const ink = item.key === 'match' ? ACCENT_HEX[accent].onAccent : item.ink;
-                  return (
-                    <Pressable
-                      key={item.key}
-                      onPress={() => onLauncherIconChange(item.key)}
-                      style={styles.iconPreviewItem}
-                    >
-                      <View
-                        style={[
-                          styles.iconPreviewRing,
-                          {
-                            borderColor: selected ? colors.orange : 'transparent',
-                          },
-                        ]}
-                      >
-                        <LinearGradient
-                          colors={[grad[0], grad[1]]}
-                          start={{ x: 0, y: 0 }}
-                          end={{ x: 1, y: 1 }}
-                          style={styles.iconPreviewTile}
-                        >
-                          <Text style={[styles.iconPreviewGlyph, { color: ink }]}>⇄</Text>
-                        </LinearGradient>
-                      </View>
-                      <Text
-                        style={[
-                          styles.iconPreviewLabel,
-                          {
-                            color: selected ? colors.text : colors.muted,
-                            fontWeight: selected ? '700' : '500',
-                          },
-                        ]}
-                      >
-                        {item.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            </View>
-
-            <View style={styles.group}>
-              <Text style={[styles.label, { color: colors.muted }]}>Appearance mode</Text>
+                  <Text style={[styles.label, { color: colors.muted }]}>Appearance mode</Text>
               <View style={styles.segRow}>
                 {(
                   [
@@ -469,7 +438,83 @@ export function SettingsModal({
               </View>
             </View>
 
+            <View style={styles.group}>
+              <Text style={[styles.label, { color: colors.muted }]}>Corner style</Text>
+              <View style={styles.segRow}>
+                {(
+                  [
+                    { key: 'sharp', label: 'Sharp' },
+                    { key: 'rounded', label: 'Rounded' },
+                    { key: 'pill', label: 'Pill' },
+                  ] as const
+                ).map((item) => {
+                  const selected = cornerStyle === item.key;
+                  return (
+                    <Pressable
+                      key={item.key}
+                      onPress={() => onCornerStyleChange(item.key)}
+                      style={[
+                        styles.segBtn,
+                        {
+                          borderColor: selected ? colors.orange : colors.borderStrong,
+                          backgroundColor: selected ? colors.panelStrong : colors.inputBg,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.segText, { color: colors.text }]}>{item.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={styles.group}>
+              <Text style={[styles.label, { color: colors.muted }]}>Text scale</Text>
+              <View style={styles.segRow}>
+                {(
+                  [
+                    { key: 'normal', label: 'Default' },
+                    { key: 'large', label: 'Large' },
+                  ] as const
+                ).map((item) => {
+                  const selected = textScale === item.key;
+                  return (
+                    <Pressable
+                      key={item.key}
+                      onPress={() => onTextScaleChange(item.key)}
+                      style={[
+                        styles.segBtn,
+                        {
+                          borderColor: selected ? colors.orange : colors.borderStrong,
+                          backgroundColor: selected ? colors.panelStrong : colors.inputBg,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.segText, { color: colors.text }]}>{item.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
             <View style={[styles.toggleCard, { borderColor: colors.border, backgroundColor: colors.panel }]}>
+              <View style={styles.toggleRow}>
+                <View style={styles.toggleTextWrap}>
+                  <Text style={[styles.toggleTitle, { color: colors.text }]}>High contrast</Text>
+                  <Text style={[styles.toggleSub, { color: colors.muted }]}>
+                    Strengthen text and border contrast across all themes.
+                  </Text>
+                </View>
+                <Switch
+                  value={highContrast}
+                  onValueChange={onHighContrastChange}
+                  trackColor={{ false: colors.borderStrong, true: colors.orange }}
+                  thumbColor="#ffffff"
+                />
+              </View>
+
+              <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
               <View style={styles.toggleRow}>
                 <View style={styles.toggleTextWrap}>
                   <Text style={[styles.toggleTitle, { color: colors.text }]}>Reduced motion</Text>
@@ -487,7 +532,7 @@ export function SettingsModal({
             </View>
 
             <View style={styles.group}>
-              <Text style={[styles.label, { color: colors.muted }]}>App theme &amp; APK icon</Text>
+              <Text style={[styles.label, { color: colors.muted }]}>Color theme</Text>
               <View style={styles.segRow}>
                 {ACCENTS.map((key) => {
                   const selected = accent === key;
@@ -986,5 +1031,25 @@ const styles = StyleSheet.create({
   },
   shortcutBox: {
     gap: 2,
+  },
+  presetRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.sm,
+  },
+  presetChip: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 2,
+    padding: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  presetImg: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
   },
 });

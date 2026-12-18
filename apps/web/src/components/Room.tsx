@@ -345,6 +345,7 @@ function formatPlatform(platform?: string): string {
             messages={messages}
             peerName={peerName}
             selfAvatar={selfAvatar}
+            members={members}
             connected={connected}
             onSend={onSendChat}
             reactions={reactions}

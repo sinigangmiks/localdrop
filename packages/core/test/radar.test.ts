@@ -198,6 +198,8 @@ describe('RadarClient', () => {
     let peersA: RadarPeer[] = [];
     let peersB: RadarPeer[] = [];
 
+    let reqsA: RadarDropRequest[] = [];
+
     const a = new RadarClient({
       Peer,
       selfId: 'dev-a',
@@ -206,6 +208,9 @@ describe('RadarClient', () => {
       avatar: avatarA,
       onPeers: (p) => {
         peersA = p;
+      },
+      onRequest: (r) => {
+        reqsA.push(r);
       },
     });
     const b = new RadarClient({
@@ -230,6 +235,18 @@ describe('RadarClient', () => {
     b.updateAvatar(avatarB2);
     await settle();
     expect(peersA[0]?.avatar).toBe(avatarB2);
+
+    // Updating name or room must preserve avatar.
+    b.updateName('Laptop B2');
+    b.updateRoom({ code: 'abc123', memberCount: 1, isGroup: false });
+    await settle();
+    expect(peersA[0]?.name).toBe('Laptop B2');
+    expect(peersA[0]?.avatar).toBe(avatarB2);
+    expect(peersA[0]?.room?.code).toBe('abc123');
+
+    b.requestDrop('dev-a', 'abc123');
+    await settle();
+    expect(reqsA[0]?.fromAvatar).toBe(avatarB2);
 
     a.stop();
     b.stop();

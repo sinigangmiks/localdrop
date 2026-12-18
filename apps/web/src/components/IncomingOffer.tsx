@@ -1,13 +1,14 @@
-import { formatBytes, type OfferMessage } from '@localdrop/core';
+import { formatBytes, type GroupMember, type OfferMessage } from '@localdrop/core';
 import { useEffect } from 'react';
 
 interface IncomingOfferProps {
   offer: OfferMessage;
+  members?: GroupMember[];
   onAccept: () => void;
   onDecline: () => void;
 }
 
-export function IncomingOffer({ offer, onAccept, onDecline }: IncomingOfferProps) {
+export function IncomingOffer({ offer, members, onAccept, onDecline }: IncomingOfferProps) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onDecline();
@@ -16,14 +17,22 @@ export function IncomingOffer({ offer, onAccept, onDecline }: IncomingOfferProps
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onDecline]);
 
+  const sender = offer.fromPeerId ? members?.find((m) => m.id === offer.fromPeerId) : undefined;
+  const senderAvatar = offer.fromAvatar || sender?.avatar;
+
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="incoming-title">
       <div className="sheet">
-        <span className="eyebrow">Incoming</span>
-        <h2 id="incoming-title">
-          {offer.files.length === 1 ? 'One file' : `${offer.files.length} files`} ·{' '}
-          {formatBytes(offer.totalBytes)}
-        </h2>
+        <div className="offer-head">
+          {senderAvatar && <img src={senderAvatar} alt="" className="offer-sender-avatar" />}
+          <div>
+            <span className="eyebrow">{sender ? `From ${sender.name}` : 'Incoming'}</span>
+            <h2 id="incoming-title">
+              {offer.files.length === 1 ? 'One file' : `${offer.files.length} files`} ·{' '}
+              {formatBytes(offer.totalBytes)}
+            </h2>
+          </div>
+        </div>
 
         <ul className="file-list">
           {offer.files.map((file) => (

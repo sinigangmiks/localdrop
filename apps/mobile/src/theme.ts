@@ -1,17 +1,20 @@
 export type ThemeMode = 'dark' | 'light';
 export type ThemePreference = 'system' | 'dark' | 'light';
 export type DensityMode = 'comfortable' | 'compact';
+export type CornerStyle = 'sharp' | 'rounded' | 'pill';
+export type TextScale = 'normal' | 'large';
+
 export type AccentPreset =
   | 'ember'
-  | 'solar'
-  | 'crimson'
-  | 'glass'
-  | 'monochrome'
-  | 'aurora'
-  | 'cyber'
-  | 'sunset';
+  | 'obsidian'
+  | 'cobalt'
+  | 'rose'
+  | 'emerald'
+  | 'amethyst'
+  | 'amber'
+  | 'ruby';
+
 export type IconStyle = 'arrows' | 'bolt' | 'orb' | 'pulse';
-export type LauncherIconKey = 'match' | 'default' | 'Crimson' | 'Solar' | 'Glass' | 'Monochrome';
 
 export interface ThemePalette {
   primary: string;
@@ -29,54 +32,54 @@ export const ACCENT_HEX: Record<AccentPreset, ThemePalette> = {
     heroGradient: ['#7f1009', '#c82313', '#ff6b1a'],
     label: 'Ember',
   },
-  solar: {
-    primary: '#fb923c',
-    secondary: '#ea580c',
-    onAccent: '#1c0a00',
-    heroGradient: ['#9a2a0a', '#d9460c', '#fb923c'],
-    label: 'Solar',
+  obsidian: {
+    primary: '#e4e4e7',
+    secondary: '#3f3f46',
+    onAccent: '#09090b',
+    heroGradient: ['#09090b', '#18181b', '#27272a'],
+    label: 'Obsidian',
   },
-  crimson: {
+  cobalt: {
+    primary: '#3b82f6',
+    secondary: '#1d4ed8',
+    onAccent: '#ffffff',
+    heroGradient: ['#0f172a', '#1e3a8a', '#2563eb'],
+    label: 'Cobalt Glass',
+  },
+  rose: {
+    primary: '#f43f5e',
+    secondary: '#be123c',
+    onAccent: '#ffffff',
+    heroGradient: ['#4c0519', '#9f1239', '#e11d48'],
+    label: 'Midnight Rose',
+  },
+  emerald: {
+    primary: '#10b981',
+    secondary: '#047857',
+    onAccent: '#022c22',
+    heroGradient: ['#022c22', '#065f46', '#059669'],
+    label: 'Emerald Nord',
+  },
+  amethyst: {
+    primary: '#a855f7',
+    secondary: '#7e22ce',
+    onAccent: '#ffffff',
+    heroGradient: ['#2e1065', '#6b21a8', '#9333ea'],
+    label: 'Amethyst Dusk',
+  },
+  amber: {
+    primary: '#f59e0b',
+    secondary: '#b45309',
+    onAccent: '#1c0f00',
+    heroGradient: ['#451a03', '#92400e', '#d97706'],
+    label: 'Amber Gold',
+  },
+  ruby: {
     primary: '#ef4444',
     secondary: '#991b1b',
     onAccent: '#ffffff',
-    heroGradient: ['#5c0909', '#b91c1c', '#ef4444'],
-    label: 'Crimson',
-  },
-  glass: {
-    primary: '#38bdf8',
-    secondary: '#6366f1',
-    onAccent: '#082032',
-    heroGradient: ['#0f172a', '#1e293b', '#334155'],
-    label: 'Liquid Glass',
-  },
-  monochrome: {
-    primary: '#e4e4e7',
-    secondary: '#27272a',
-    onAccent: '#09090b',
-    heroGradient: ['#09090b', '#18181b', '#27272a'],
-    label: 'Monochrome',
-  },
-  aurora: {
-    primary: '#10b981',
-    secondary: '#0284c7',
-    onAccent: '#022c22',
-    heroGradient: ['#064e3b', '#0d9488', '#0284c7'],
-    label: 'Aurora',
-  },
-  cyber: {
-    primary: '#ec4899',
-    secondary: '#7c3aed',
-    onAccent: '#ffffff',
-    heroGradient: ['#4c1d95', '#9333ea', '#ec4899'],
-    label: 'Cyber Neon',
-  },
-  sunset: {
-    primary: '#fb7185',
-    secondary: '#e11d48',
-    onAccent: '#2b050d',
-    heroGradient: ['#881337', '#e11d48', '#fb7185'],
-    label: 'Dusk Rose',
+    heroGradient: ['#450a0a', '#991b1b', '#dc2626'],
+    label: 'Ruby Flame',
   },
 };
 
@@ -86,14 +89,6 @@ export const ICON_GLYPHS: Record<IconStyle, { glyph: string; label: string }> = 
   orb: { glyph: '◉', label: 'Beacon' },
   pulse: { glyph: '◈', label: 'Wave' },
 };
-
-export function launcherIconForAccent(accent: AccentPreset): string | null {
-  if (accent === 'ember') return null;
-  if (accent === 'crimson' || accent === 'cyber') return 'Crimson';
-  if (accent === 'solar' || accent === 'sunset') return 'Solar';
-  if (accent === 'glass' || accent === 'aurora') return 'Glass';
-  return 'Monochrome';
-}
 
 export const darkColors = {
   bg: '#0c0807',
@@ -145,63 +140,100 @@ export const lightColors = {
 
 export type AppColors = typeof darkColors;
 
-export function buildColors(mode: ThemeMode, accent: AccentPreset): AppColors {
+const THEME_SURFACES: Record<
+  AccentPreset,
+  {
+    dark: { bg: string; panel: string; panelStrong: string; inputBg: string; sheetBg: string; muted: string };
+    light: { bg: string; panel: string; panelStrong: string; inputBg: string; sheetBg: string; muted: string };
+  }
+> = {
+  ember: {
+    dark: { bg: '#0c0807', panel: '#161110', panelStrong: '#221a18', inputBg: '#120d0c', sheetBg: '#1a1311', muted: '#c7b0a9' },
+    light: { bg: '#fbf6f3', panel: '#ffffff', panelStrong: '#f3e7e0', inputBg: '#f6ede8', sheetBg: '#ffffff', muted: '#5f433c' },
+  },
+  obsidian: {
+    dark: { bg: '#09090b', panel: '#141417', panelStrong: '#202026', inputBg: '#0e0e11', sheetBg: '#16161a', muted: '#a1a1aa' },
+    light: { bg: '#f4f4f5', panel: '#ffffff', panelStrong: '#e4e4e7', inputBg: '#fafafa', sheetBg: '#ffffff', muted: '#52525b' },
+  },
+  cobalt: {
+    dark: { bg: '#090f1d', panel: '#111a2e', panelStrong: '#1b2742', inputBg: '#0d1425', sheetBg: '#131d33', muted: '#a5b4c8' },
+    light: { bg: '#eef4ff', panel: '#ffffff', panelStrong: '#e2ecff', inputBg: '#f1f5f9', sheetBg: '#ffffff', muted: '#475569' },
+  },
+  rose: {
+    dark: { bg: '#12070c', panel: '#1e0e16', panelStrong: '#2d1621', inputBg: '#160a10', sheetBg: '#221019', muted: '#d6a8bb' },
+    light: { bg: '#fff5f7', panel: '#ffffff', panelStrong: '#ffe4ea', inputBg: '#fff0f3', sheetBg: '#ffffff', muted: '#6b3847' },
+  },
+  emerald: {
+    dark: { bg: '#06110e', panel: '#0d1d18', panelStrong: '#152c24', inputBg: '#091612', sheetBg: '#0f211b', muted: '#9ec4b5' },
+    light: { bg: '#f0fdf7', panel: '#ffffff', panelStrong: '#dcfce9', inputBg: '#ecfdf5', sheetBg: '#ffffff', muted: '#365e4d' },
+  },
+  amethyst: {
+    dark: { bg: '#0e0817', panel: '#181026', panelStrong: '#241838', inputBg: '#120b1d', sheetBg: '#1c122b', muted: '#bfa9dc' },
+    light: { bg: '#faf5ff', panel: '#ffffff', panelStrong: '#f3e8ff', inputBg: '#f6effd', sheetBg: '#ffffff', muted: '#584172' },
+  },
+  amber: {
+    dark: { bg: '#110c05', panel: '#1c150a', panelStrong: '#2b2010', inputBg: '#151007', sheetBg: '#20180c', muted: '#cbb896' },
+    light: { bg: '#fffbeb', panel: '#ffffff', panelStrong: '#fef3c7', inputBg: '#fef9e7', sheetBg: '#ffffff', muted: '#6b5328' },
+  },
+  ruby: {
+    dark: { bg: '#120707', panel: '#1d0e0e', panelStrong: '#2c1616', inputBg: '#160a0a', sheetBg: '#211010', muted: '#d1a8a8' },
+    light: { bg: '#fef2f2', panel: '#ffffff', panelStrong: '#fee2e2', inputBg: '#fff5f5', sheetBg: '#ffffff', muted: '#6b3b3b' },
+  },
+};
+
+export function buildColors(mode: ThemeMode, accent: AccentPreset, highContrast = false): AppColors {
   const base = mode === 'dark' ? darkColors : lightColors;
   const palette = ACCENT_HEX[accent];
+  const surfaces = THEME_SURFACES[accent][mode];
 
-  if (accent === 'glass') {
-    return {
-      ...base,
-      bg: mode === 'dark' ? '#090f1d' : '#eef4ff',
-      panel: mode === 'dark' ? '#111a2e' : '#ffffff',
-      panelStrong: mode === 'dark' ? '#1b2742' : '#e2ecff',
-      inputBg: mode === 'dark' ? '#0d1425' : '#f1f5f9',
-      surfaceContainerLow: mode === 'dark' ? '#0d1425' : '#f1f5f9',
-      surfaceContainer: mode === 'dark' ? '#111a2e' : '#ffffff',
-      surfaceContainerHigh: mode === 'dark' ? '#1b2742' : '#e2ecff',
-      outlineVariant: mode === 'dark' ? 'rgba(255, 255, 255, 0.10)' : 'rgba(15, 23, 42, 0.08)',
-      border: mode === 'dark' ? 'rgba(255, 255, 255, 0.10)' : 'rgba(15, 23, 42, 0.08)',
-      borderStrong: mode === 'dark' ? 'rgba(255, 255, 255, 0.20)' : 'rgba(15, 23, 42, 0.18)',
-      sheetBg: mode === 'dark' ? '#131d33' : '#ffffff',
-      text: mode === 'dark' ? '#f8fafc' : '#0f172a',
-      muted: mode === 'dark' ? '#a5b4c8' : '#475569',
-      dim: mode === 'dark' ? '#7b8da6' : '#64748b',
-      orange: mode === 'dark' ? '#38bdf8' : '#0284c7',
-      red: '#6366f1',
-      onAccent: mode === 'dark' ? '#082032' : '#ffffff',
-      heroGradient: palette.heroGradient,
-    };
-  }
+  const primary =
+    accent === 'obsidian'
+      ? mode === 'dark'
+        ? '#fafafa'
+        : '#18181b'
+      : accent === 'cobalt' && mode === 'light'
+        ? '#1d4ed8'
+        : palette.primary;
 
-  if (accent === 'monochrome') {
-    return {
-      ...base,
-      bg: mode === 'dark' ? '#09090b' : '#f4f4f5',
-      panel: mode === 'dark' ? '#141417' : '#ffffff',
-      panelStrong: mode === 'dark' ? '#1f1f24' : '#e4e4e7',
-      inputBg: mode === 'dark' ? '#0d0d10' : '#fafafa',
-      surfaceContainerLow: mode === 'dark' ? '#0d0d10' : '#fafafa',
-      surfaceContainer: mode === 'dark' ? '#141417' : '#ffffff',
-      surfaceContainerHigh: mode === 'dark' ? '#1f1f24' : '#e4e4e7',
-      outlineVariant: mode === 'dark' ? 'rgba(255, 255, 255, 0.10)' : 'rgba(9, 9, 11, 0.10)',
-      border: mode === 'dark' ? 'rgba(255, 255, 255, 0.12)' : 'rgba(9, 9, 11, 0.12)',
-      borderStrong: mode === 'dark' ? 'rgba(255, 255, 255, 0.24)' : 'rgba(9, 9, 11, 0.24)',
-      sheetBg: mode === 'dark' ? '#141417' : '#ffffff',
-      text: mode === 'dark' ? '#fafafa' : '#09090b',
-      muted: mode === 'dark' ? '#a1a1aa' : '#52525b',
-      dim: mode === 'dark' ? '#71717a' : '#71717a',
-      orange: mode === 'dark' ? '#fafafa' : '#18181b',
-      red: mode === 'dark' ? '#71717a' : '#52525b',
-      onAccent: mode === 'dark' ? '#09090b' : '#ffffff',
-      heroGradient: palette.heroGradient,
-    };
-  }
+  const onAccent =
+    accent === 'obsidian'
+      ? mode === 'dark'
+        ? '#09090b'
+        : '#ffffff'
+      : accent === 'cobalt' && mode === 'light'
+        ? '#ffffff'
+        : palette.onAccent;
+
+  const border = highContrast
+    ? mode === 'dark'
+      ? 'rgba(255, 255, 255, 0.28)'
+      : 'rgba(15, 15, 15, 0.28)'
+    : base.border;
+
+  const borderStrong = highContrast
+    ? mode === 'dark'
+      ? 'rgba(255, 255, 255, 0.45)'
+      : 'rgba(15, 15, 15, 0.45)'
+    : base.borderStrong;
 
   return {
     ...base,
-    orange: palette.primary,
+    bg: surfaces.bg,
+    panel: surfaces.panel,
+    panelStrong: surfaces.panelStrong,
+    inputBg: surfaces.inputBg,
+    surfaceContainerLow: surfaces.inputBg,
+    surfaceContainer: surfaces.panel,
+    surfaceContainerHigh: surfaces.panelStrong,
+    outlineVariant: border,
+    border,
+    borderStrong,
+    sheetBg: surfaces.sheetBg,
+    text: highContrast ? (mode === 'dark' ? '#ffffff' : '#000000') : base.text,
+    muted: highContrast ? (mode === 'dark' ? '#e4e4e7' : '#27272a') : surfaces.muted,
+    orange: primary,
     red: palette.secondary,
-    onAccent: palette.onAccent,
+    onAccent,
     heroGradient: palette.heroGradient,
   };
 }

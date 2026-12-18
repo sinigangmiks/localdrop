@@ -6,7 +6,6 @@ import {
   parseRoomFromUrl,
   type RadarPeer,
 } from '@localdrop/core';
-import { setAlternateAppIcon, supportsAlternateIcons } from 'expo-alternate-app-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useShareIntent } from 'expo-share-intent';
 import { StatusBar } from 'expo-status-bar';
@@ -30,6 +29,7 @@ import { platform } from './lib/env';
 import {
   clearLocalDropCache,
   clearStoredAvatar,
+  createPresetAvatarDataUrl,
   getAvatarDataUrl,
   getOrAssignStoredDeviceName,
   getStoredAvatarUri,
@@ -42,13 +42,13 @@ import {
   ACCENT_HEX,
   ICON_GLYPHS,
   buildColors,
-  launcherIconForAccent,
   radius,
   space,
   type AccentPreset,
+  type CornerStyle,
   type DensityMode,
   type IconStyle,
-  type LauncherIconKey,
+  type TextScale,
   type ThemeMode,
   type ThemePreference,
 } from './theme';
@@ -62,14 +62,17 @@ export function DropRoot() {
     initialPrefs.accent in ACCENT_HEX ? (initialPrefs.accent as AccentPreset) : 'ember',
   );
   const [icon, setIcon] = useState<IconStyle>('arrows');
-  const [launcherIcon, setLauncherIcon] = useState<LauncherIconKey>(
-    initialPrefs.launcherIcon as LauncherIconKey,
-  );
   const [density, setDensity] = useState<DensityMode>(initialPrefs.density);
+  const [cornerStyle, setCornerStyle] = useState<CornerStyle>(initialPrefs.cornerStyle);
+  const [textScale, setTextScale] = useState<TextScale>(initialPrefs.textScale);
+  const [highContrast, setHighContrast] = useState(initialPrefs.highContrast);
   const [hapticsEnabled, setHapticsEnabled] = useState(initialPrefs.hapticsEnabled);
   const [reducedMotion, setReducedMotion] = useState(initialPrefs.reducedMotion);
   const [widgetEnabled, setWidgetEnabled] = useState(initialPrefs.widgetEnabled);
-  const [avatarUri, setAvatarUri] = useState<string | null>(() => getStoredAvatarUri());
+  const [customAvatarUri, setCustomAvatarUri] = useState<string | null>(() => getStoredAvatarUri());
+  const [presetAvatarId, setPresetAvatarId] = useState<string | null>(initialPrefs.presetAvatarId);
+  const avatarUri =
+    customAvatarUri ?? (presetAvatarId ? createPresetAvatarDataUrl(presetAvatarId) : null);
   const [avatarDataUrl, setAvatarDataUrl] = useState<string | undefined>(undefined);
   const [autoAccept, setAutoAccept] = useState(initialPrefs.autoAccept);
   const [autoUpdate, setAutoUpdate] = useState(initialPrefs.autoUpdate);
@@ -82,13 +85,13 @@ export function DropRoot() {
 
   useEffect(() => {
     let active = true;
-    void getAvatarDataUrl().then((url) => {
+    void getAvatarDataUrl(presetAvatarId).then((url) => {
       if (active) setAvatarDataUrl(url ?? undefined);
     });
     return () => {
       active = false;
     };
-  }, [avatarUri]);
+  }, [customAvatarUri, presetAvatarId]);
 
   const setDeviceName = useCallback((next: string) => {
     const cleaned = next.slice(0, 32);
@@ -102,7 +105,10 @@ export function DropRoot() {
     saveStoredDeviceName(next);
   }, [deviceName]);
 
-  const activeColors = useMemo(() => buildColors(mode, accent), [mode, accent]);
+  const activeColors = useMemo(
+    () => buildColors(mode, accent, highContrast),
+    [accent, highContrast, mode],
+  );
   const toggleTheme = useCallback(
     () => setModePref((m) => (m === 'dark' || (m === 'system' && mode === 'dark') ? 'light' : 'dark')),
     [mode],
@@ -117,12 +123,15 @@ export function DropRoot() {
     saveStoredPrefs({
       mode: modePref,
       accent,
-      launcherIcon,
+      presetAvatarId,
       autoAccept,
       autoUpdate,
       radarVisible: radar.visible,
       customServer,
       density,
+      cornerStyle,
+      textScale,
+      highContrast,
       hapticsEnabled,
       reducedMotion,
       widgetEnabled,
@@ -131,13 +140,16 @@ export function DropRoot() {
     accent,
     autoAccept,
     autoUpdate,
+    cornerStyle,
     customServer,
     density,
     hapticsEnabled,
-    launcherIcon,
+    highContrast,
     modePref,
+    presetAvatarId,
     radar.visible,
     reducedMotion,
+    textScale,
     widgetEnabled,
   ]);
 
@@ -179,42 +191,9 @@ export function DropRoot() {
     return () => sub.remove();
   }, [handleDeepLink]);
 
-  // Sync Android/iOS launcher icon when user picks a theme or icon option.
-  const applyLauncherIcon = useCallback(
-    async (key: LauncherIconKey, currentAccent: AccentPreset) => {
-      if (!supportsAlternateIcons) return;
-      const targetName =
-        key === 'match'
-          ? launcherIconForAccent(currentAccent)
-          : key === 'default'
-            ? null
-            : key;
-      try {
-        await setAlternateAppIcon(targetName);
-      } catch {
-        // Ignore on unsupported launchers or dev clients.
-      }
-    },
-    [],
-  );
-
-  const handleAccentChange = useCallback(
-    (next: AccentPreset) => {
-      setAccent(next);
-      if (launcherIcon === 'match') {
-        void applyLauncherIcon('match', next);
-      }
-    },
-    [applyLauncherIcon, launcherIcon],
-  );
-
-  const handleLauncherIconChange = useCallback(
-    (key: LauncherIconKey) => {
-      setLauncherIcon(key);
-      void applyLauncherIcon(key, accent);
-    },
-    [accent, applyLauncherIcon],
-  );
+  const handleAccentChange = useCallback((next: AccentPreset) => {
+    setAccent(next);
+  }, []);
 
   // Auto-accept incoming offers when enabled in Settings.
   useEffect(() => {
@@ -301,13 +280,23 @@ export function DropRoot() {
 
   const handlePickAvatar = useCallback(() => {
     void pickAndStoreAvatar().then((uri) => {
-      if (uri) setAvatarUri(uri);
+      if (uri) {
+        setPresetAvatarId(null);
+        setCustomAvatarUri(uri);
+      }
     });
+  }, []);
+
+  const handleSelectPresetAvatar = useCallback((id: string) => {
+    clearStoredAvatar();
+    setCustomAvatarUri(null);
+    setPresetAvatarId(id);
   }, []);
 
   const handleRemoveAvatar = useCallback(() => {
     clearStoredAvatar();
-    setAvatarUri(null);
+    setCustomAvatarUri(null);
+    setPresetAvatarId(null);
   }, []);
 
   const [overNotif, setOverNotif] = useState<MobileOverAppNotification | null>(null);
@@ -452,13 +441,28 @@ export function DropRoot() {
       accent,
       icon,
       density,
+      cornerStyle,
+      textScale,
+      highContrast,
       reducedMotion,
       colors: activeColors,
       toggle: toggleTheme,
       setAccent: handleAccentChange,
       setIcon,
     }),
-    [mode, accent, icon, density, reducedMotion, activeColors, toggleTheme, handleAccentChange],
+    [
+      mode,
+      accent,
+      icon,
+      density,
+      cornerStyle,
+      textScale,
+      highContrast,
+      reducedMotion,
+      activeColors,
+      toggleTheme,
+      handleAccentChange,
+    ],
   );
 
   return (
@@ -690,10 +694,17 @@ export function DropRoot() {
                 { borderColor: activeColors.borderStrong, backgroundColor: activeColors.sheetBg },
               ]}
             >
-              <Eyebrow>Drop request</Eyebrow>
-              <Text style={[styles.reqTitle, { color: activeColors.text }]}>
-                {radar.incomingRequest?.fromName} wants to connect
-              </Text>
+              <View style={styles.reqHeadRow}>
+                {radar.incomingRequest?.fromAvatar ? (
+                  <Image source={{ uri: radar.incomingRequest.fromAvatar }} style={styles.reqAvatar} />
+                ) : null}
+                <View style={styles.reqHeadCopy}>
+                  <Eyebrow>Drop request</Eyebrow>
+                  <Text style={[styles.reqTitle, { color: activeColors.text }]}>
+                    {radar.incomingRequest?.fromName} wants to connect
+                  </Text>
+                </View>
+              </View>
               <Text style={[styles.reqNote, { color: activeColors.muted }]}>
                 Accept to join room {radar.incomingRequest ? formatRoomCode(radar.incomingRequest.code) : ''} and
                 share files directly.
@@ -753,6 +764,8 @@ export function DropRoot() {
           onDeviceNameChange={setDeviceName}
           onRandomizeName={handleRandomizeName}
           avatarUri={avatarUri}
+          presetAvatarId={presetAvatarId}
+          onSelectPresetAvatar={handleSelectPresetAvatar}
           onPickAvatar={handlePickAvatar}
           onRemoveAvatar={handleRemoveAvatar}
           radarVisible={radar.visible}
@@ -765,6 +778,12 @@ export function DropRoot() {
           onModePrefChange={setModePref}
           density={density}
           onDensityChange={setDensity}
+          cornerStyle={cornerStyle}
+          onCornerStyleChange={setCornerStyle}
+          textScale={textScale}
+          onTextScaleChange={setTextScale}
+          highContrast={highContrast}
+          onHighContrastChange={setHighContrast}
           hapticsEnabled={hapticsEnabled}
           onHapticsEnabledChange={setHapticsEnabled}
           reducedMotion={reducedMotion}
@@ -773,8 +792,6 @@ export function DropRoot() {
           onWidgetEnabledChange={setWidgetEnabled}
           customServer={customServer}
           onCustomServerChange={setCustomServer}
-          launcherIcon={launcherIcon}
-          onLauncherIconChange={handleLauncherIconChange}
           onClearCache={handleClearCache}
           cacheStatus={cacheStatus}
           updateState={updates.state}
@@ -998,6 +1015,19 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     gap: space.sm,
+  },
+  reqHeadRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+  },
+  reqHeadCopy: {
+    flex: 1,
+  },
+  reqAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
   },
   reqTitle: {
     fontSize: 18,

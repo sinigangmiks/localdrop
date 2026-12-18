@@ -450,7 +450,10 @@ export function RoomScreen({
             {messages.map((msg) => {
               const isMe = msg.sender === 'me';
               const senderLabel = isMe ? 'You' : msg.senderName ?? peerName ?? 'Peer';
-              const bubbleAvatar = isMe ? avatarUri : msg.senderAvatar;
+              const matchedMemberAvatar = !isMe
+                ? members.find((m) => m.name === msg.senderName)?.avatar
+                : undefined;
+              const bubbleAvatar = isMe ? avatarUri : (msg.senderAvatar ?? matchedMemberAvatar);
               return (
                 <View
                   key={msg.id}

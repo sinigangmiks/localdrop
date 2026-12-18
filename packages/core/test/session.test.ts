@@ -502,6 +502,20 @@ describe('LocalDropSession', () => {
       { id: host.selfId, name: 'Host', platform: 'web', avatar: hostAvatar },
     ]);
 
+    // Live avatar update via re-sending hello while connected updates roster on both sides.
+    const hostAvatar2 = 'data:image/png;base64,BBBB';
+    const guestAvatar2 = 'data:image/png;base64,CCCC';
+    host.sendControl(createHello('Host', 'web', undefined, hostAvatar2));
+    guest.sendControl(createHello('Guest', 'android', undefined, guestAvatar2));
+    await settle();
+
+    expect(hostRoster).toEqual([
+      { id: guest.selfId, name: 'Guest', platform: 'android', avatar: guestAvatar2 },
+    ]);
+    expect(guestRoster).toEqual([
+      { id: host.selfId, name: 'Host', platform: 'web', avatar: hostAvatar2 },
+    ]);
+
     host.close();
     guest.close();
   });
