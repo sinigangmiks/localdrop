@@ -80,7 +80,7 @@ export function HomeScreen({
             />
             <View style={styles.pillInner}>
               <ArrowUpRightIcon color={colors.onAccent} size={16} />
-              <Text style={[styles.pillActionPrimaryText, { color: colors.onAccent }]}>
+              <Text style={[styles.pillActionPrimaryText, { color: colors.onAccent }]} numberOfLines={1}>
                 Create drop
               </Text>
             </View>
@@ -121,7 +121,7 @@ export function HomeScreen({
           >
             <View style={styles.pillInner}>
               <ArrowDownLeftIcon color={colors.text} size={16} />
-              <Text style={[styles.pillActionText, { color: colors.text }]}>Join drop</Text>
+              <Text style={[styles.pillActionText, { color: colors.text }]} numberOfLines={1}>Join drop</Text>
             </View>
           </Pressable>
         </Animated.View>

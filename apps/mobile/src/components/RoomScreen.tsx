@@ -104,6 +104,7 @@ export function RoomScreen({
   const compact = density === 'compact';
   const [chatDraft, setChatDraft] = useState('');
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+  const [openReactMsgId, setOpenReactMsgId] = useState<string | null>(null);
   const [targetPeerId, setTargetPeerId] = useState<string>('all');
   const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const chatCardYRef = useRef(0);
@@ -139,11 +140,11 @@ export function RoomScreen({
     setChatDraft('');
   };
 
-  const handlePasteAndSend = async () => {
+  const handlePaste = async () => {
     if (!connected) return;
     const text = (await Clipboard.getStringAsync()).trim();
     if (!text) return;
-    onSendChat(text);
+    setChatDraft((prev) => (prev ? `${prev} ${text}` : text).slice(0, 4000));
   };
 
   const handleCopyMessage = async (id: string, text: string) => {
@@ -447,18 +448,32 @@ export function RoomScreen({
           </Text>
         ) : (
           <View style={styles.chatList}>
-            {messages.map((msg) => {
+            {messages.map((msg, idx) => {
               const isMe = msg.sender === 'me';
+              const prev = idx > 0 ? messages[idx - 1] : null;
+              const isGrouped =
+                Boolean(prev) &&
+                prev!.sender === msg.sender &&
+                (isMe || prev!.senderName === msg.senderName);
               const senderLabel = isMe ? 'You' : msg.senderName ?? peerName ?? 'Peer';
               const matchedMemberAvatar = !isMe
                 ? members.find((m) => m.name === msg.senderName)?.avatar
                 : undefined;
               const bubbleAvatar = isMe ? avatarUri : (msg.senderAvatar ?? matchedMemberAvatar);
+              const msgReactions = reactions[msg.id] ?? {};
+              const activeReactions = REACTION_EMOJIS.filter((e) => (msgReactions[e] ?? 0) > 0);
+              const trayOpen = openReactMsgId === msg.id;
+              const timeLabel = new Date(msg.ts).toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+              });
+
               return (
                 <View
                   key={msg.id}
                   style={[
                     styles.chatBubble,
+                    isGrouped && styles.chatBubbleGrouped,
                     {
                       alignSelf: isMe ? 'flex-end' : 'flex-start',
                       borderColor: isMe ? colors.orange : colors.border,
@@ -466,48 +481,91 @@ export function RoomScreen({
                     },
                   ]}
                 >
-                  <View style={styles.chatHeader}>
-                    <View style={[styles.chatAvatar, { backgroundColor: isMe ? colors.orange : colors.panel }]}>
-                      {bubbleAvatar ? (
-                        <Image source={{ uri: bubbleAvatar }} style={styles.chatAvatarImg} />
-                      ) : (
-                        <Text style={[styles.chatAvatarText, { color: isMe ? colors.onAccent : colors.text }]}>
-                          {senderLabel.slice(0, 1).toUpperCase()}
-                        </Text>
-                      )}
+                  {!isGrouped ? (
+                    <View style={styles.chatHeader}>
+                      <View style={[styles.chatAvatar, { backgroundColor: isMe ? colors.orange : colors.panel }]}>
+                        {bubbleAvatar ? (
+                          <Image source={{ uri: bubbleAvatar }} style={styles.chatAvatarImg} resizeMode="cover" />
+                        ) : (
+                          <Text style={[styles.chatAvatarText, { color: isMe ? colors.onAccent : colors.text }]}>
+                            {senderLabel.slice(0, 1).toUpperCase()}
+                          </Text>
+                        )}
+                      </View>
+                      <Text style={[styles.chatSender, { color: colors.muted }]}>{senderLabel}</Text>
                     </View>
-                    <Text style={[styles.chatSender, { color: colors.muted }]}>{senderLabel}</Text>
-                  </View>
+                  ) : null}
+
                   <Text style={[styles.chatText, { color: colors.text }]}>{msg.text}</Text>
+
                   <View style={styles.chatFoot}>
-                    <Pressable onPress={() => void handleCopyMessage(msg.id, msg.text)} hitSlop={8}>
-                      <Text style={[styles.chatCopy, { color: colors.orange }]}>
-                        {copiedMsgId === msg.id ? '✓ Copied' : 'Copy text'}
-                      </Text>
-                    </Pressable>
+                    <View style={styles.chatMetaActions}>
+                      <Text style={[styles.chatTime, { color: colors.dim }]}>{timeLabel}</Text>
+                      <Pressable onPress={() => void handleCopyMessage(msg.id, msg.text)} hitSlop={8}>
+                        <Text style={[styles.chatCopy, { color: colors.orange }]}>
+                          {copiedMsgId === msg.id ? '✓ Copied' : 'Copy'}
+                        </Text>
+                      </Pressable>
+                    </View>
+
                     <View style={styles.reactRow}>
-                      {REACTION_EMOJIS.map((emoji) => {
-                        const count = reactions[msg.id]?.[emoji] ?? 0;
-                        return (
+                      {activeReactions.map((emoji) => (
+                        <Pressable
+                          key={emoji}
+                          onPress={() => onReact(msg.id, emoji)}
+                          style={[
+                            styles.reactPill,
+                            {
+                              borderColor: colors.orange,
+                              backgroundColor: colors.panel,
+                            },
+                          ]}
+                        >
+                          <Text style={styles.reactEmoji}>{emoji}</Text>
+                          <Text style={[styles.reactCount, { color: colors.text }]}>
+                            {msgReactions[emoji]}
+                          </Text>
+                        </Pressable>
+                      ))}
+                      <Pressable
+                        onPress={() => setOpenReactMsgId(trayOpen ? null : msg.id)}
+                        accessibilityRole="button"
+                        accessibilityLabel="Add reaction"
+                        style={[
+                          styles.reactAddBtn,
+                          {
+                            borderColor: trayOpen ? colors.orange : colors.border,
+                            backgroundColor: trayOpen ? colors.panelStrong : colors.sheetBg,
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.reactAddText, { color: colors.muted }]}>
+                          {trayOpen ? '×' : '+'}
+                        </Text>
+                      </Pressable>
+                    </View>
+
+                    {trayOpen ? (
+                      <View
+                        style={[
+                          styles.reactTray,
+                          { borderColor: colors.borderStrong, backgroundColor: colors.sheetBg },
+                        ]}
+                      >
+                        {REACTION_EMOJIS.map((emoji) => (
                           <Pressable
                             key={emoji}
-                            onPress={() => onReact(msg.id, emoji)}
-                            style={[
-                              styles.reactPill,
-                              {
-                                borderColor: count > 0 ? colors.orange : colors.border,
-                                backgroundColor: count > 0 ? colors.panel : colors.sheetBg,
-                              },
-                            ]}
+                            onPress={() => {
+                              onReact(msg.id, emoji);
+                              setOpenReactMsgId(null);
+                            }}
+                            style={styles.reactTrayItem}
                           >
-                            <Text style={styles.reactEmoji}>{emoji}</Text>
-                            {count > 0 ? (
-                              <Text style={[styles.reactCount, { color: colors.text }]}>{count}</Text>
-                            ) : null}
+                            <Text style={styles.reactTrayEmoji}>{emoji}</Text>
                           </Pressable>
-                        );
-                      })}
-                    </View>
+                        ))}
+                      </View>
+                    ) : null}
                   </View>
                 </View>
               );
@@ -521,34 +579,23 @@ export function RoomScreen({
           </Text>
         ) : null}
 
-        {connected ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.snippetRow}
-          >
-            <Pressable
-              onPress={() => onSendChat('👋')}
-              style={[styles.snippetChip, { borderColor: colors.borderStrong, backgroundColor: colors.inputBg }]}
-            >
-              <Text style={[styles.snippetText, { color: colors.text }]}>👋 Wave</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => onSendChat('⚡ Ready for drop!')}
-              style={[styles.snippetChip, { borderColor: colors.borderStrong, backgroundColor: colors.inputBg }]}
-            >
-              <Text style={[styles.snippetText, { color: colors.text }]}>⚡ Ready for drop</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => void handlePasteAndSend()}
-              style={[styles.snippetChip, { borderColor: colors.borderStrong, backgroundColor: colors.inputBg }]}
-            >
-              <Text style={[styles.snippetText, { color: colors.text }]}>📋 Paste &amp; send</Text>
-            </Pressable>
-          </ScrollView>
-        ) : null}
-
         <View style={styles.chatRow}>
+          <Pressable
+            onPress={() => void handlePaste()}
+            disabled={!connected}
+            accessibilityRole="button"
+            accessibilityLabel="Paste from clipboard"
+            style={[
+              styles.pasteBtn,
+              {
+                borderColor: colors.borderStrong,
+                backgroundColor: colors.inputBg,
+                opacity: connected ? 1 : 0.45,
+              },
+            ]}
+          >
+            <Text style={styles.pasteBtnText}>📋</Text>
+          </Pressable>
           <TextInput
             value={chatDraft}
             onChangeText={(next) => {
@@ -821,6 +868,9 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     gap: 4,
   },
+  chatBubbleGrouped: {
+    marginTop: -4,
+  },
   chatHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -909,9 +959,19 @@ const styles = StyleSheet.create({
     gap: 6,
     marginTop: 2,
   },
+  chatMetaActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  chatTime: {
+    fontSize: 11,
+    fontVariant: ['tabular-nums'],
+  },
   reactRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    alignItems: 'center',
     gap: 5,
   },
   reactPill: {
@@ -922,6 +982,37 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
+  },
+  reactAddBtn: {
+    minWidth: 26,
+    height: 24,
+    paddingHorizontal: 7,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reactAddText: {
+    fontSize: 13,
+    fontWeight: '700',
+    lineHeight: 15,
+  },
+  reactTray: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
+  reactTrayItem: {
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+  },
+  reactTrayEmoji: {
+    fontSize: 15,
   },
   reactEmoji: {
     fontSize: 12,
@@ -935,22 +1026,16 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontStyle: 'italic',
   },
-  snippetRow: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  snippetChip: {
-    minHeight: 36,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
+  pasteBtn: {
+    width: 46,
+    height: 46,
     borderRadius: radius.pill,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  snippetText: {
-    fontSize: 12,
-    fontWeight: '600',
+  pasteBtnText: {
+    fontSize: 16,
   },
   statsPill: {
     paddingHorizontal: 10,

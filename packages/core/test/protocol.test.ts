@@ -96,7 +96,19 @@ describe('control messages', () => {
     );
     expect(invalidHello).toEqual({ t: 'hello', v: 1, name: 'Ada', platform: 'web' });
 
-    const oversizedAvatar = `data:image/png;base64,${'a'.repeat(96_000)}`;
+    const largeValidAvatar = `data:image/jpeg;base64,${'a'.repeat(150_000)}`;
+    const largeHello = parseControl(
+      JSON.stringify({ t: 'hello', v: 1, name: 'Ada', platform: 'web', avatar: largeValidAvatar }),
+    );
+    expect(largeHello).toEqual({
+      t: 'hello',
+      v: 1,
+      name: 'Ada',
+      platform: 'web',
+      avatar: largeValidAvatar,
+    });
+
+    const oversizedAvatar = `data:image/png;base64,${'a'.repeat(200_000)}`;
     const chat = parseControl(
       JSON.stringify({ t: 'chat', id: 'c1', text: 'hi', ts: 1, fromAvatar: validAvatar }),
     );

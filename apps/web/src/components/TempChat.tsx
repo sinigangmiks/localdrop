@@ -34,6 +34,7 @@ export function TempChat({
 }: TempChatProps) {
   const [draft, setDraft] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [openPickerId, setOpenPickerId] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -63,13 +64,13 @@ export function TempChat({
     setDraft('');
   };
 
-  const handlePasteAndSend = async () => {
+  const handlePasteClipboard = async () => {
     if (!connected) return;
     try {
       const text = (await navigator.clipboard?.readText())?.trim();
       if (text) {
-        onSend(text);
-        return;
+        setDraft((prev) => (prev ? `${prev} ${text}` : text).slice(0, 4000));
+        onTyping?.(true);
       }
     } catch {
       // Clipboard read may be blocked; focus input so user can paste manually.
@@ -99,7 +100,13 @@ export function TempChat({
         </p>
       ) : (
         <ul className="chat-list" ref={listRef}>
-          {messages.map((msg) => {
+          {messages.map((msg, index) => {
+            const prev = index > 0 ? messages[index - 1] : undefined;
+            const isGrouped =
+              Boolean(prev) &&
+              prev!.sender === msg.sender &&
+              prev!.senderId === msg.senderId &&
+              prev!.senderName === msg.senderName;
             const label = msg.sender === 'me' ? 'You' : msg.senderName ?? peerName ?? 'Peer';
             const avatar =
               msg.sender === 'me'
@@ -111,70 +118,103 @@ export function TempChat({
                       (msg.senderName && m.name === msg.senderName),
                   )?.avatar;
             const msgReactions = reactions?.[msg.id] ?? {};
+            const activeReactions = REACTION_EMOJIS.filter((emoji) => (msgReactions[emoji] ?? 0) > 0);
+            const pickerOpen = openPickerId === msg.id;
+
             return (
-              <li key={msg.id} className={`chat-bubble ${msg.sender === 'me' ? 'is-me' : 'is-peer'}`}>
-                <div className="chat-meta">
-                  <span className="chat-author">
-                    {avatar ? (
-                      <img src={avatar} alt="" className="chat-avatar" />
-                    ) : (
-                      <span className="chat-avatar-fallback" aria-hidden>
-                        {label.slice(0, 1).toUpperCase()}
-                      </span>
-                    )}
-                    <span>{label}</span>
-                  </span>
-                  <span>
-                    {new Date(msg.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  </span>
-                </div>
+              <li
+                key={msg.id}
+                className={`chat-bubble ${msg.sender === 'me' ? 'is-me' : 'is-peer'} ${
+                  isGrouped ? 'is-grouped' : ''
+                }`}
+              >
+                {!isGrouped && (
+                  <div className="chat-meta">
+                    <span className="chat-author">
+                      {avatar ? (
+                        <img src={avatar} alt="" className="chat-avatar" />
+                      ) : (
+                        <span className="chat-avatar-fallback" aria-hidden>
+                          {label.slice(0, 1).toUpperCase()}
+                        </span>
+                      )}
+                      <span>{label}</span>
+                    </span>
+                    <span>
+                      {new Date(msg.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  </div>
+                )}
                 <p className="chat-text">{msg.text}</p>
                 <div className="chat-actions">
-                  {connected && onReact && (
-                    <div className="reaction-bar" role="group" aria-label="React to message">
-                      {REACTION_EMOJIS.map((emoji) => {
-                        const count = msgReactions[emoji] ?? 0;
-                        return (
+                  <div className="reaction-bar" role="group" aria-label="Message reactions">
+                    {activeReactions.map((emoji) => {
+                      const count = msgReactions[emoji] ?? 0;
+                      return (
+                        <button
+                          key={emoji}
+                          type="button"
+                          className="reaction-pill has-count"
+                          onClick={() => onReact?.(msg.id, emoji)}
+                          disabled={!connected || !onReact}
+                          aria-label={`React with ${emoji} (${count})`}
+                        >
+                          <span>{emoji}</span>
+                          <span className="reaction-count">{count}</span>
+                        </button>
+                      );
+                    })}
+                    {connected && onReact && (
+                      <button
+                        type="button"
+                        className={`reaction-pill reaction-add ${pickerOpen ? 'is-open' : ''}`}
+                        onClick={() => setOpenPickerId(pickerOpen ? null : msg.id)}
+                        aria-expanded={pickerOpen}
+                        aria-label="Add reaction"
+                        title="Add reaction"
+                      >
+                        ☺
+                      </button>
+                    )}
+                    {pickerOpen && connected && onReact && (
+                      <div className="reaction-tray fade-in" role="group" aria-label="Pick a reaction">
+                        {REACTION_EMOJIS.map((emoji) => (
                           <button
                             key={emoji}
                             type="button"
-                            className={`reaction-pill ${count > 0 ? 'has-count' : ''}`}
-                            onClick={() => onReact(msg.id, emoji)}
-                            aria-label={`React with ${emoji}${count > 0 ? ` (${count})` : ''}`}
+                            className="reaction-pill"
+                            onClick={() => {
+                              onReact(msg.id, emoji);
+                              setOpenPickerId(null);
+                            }}
+                            aria-label={`React with ${emoji}`}
                           >
-                            <span>{emoji}</span>
-                            {count > 0 && <span className="reaction-count">{count}</span>}
+                            {emoji}
                           </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    className="link-button chat-copy-btn"
-                    onClick={() => void handleCopy(msg.id, msg.text)}
-                  >
-                    {copiedId === msg.id ? '✓ Copied' : 'Copy text'}
-                  </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="chat-action-right">
+                    {isGrouped && (
+                      <span className="chat-time-inline">
+                        {new Date(msg.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="link-button chat-copy-btn"
+                      onClick={() => void handleCopy(msg.id, msg.text)}
+                      aria-label="Copy message text"
+                    >
+                      {copiedId === msg.id ? '✓ Copied' : 'Copy'}
+                    </button>
+                  </div>
                 </div>
               </li>
             );
           })}
         </ul>
-      )}
-
-      {connected && (
-        <div className="chat-snippets" aria-label="Quick snippets">
-          <button type="button" className="snippet-chip" onClick={() => onSend('👋')}>
-            👋 Wave
-          </button>
-          <button type="button" className="snippet-chip" onClick={() => onSend('⚡ Ready for drop')}>
-            ⚡ Ready for drop
-          </button>
-          <button type="button" className="snippet-chip" onClick={() => void handlePasteAndSend()}>
-            📋 Paste &amp; send
-          </button>
-        </div>
       )}
 
       {typingPeers.length > 0 && (
@@ -186,6 +226,19 @@ export function TempChat({
       )}
 
       <form className="chat-form" onSubmit={submit}>
+        <button
+          type="button"
+          className="btn ghost btn-sm chat-paste-btn"
+          disabled={!connected}
+          onClick={() => void handlePasteClipboard()}
+          aria-label="Paste from clipboard"
+          title="Paste from clipboard"
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <rect x="8" y="2" width="8" height="4" rx="1" />
+            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+          </svg>
+        </button>
         <input
           ref={inputRef}
           type="text"

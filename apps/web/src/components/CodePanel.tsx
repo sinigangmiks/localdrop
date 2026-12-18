@@ -23,6 +23,7 @@ export function CodePanel({
   autoCopy = false,
 }: CodePanelProps) {
   const [copied, setCopied] = useState<Copied>(null);
+  const [showQr, setShowQr] = useState(false);
   const autoCopiedRef = useRef<string>('');
   const joinUrl = roomJoinUrl(window.location.origin, code);
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
@@ -69,9 +70,11 @@ export function CodePanel({
         {formatRoomCode(code)}
       </div>
 
-      <div className="qr-frame">
-        <QRCodeSVG value={joinUrl} size={168} bgColor="#ffffff" fgColor="#1a0e0b" level="M" />
-      </div>
+      {(!connected || showQr) && (
+        <div className="qr-frame fade-in">
+          <QRCodeSVG value={joinUrl} size={168} bgColor="#ffffff" fgColor="#1a0e0b" level="M" />
+        </div>
+      )}
 
       <div className="pair-actions">
         <button type="button" className="btn" onClick={() => void handleCopy(code, 'code')}>
@@ -80,6 +83,16 @@ export function CodePanel({
         <button type="button" className="btn ghost" onClick={() => void handleCopy(joinUrl, 'link')}>
           {copied === 'link' ? '✓ Link copied' : 'Copy link'}
         </button>
+        {connected && (
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() => setShowQr((prev) => !prev)}
+            aria-expanded={showQr}
+          >
+            {showQr ? 'Hide QR' : 'Show QR'}
+          </button>
+        )}
         {canShare && (
           <button type="button" className="btn ghost" onClick={() => void handleNativeShare()}>
             Share

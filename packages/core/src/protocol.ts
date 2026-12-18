@@ -144,7 +144,7 @@ export function encodeControl(message: ControlMessage): string {
   return JSON.stringify(message);
 }
 
-export const MAX_AVATAR_LENGTH = 96_000;
+export const MAX_AVATAR_LENGTH = 200_000;
 
 export function parseAvatar(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;

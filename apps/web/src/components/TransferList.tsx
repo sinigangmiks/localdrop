@@ -48,6 +48,7 @@ export function TransferList({
 }: TransferListProps) {
   const startedAtRef = useRef<Record<string, number>>({});
   const [, setTick] = useState(0);
+  const [openPickerId, setOpenPickerId] = useState<string | null>(null);
 
   const hasActive = transfers.some((t) => t.status === 'active');
 
@@ -175,25 +176,58 @@ export function TransferList({
                 </p>
               )}
 
-              {transfer.status === 'done' && onReact && (
-                <div className="reaction-bar transfer-reactions" role="group" aria-label="React to transfer">
-                  {REACTION_EMOJIS.map((emoji) => {
-                    const count = reactions?.[transfer.id]?.[emoji] ?? 0;
-                    return (
-                      <button
-                        key={emoji}
-                        type="button"
-                        className={`reaction-pill ${count > 0 ? 'has-count' : ''}`}
-                        onClick={() => onReact(transfer.id, emoji)}
-                        aria-label={`React with ${emoji}${count > 0 ? ` (${count})` : ''}`}
-                      >
-                        <span>{emoji}</span>
-                        {count > 0 && <span className="reaction-count">{count}</span>}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+              {transfer.status === 'done' && onReact && (() => {
+                const bucket = reactions?.[transfer.id] ?? {};
+                const activeEmojis = REACTION_EMOJIS.filter((emoji) => (bucket[emoji] ?? 0) > 0);
+                const pickerOpen = openPickerId === transfer.id;
+                return (
+                  <div className="reaction-bar transfer-reactions" role="group" aria-label="Transfer reactions">
+                    {activeEmojis.map((emoji) => {
+                      const count = bucket[emoji] ?? 0;
+                      return (
+                        <button
+                          key={emoji}
+                          type="button"
+                          className="reaction-pill has-count"
+                          onClick={() => onReact(transfer.id, emoji)}
+                          aria-label={`React with ${emoji} (${count})`}
+                        >
+                          <span>{emoji}</span>
+                          <span className="reaction-count">{count}</span>
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      className={`reaction-pill reaction-add ${pickerOpen ? 'is-open' : ''}`}
+                      onClick={() => setOpenPickerId(pickerOpen ? null : transfer.id)}
+                      aria-expanded={pickerOpen}
+                      aria-label="Add reaction"
+                      title="Add reaction"
+                    >
+                      ☺
+                    </button>
+                    {pickerOpen && (
+                      <div className="reaction-tray fade-in" role="group" aria-label="Pick a reaction">
+                        {REACTION_EMOJIS.map((emoji) => (
+                          <button
+                            key={emoji}
+                            type="button"
+                            className="reaction-pill"
+                            onClick={() => {
+                              onReact(transfer.id, emoji);
+                              setOpenPickerId(null);
+                            }}
+                            aria-label={`React with ${emoji}`}
+                          >
+                            {emoji}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           </li>
         );

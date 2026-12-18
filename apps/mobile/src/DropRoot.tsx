@@ -31,6 +31,7 @@ import {
   clearStoredAvatar,
   createPresetAvatarDataUrl,
   getAvatarDataUrl,
+  getAvatarTooLargeReason,
   getOrAssignStoredDeviceName,
   getStoredAvatarUri,
   loadStoredPrefs,
@@ -74,6 +75,7 @@ export function DropRoot() {
   const avatarUri =
     customAvatarUri ?? (presetAvatarId ? createPresetAvatarDataUrl(presetAvatarId) : null);
   const [avatarDataUrl, setAvatarDataUrl] = useState<string | undefined>(undefined);
+  const [avatarWarning, setAvatarWarning] = useState<string | null>(null);
   const [autoAccept, setAutoAccept] = useState(initialPrefs.autoAccept);
   const [autoUpdate, setAutoUpdate] = useState(initialPrefs.autoUpdate);
   const [customServer, setCustomServer] = useState(initialPrefs.customServer);
@@ -87,6 +89,9 @@ export function DropRoot() {
     let active = true;
     void getAvatarDataUrl(presetAvatarId).then((url) => {
       if (active) setAvatarDataUrl(url ?? undefined);
+    });
+    void getAvatarTooLargeReason().then((reason) => {
+      if (active) setAvatarWarning(reason);
     });
     return () => {
       active = false;
@@ -279,23 +284,29 @@ export function DropRoot() {
   }, []);
 
   const handlePickAvatar = useCallback(() => {
-    void pickAndStoreAvatar().then((uri) => {
-      if (uri) {
-        setPresetAvatarId(null);
-        setCustomAvatarUri(uri);
-      }
+    void pickAndStoreAvatar().then((res) => {
+      if (!res) return;
+      setPresetAvatarId(null);
+      setCustomAvatarUri(res.uri);
+      setAvatarWarning(
+        res.tooLargeKb !== null
+          ? `Photo is ${res.tooLargeKb} KB — shown on this device. Pick an image under 140 KB or select a preset avatar so peers see it on radar & chat.`
+          : null,
+      );
     });
   }, []);
 
   const handleSelectPresetAvatar = useCallback((id: string) => {
     clearStoredAvatar();
     setCustomAvatarUri(null);
+    setAvatarWarning(null);
     setPresetAvatarId(id);
   }, []);
 
   const handleRemoveAvatar = useCallback(() => {
     clearStoredAvatar();
     setCustomAvatarUri(null);
+    setAvatarWarning(null);
     setPresetAvatarId(null);
   }, []);
 
@@ -489,9 +500,9 @@ export function DropRoot() {
                   <Text style={styles.brandArrow}>{ICON_GLYPHS[icon].glyph}</Text>
                 )}
               </View>
-              <View>
-                <Text style={styles.brand}>LocalDrop</Text>
-                <Text style={styles.brandTag}>{deviceName || 'Direct sharing'}</Text>
+              <View style={styles.brandCopy}>
+                <Text style={styles.brand} numberOfLines={1}>LocalDrop</Text>
+                <Text style={styles.brandTag} numberOfLines={1}>{deviceName || 'Direct sharing'}</Text>
               </View>
             </View>
 
@@ -764,6 +775,7 @@ export function DropRoot() {
           onDeviceNameChange={setDeviceName}
           onRandomizeName={handleRandomizeName}
           avatarUri={avatarUri}
+          avatarWarning={avatarWarning}
           presetAvatarId={presetAvatarId}
           onSelectPresetAvatar={handleSelectPresetAvatar}
           onPickAvatar={handlePickAvatar}
@@ -845,6 +857,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm + 2,
+    flex: 1,
+    minWidth: 0,
+  },
+  brandCopy: {
+    flex: 1,
+    minWidth: 0,
   },
   brandBadge: {
     width: 34,
@@ -953,7 +971,7 @@ const styles = StyleSheet.create({
     top: 0,
     left: 28,
     right: 28,
-    height: 16,
+    bottom: 0,
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
     borderWidth: 1,
@@ -966,7 +984,7 @@ const styles = StyleSheet.create({
     top: 6,
     left: 14,
     right: 14,
-    height: 14,
+    bottom: 0,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     borderWidth: 1,

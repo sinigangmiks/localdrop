@@ -1888,11 +1888,26 @@ main {
   position: relative;
   z-index: 2;
   flex: 1;
-  margin-top: -22px;
-  padding: 22px 0 36px;
-  border-radius: 28px 28px 0 0;
+  max-width: 1120px;
+  width: calc(100% - 24px);
+  margin: -22px auto 24px;
+  padding: 24px 0 36px;
+  border-radius: 28px;
+  border: 1px solid var(--line);
   background: var(--bg);
   box-shadow: 0 -20px 50px -24px rgba(0, 0, 0, 0.45);
+}
+
+@media (max-width: 640px) {
+  .content-sheet {
+    width: 100%;
+    margin: -20px 0 0;
+    padding: 20px 0 28px;
+    border-radius: 24px 24px 0 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+  }
 }
 
 /* Pill action bar (Deposit | Swap | Withdraw style) */
@@ -3778,6 +3793,62 @@ main {
   border: 1px solid var(--line-strong);
   background: var(--bg);
   color: var(--muted);
+}
+
+.chat-list {
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.chat-bubble.is-grouped {
+  margin-top: -4px;
+}
+
+.chat-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.chat-action-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.chat-time-inline {
+  font-size: 11px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-paste-btn {
+  flex: none;
+  padding: 0 10px;
+  min-width: 38px;
+}
+
+.reaction-tray {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-solid);
+}
+
+.reaction-add {
+  font-weight: 700;
+}
+
+.reaction-add.is-open {
+  border-color: var(--orange);
+  color: var(--orange);
 }
 
 .cmd-empty {

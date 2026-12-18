@@ -248,7 +248,37 @@ export function clearLocalDropCache(): number {
   return removed;
 }
 
-const AVATAR_FILENAME = 'localdrop-avatar.img';
+const AVATAR_PREFIX = 'localdrop-avatar';
+const MAX_AVATAR_BASE64_CHARS = 190_000;
+
+function inferAvatarExt(mime?: string | null, name?: string | null): 'jpg' | 'png' | 'webp' {
+  const m = (mime || '').toLowerCase();
+  const n = (name || '').toLowerCase();
+  if (m.includes('png') || n.endsWith('.png')) return 'png';
+  if (m.includes('webp') || n.endsWith('.webp')) return 'webp';
+  return 'jpg';
+}
+
+function mimeFromAvatarUri(uri: string): string {
+  const lower = uri.toLowerCase();
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  return 'image/jpeg';
+}
+
+function findStoredAvatarFile(): File | null {
+  try {
+    const docDir = new Directory(Paths.document);
+    for (const entry of docDir.list()) {
+      if (entry instanceof File && entry.name.startsWith(AVATAR_PREFIX)) {
+        return entry;
+      }
+    }
+  } catch {
+    // Ignore directory listing failures.
+  }
+  return null;
+}
 
 export interface AvatarPreset {
   id: string;
@@ -400,15 +430,11 @@ export function createPresetAvatarDataUrl(presetId: string): string | null {
 }
 
 export function getStoredAvatarUri(): string | null {
-  try {
-    const file = new File(Paths.document, AVATAR_FILENAME);
-    return file.exists ? `${file.uri}?t=${Date.now()}` : null;
-  } catch {
-    return null;
-  }
+  const file = findStoredAvatarFile();
+  return file ? file.uri : null;
 }
 
-export async function pickAndStoreAvatar(): Promise<string | null> {
+export async function pickAndStoreAvatar(): Promise<{ uri: string; tooLargeKb: number | null } | null> {
   const result = await DocumentPicker.getDocumentAsync({
     type: 'image/*',
     multiple: false,
@@ -416,29 +442,55 @@ export async function pickAndStoreAvatar(): Promise<string | null> {
   });
   if (result.canceled || !result.assets?.[0]) return null;
 
-  const src = new File(result.assets[0].uri);
-  const dest = new File(Paths.document, AVATAR_FILENAME);
-  try {
-    if (dest.exists) dest.delete();
-  } catch {
-    // Ignore delete failure.
-  }
+  const asset = result.assets[0];
+  const ext = inferAvatarExt(asset.mimeType, asset.name);
+  const src = new File(asset.uri);
+  clearStoredAvatar();
+  const dest = new File(Paths.document, `${AVATAR_PREFIX}-${Date.now()}.${ext}`);
   src.copy(dest);
   try {
     if (src.exists) src.delete();
   } catch {
     // Best-effort cleanup of the temporary picker copy.
   }
-  return `${dest.uri}?t=${Date.now()}`;
+
+  let tooLargeKb: number | null = null;
+  try {
+    const b64 = await dest.base64();
+    if (b64.length > MAX_AVATAR_BASE64_CHARS) {
+      const sizeBytes = dest.info().size ?? Math.round((b64.length * 3) / 4);
+      tooLargeKb = Math.max(141, Math.round(sizeBytes / 1024));
+    }
+  } catch {
+    // Ignore size check failure.
+  }
+
+  return { uri: dest.uri, tooLargeKb };
+}
+
+export async function getAvatarTooLargeReason(): Promise<string | null> {
+  try {
+    const file = findStoredAvatarFile();
+    if (!file) return null;
+    const b64 = await file.base64();
+    if (b64.length > MAX_AVATAR_BASE64_CHARS) {
+      const sizeBytes = file.info().size ?? Math.round((b64.length * 3) / 4);
+      const kb = Math.max(141, Math.round(sizeBytes / 1024));
+      return `Photo is ${kb} KB — shown on this device. Pick an image under 140 KB or select a preset avatar so peers see it on radar & chat.`;
+    }
+  } catch {
+    // Ignore read failures.
+  }
+  return null;
 }
 
 export async function getAvatarDataUrl(presetAvatarId?: string | null): Promise<string | null> {
   try {
-    const file = new File(Paths.document, AVATAR_FILENAME);
-    if (file.exists) {
+    const file = findStoredAvatarFile();
+    if (file) {
       const b64 = await file.base64();
-      if (b64 && b64.length <= 90_000) {
-        return `data:image/jpeg;base64,${b64}`;
+      if (b64 && b64.length <= MAX_AVATAR_BASE64_CHARS) {
+        return `data:${mimeFromAvatarUri(file.uri)};base64,${b64}`;
       }
     }
   } catch {
@@ -449,10 +501,18 @@ export async function getAvatarDataUrl(presetAvatarId?: string | null): Promise<
 
 export function clearStoredAvatar(): void {
   try {
-    const file = new File(Paths.document, AVATAR_FILENAME);
-    if (file.exists) file.delete();
+    const docDir = new Directory(Paths.document);
+    for (const entry of docDir.list()) {
+      if (entry instanceof File && entry.name.startsWith(AVATAR_PREFIX)) {
+        try {
+          entry.delete();
+        } catch {
+          // Ignore delete failure.
+        }
+      }
+    }
   } catch {
-    // Ignore delete failure.
+    // Ignore directory listing failure.
   }
 }
 

@@ -34,6 +34,7 @@ interface SettingsModalProps {
   onDeviceNameChange: (name: string) => void;
   onRandomizeName: () => void;
   avatarUri: string | null;
+  avatarWarning?: string | null;
   presetAvatarId: string | null;
   onSelectPresetAvatar: (id: string) => void;
   onPickAvatar: () => void;
@@ -92,6 +93,7 @@ export function SettingsModal({
   onDeviceNameChange,
   onRandomizeName,
   avatarUri,
+  avatarWarning,
   presetAvatarId,
   onSelectPresetAvatar,
   onPickAvatar,
@@ -212,38 +214,43 @@ export function SettingsModal({
           >
             {tab === 'profile' ? (
               <>
-                <View style={[styles.avatarCard, { borderColor: colors.border, backgroundColor: colors.panel }]}>
-                  <View style={[styles.avatarPreview, { borderColor: colors.orange, backgroundColor: colors.orange }]}>
-                    {avatarUri ? (
-                      <Image source={{ uri: avatarUri }} style={styles.avatarPreviewImg} />
-                    ) : (
-                      <Text style={styles.avatarPreviewText}>
-                        {(deviceName || 'Y').slice(0, 1).toUpperCase()}
-                      </Text>
-                    )}
-                  </View>
-                  <View style={styles.avatarMeta}>
-                    <Text style={[styles.toggleTitle, { color: colors.text }]}>Profile picture</Text>
-                    <Text style={[styles.toggleSub, { color: colors.muted }]}>
-                      Stored on this device and shown on your radar dot.
-                    </Text>
-                    <View style={styles.avatarBtns}>
-                      <Button
-                        label={avatarUri ? 'Change photo' : 'Upload photo'}
-                        variant="ghost"
-                        onPress={onPickAvatar}
-                        style={styles.avatarBtn}
-                      />
+                <View style={styles.avatarCardWrap}>
+                  <View style={[styles.avatarCard, { borderColor: colors.border, backgroundColor: colors.panel }]}>
+                    <View style={[styles.avatarPreview, { borderColor: colors.orange, backgroundColor: colors.orange }]}>
                       {avatarUri ? (
+                        <Image source={{ uri: avatarUri }} style={styles.avatarPreviewImg} resizeMode="cover" />
+                      ) : (
+                        <Text style={styles.avatarPreviewText}>
+                          {(deviceName || 'Y').slice(0, 1).toUpperCase()}
+                        </Text>
+                      )}
+                    </View>
+                    <View style={styles.avatarMeta}>
+                      <Text style={[styles.toggleTitle, { color: colors.text }]}>Profile picture</Text>
+                      <Text style={[styles.toggleSub, { color: colors.muted }]}>
+                        Stored on this device and shared on radar &amp; chat.
+                      </Text>
+                      <View style={styles.avatarBtns}>
                         <Button
-                          label="Remove"
+                          label={avatarUri ? 'Change photo' : 'Upload photo'}
                           variant="ghost"
-                          onPress={onRemoveAvatar}
+                          onPress={onPickAvatar}
                           style={styles.avatarBtn}
                         />
-                      ) : null}
+                        {avatarUri ? (
+                          <Button
+                            label="Remove"
+                            variant="ghost"
+                            onPress={onRemoveAvatar}
+                            style={styles.avatarBtn}
+                          />
+                        ) : null}
+                      </View>
                     </View>
                   </View>
+                  {avatarWarning ? (
+                    <Text style={[styles.avatarWarn, { color: colors.amber }]}>{avatarWarning}</Text>
+                  ) : null}
                 </View>
 
                 <View style={styles.group}>
@@ -897,6 +904,14 @@ const styles = StyleSheet.create({
   tabText: {
     fontSize: 12.5,
     fontWeight: '700',
+  },
+  avatarCardWrap: {
+    gap: space.xs + 2,
+  },
+  avatarWarn: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: '600',
   },
   avatarCard: {
     flexDirection: 'row',

@@ -176,7 +176,7 @@ export function RadarCard({
 
         <View style={styles.selfDotWrap}>
           {avatarUri ? (
-            <Image source={{ uri: avatarUri }} style={styles.selfAvatar} />
+            <Image source={{ uri: avatarUri }} style={styles.selfAvatar} resizeMode="cover" />
           ) : (
             <View style={[styles.selfDot, { backgroundColor: colors.orange }]} />
           )}
@@ -222,7 +222,7 @@ export function RadarCard({
                     ]}
                   >
                     {peer.avatar ? (
-                      <Image source={{ uri: peer.avatar }} style={styles.avatarImg} />
+                      <Image source={{ uri: peer.avatar }} style={styles.avatarImg} resizeMode="cover" />
                     ) : hasRoom ? (
                       <UsersIcon color="#ffffff" size={14} />
                     ) : (
@@ -248,7 +248,7 @@ export function RadarCard({
           <View style={styles.inspectorRow}>
             <View style={[styles.avatarLg, { backgroundColor: colors.orange }]}>
               {selected.avatar ? (
-                <Image source={{ uri: selected.avatar }} style={styles.avatarLgImg} />
+                <Image source={{ uri: selected.avatar }} style={styles.avatarLgImg} resizeMode="cover" />
               ) : selected.room ? (
                 <UsersIcon color="#ffffff" size={18} />
               ) : (
