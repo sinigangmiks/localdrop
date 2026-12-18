@@ -25,7 +25,7 @@ import {
   type TextScale,
   type ThemePreference,
 } from '../theme';
-import { Button, Eyebrow, useTheme } from './ui';
+import { Button, Eyebrow, SafeAvatar, useTheme } from './ui';
 import { DiceIcon } from './Icons';
 
 interface SettingsModalProps {
@@ -216,15 +216,17 @@ export function SettingsModal({
               <>
                 <View style={styles.avatarCardWrap}>
                   <View style={[styles.avatarCard, { borderColor: colors.border, backgroundColor: colors.panel }]}>
-                    <View style={[styles.avatarPreview, { borderColor: colors.orange, backgroundColor: colors.orange }]}>
-                      {avatarUri ? (
-                        <Image source={{ uri: avatarUri }} style={styles.avatarPreviewImg} resizeMode="cover" />
-                      ) : (
-                        <Text style={styles.avatarPreviewText}>
-                          {(deviceName || 'Y').slice(0, 1).toUpperCase()}
-                        </Text>
-                      )}
-                    </View>
+                    <SafeAvatar
+                      uri={avatarUri}
+                      size={60}
+                      borderRadius={30}
+                      backgroundColor={colors.orange}
+                      borderColor={colors.orange}
+                      borderWidth={2}
+                      fallbackText={(deviceName || 'Y').slice(0, 1).toUpperCase()}
+                      fallbackColor="#ffffff"
+                      fallbackFontSize={22}
+                    />
                     <View style={styles.avatarMeta}>
                       <Text style={[styles.toggleTitle, { color: colors.text }]}>Profile picture</Text>
                       <Text style={[styles.toggleSub, { color: colors.muted }]}>
@@ -344,15 +346,15 @@ export function SettingsModal({
                       ]}
                     >
                       <View style={styles.previewBrandRow}>
-                        <View style={styles.previewAvatar}>
-                          {avatarUri ? (
-                            <Image source={{ uri: avatarUri }} style={styles.previewAvatarImg} />
-                          ) : (
-                            <Text style={styles.previewAvatarText}>
-                              {(deviceName || 'Y').slice(0, 1).toUpperCase()}
-                            </Text>
-                          )}
-                        </View>
+                        <SafeAvatar
+                          uri={avatarUri}
+                          size={34}
+                          borderRadius={17}
+                          backgroundColor="rgba(255,255,255,0.22)"
+                          fallbackText={(deviceName || 'Y').slice(0, 1).toUpperCase()}
+                          fallbackColor="#ffffff"
+                          fallbackFontSize={14}
+                        />
                         <View>
                           <Text style={styles.previewTitle} numberOfLines={1}>
                             {deviceName || 'LocalDrop'}

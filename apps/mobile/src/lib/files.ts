@@ -429,9 +429,54 @@ export function createPresetAvatarDataUrl(presetId: string): string | null {
   return dataUrl;
 }
 
+function detectImageFormat(
+  bytes: Uint8Array,
+  mime?: string | null,
+  name?: string | null,
+): { ext: string; mime: string } {
+  if (bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+    return { ext: 'png', mime: 'image/png' };
+  }
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return { ext: 'jpg', mime: 'image/jpeg' };
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return { ext: 'webp', mime: 'image/webp' };
+  }
+  if (bytes.length >= 4 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
+    return { ext: 'gif', mime: 'image/gif' };
+  }
+  const ext = inferAvatarExt(mime, name);
+  return { ext, mime: mimeFromAvatarUri(`avatar.${ext}`) };
+}
+
 export function getStoredAvatarUri(): string | null {
   const file = findStoredAvatarFile();
   return file ? file.uri : null;
+}
+
+export async function loadStoredAvatarDisplayUri(): Promise<string | null> {
+  try {
+    const file = findStoredAvatarFile();
+    if (!file) return null;
+    const b64 = await file.base64();
+    if (b64 && b64.length <= 2_500_000) {
+      return `data:${mimeFromAvatarUri(file.uri)};base64,${b64}`;
+    }
+    return file.uri;
+  } catch {
+    return getStoredAvatarUri();
+  }
 }
 
 export async function pickAndStoreAvatar(): Promise<{ uri: string; tooLargeKb: number | null } | null> {
@@ -443,29 +488,55 @@ export async function pickAndStoreAvatar(): Promise<{ uri: string; tooLargeKb: n
   if (result.canceled || !result.assets?.[0]) return null;
 
   const asset = result.assets[0];
-  const ext = inferAvatarExt(asset.mimeType, asset.name);
   const src = new File(asset.uri);
+  let bytes: Uint8Array | null = null;
+  try {
+    bytes = await src.bytes();
+  } catch {
+    bytes = null;
+  }
+  if (!bytes || bytes.length === 0) {
+    try {
+      const res = await fetch(asset.uri);
+      if (res.ok) {
+        bytes = new Uint8Array(await res.arrayBuffer());
+      }
+    } catch {
+      bytes = null;
+    }
+  }
+  if (!bytes || bytes.length === 0) {
+    throw new Error('Could not read the selected image.');
+  }
+
+  const { ext, mime } = detectImageFormat(bytes, asset.mimeType, asset.name);
   clearStoredAvatar();
   const dest = new File(Paths.document, `${AVATAR_PREFIX}-${Date.now()}.${ext}`);
-  src.copy(dest);
+  dest.write(bytes);
   try {
-    if (src.exists) src.delete();
+    if (src.uri !== dest.uri && src.exists) src.delete();
   } catch {
     // Best-effort cleanup of the temporary picker copy.
   }
 
   let tooLargeKb: number | null = null;
+  let displayUri = dest.uri;
   try {
     const b64 = await dest.base64();
+    if (b64.length > 0 && b64.length <= 2_500_000) {
+      displayUri = `data:${mime};base64,${b64}`;
+    }
     if (b64.length > MAX_AVATAR_BASE64_CHARS) {
-      const sizeBytes = dest.info().size ?? Math.round((b64.length * 3) / 4);
+      const sizeBytes = dest.info().size ?? bytes.byteLength;
       tooLargeKb = Math.max(141, Math.round(sizeBytes / 1024));
     }
   } catch {
-    // Ignore size check failure.
+    if (bytes.byteLength > 140 * 1024) {
+      tooLargeKb = Math.max(141, Math.round(bytes.byteLength / 1024));
+    }
   }
 
-  return { uri: dest.uri, tooLargeKb };
+  return { uri: displayUri, tooLargeKb };
 }
 
 export async function getAvatarTooLargeReason(): Promise<string | null> {

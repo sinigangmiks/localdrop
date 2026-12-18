@@ -1,8 +1,9 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Animated,
+  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -239,6 +240,71 @@ export function StatusDot({ tone }: { tone: 'live' | 'wait' | 'bad' }) {
   return <Animated.View style={[styles.dot, { backgroundColor: bg, opacity: pulse }]} />;
 }
 
+interface SafeAvatarProps {
+  uri?: string | null;
+  size: number;
+  borderRadius?: number;
+  backgroundColor?: string;
+  borderColor?: string;
+  borderWidth?: number;
+  fallbackText: string;
+  fallbackColor?: string;
+  fallbackFontSize?: number;
+}
+
+export function SafeAvatar({
+  uri,
+  size,
+  borderRadius,
+  backgroundColor,
+  borderColor,
+  borderWidth = 2,
+  fallbackText,
+  fallbackColor,
+  fallbackFontSize,
+}: SafeAvatarProps) {
+  const { colors } = useTheme();
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [uri]);
+
+  const resolvedRadius = borderRadius ?? Math.round(size / 2);
+  const bg = backgroundColor ?? colors.orange;
+  const fg = fallbackColor ?? colors.onAccent;
+  const fontSize = fallbackFontSize ?? Math.max(11, Math.round(size * 0.42));
+
+  return (
+    <View
+      style={[
+        styles.avatarFrame,
+        {
+          width: size,
+          height: size,
+          borderRadius: resolvedRadius,
+          backgroundColor: bg,
+        },
+        borderColor ? { borderColor, borderWidth } : null,
+      ]}
+    >
+      {uri && !failed ? (
+        <Image
+          key={uri}
+          source={{ uri }}
+          style={{ width: size, height: size }}
+          resizeMode="cover"
+          resizeMethod="resize"
+          fadeDuration={0}
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <Text style={[styles.avatarFallbackText, { color: fg, fontSize }]}>{fallbackText}</Text>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   button: {
     minHeight: 48,
@@ -291,5 +357,13 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
+  },
+  avatarFrame: {
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarFallbackText: {
+    fontWeight: '800',
   },
 });

@@ -2,7 +2,6 @@ import { formatBytes, formatRoomCode, roomJoinUrl, type GroupMember, type Sessio
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
-  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -18,7 +17,7 @@ import type { TransferView } from '../lib/types';
 import { radius, space } from '../theme';
 import { QrMatrix } from './QrMatrix';
 import { TransferRow } from './TransferRow';
-import { Button, Card, Eyebrow, StatusDot, useTheme } from './ui';
+import { Button, Card, Eyebrow, SafeAvatar, StatusDot, useTheme } from './ui';
 
 const REACTION_EMOJIS = ['👍', '❤️', '🔥', '🎉', '⚡'] as const;
 
@@ -278,15 +277,15 @@ export function RoomScreen({
                   { borderColor: colors.orange, backgroundColor: colors.panelStrong },
                 ]}
               >
-                <View style={[styles.participantAvatar, { backgroundColor: colors.orange }]}>
-                  {avatarUri ? (
-                    <Image source={{ uri: avatarUri }} style={styles.participantAvatarImg} />
-                  ) : (
-                    <Text style={[styles.participantInitial, { color: colors.onAccent }]}>
-                      {(deviceName || 'Y').slice(0, 1).toUpperCase()}
-                    </Text>
-                  )}
-                </View>
+                <SafeAvatar
+                  uri={avatarUri}
+                  size={20}
+                  borderRadius={10}
+                  backgroundColor={colors.orange}
+                  fallbackText={(deviceName || 'Y').slice(0, 1).toUpperCase()}
+                  fallbackColor={colors.onAccent}
+                  fallbackFontSize={10}
+                />
                 <Text style={[styles.participantName, { color: colors.text }]} numberOfLines={1}>
                   {deviceName ? `${deviceName} (You)` : 'You'}
                 </Text>
@@ -318,15 +317,15 @@ export function RoomScreen({
                       { borderColor: colors.borderStrong, backgroundColor: colors.inputBg },
                     ]}
                   >
-                    <View style={[styles.participantAvatar, { backgroundColor: colors.panelStrong }]}>
-                      {m.avatar ? (
-                        <Image source={{ uri: m.avatar }} style={styles.participantAvatarImg} />
-                      ) : (
-                        <Text style={[styles.participantInitial, { color: colors.text }]}>
-                          {m.name.slice(0, 1).toUpperCase()}
-                        </Text>
-                      )}
-                    </View>
+                    <SafeAvatar
+                      uri={m.avatar}
+                      size={20}
+                      borderRadius={10}
+                      backgroundColor={colors.panelStrong}
+                      fallbackText={m.name.slice(0, 1).toUpperCase()}
+                      fallbackColor={colors.text}
+                      fallbackFontSize={10}
+                    />
                     <Text style={[styles.participantName, { color: colors.text }]} numberOfLines={1}>
                       {m.name}
                     </Text>
@@ -483,15 +482,15 @@ export function RoomScreen({
                 >
                   {!isGrouped ? (
                     <View style={styles.chatHeader}>
-                      <View style={[styles.chatAvatar, { backgroundColor: isMe ? colors.orange : colors.panel }]}>
-                        {bubbleAvatar ? (
-                          <Image source={{ uri: bubbleAvatar }} style={styles.chatAvatarImg} resizeMode="cover" />
-                        ) : (
-                          <Text style={[styles.chatAvatarText, { color: isMe ? colors.onAccent : colors.text }]}>
-                            {senderLabel.slice(0, 1).toUpperCase()}
-                          </Text>
-                        )}
-                      </View>
+                      <SafeAvatar
+                        uri={bubbleAvatar}
+                        size={20}
+                        borderRadius={10}
+                        backgroundColor={isMe ? colors.orange : colors.panel}
+                        fallbackText={senderLabel.slice(0, 1).toUpperCase()}
+                        fallbackColor={isMe ? colors.onAccent : colors.text}
+                        fallbackFontSize={10}
+                      />
                       <Text style={[styles.chatSender, { color: colors.muted }]}>{senderLabel}</Text>
                     </View>
                   ) : null}

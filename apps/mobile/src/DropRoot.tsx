@@ -10,7 +10,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useShareIntent } from 'expo-share-intent';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, Image, Linking, Modal, Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
+import { Alert, Animated, Linking, Modal, Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { HomeScreen } from './components/HomeScreen';
 import { GearIcon, MoonIcon, SunIcon } from './components/Icons';
@@ -21,7 +21,7 @@ import { QuickDropWidget } from './components/QuickDropWidget';
 import { RoomScreen } from './components/RoomScreen';
 import { ScannerModal } from './components/ScannerModal';
 import { SettingsModal } from './components/SettingsModal';
-import { Button, Eyebrow, StatusDot, ThemeProvider } from './components/ui';
+import { Button, Eyebrow, SafeAvatar, StatusDot, ThemeProvider } from './components/ui';
 import { useDrop } from './hooks/use-drop';
 import { useMobileRadar } from './hooks/use-radar';
 import { useAppUpdates } from './hooks/use-updates';
@@ -34,6 +34,7 @@ import {
   getAvatarTooLargeReason,
   getOrAssignStoredDeviceName,
   getStoredAvatarUri,
+  loadStoredAvatarDisplayUri,
   loadStoredPrefs,
   pickAndStoreAvatar,
   saveStoredDeviceName,
@@ -84,6 +85,18 @@ export function DropRoot() {
     getOrAssignStoredDeviceName(generateRandomDeviceName),
   );
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void loadStoredAvatarDisplayUri().then((uri) => {
+      if (active && uri) {
+        setCustomAvatarUri(uri);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -284,17 +297,21 @@ export function DropRoot() {
   }, []);
 
   const handlePickAvatar = useCallback(() => {
-    void pickAndStoreAvatar().then((res) => {
-      if (!res) return;
-      setPresetAvatarId(null);
-      setCustomAvatarUri(res.uri);
-      setAvatarWarning(
-        res.tooLargeKb !== null
-          ? `Photo is ${res.tooLargeKb} KB — shown on this device. Pick an image under 140 KB or select a preset avatar so peers see it on radar & chat.`
-          : null,
-      );
-    });
-  }, []);
+    void pickAndStoreAvatar()
+      .then((res) => {
+        if (!res) return;
+        setPresetAvatarId(null);
+        setCustomAvatarUri(res.uri);
+        setAvatarWarning(
+          res.tooLargeKb !== null
+            ? `Photo is ${res.tooLargeKb} KB — shown on this device. Pick an image under 140 KB or select a preset avatar so peers see it on radar & chat.`
+            : null,
+        );
+      })
+      .catch((err) => {
+        drop.reportError(err instanceof Error ? err.message : 'Could not load that image.');
+      });
+  }, [drop.reportError]);
 
   const handleSelectPresetAvatar = useCallback((id: string) => {
     clearStoredAvatar();
@@ -493,13 +510,15 @@ export function DropRoot() {
         >
           <View style={styles.header}>
             <View style={styles.brandRow}>
-              <View style={styles.brandBadge}>
-                {avatarUri ? (
-                  <Image source={{ uri: avatarUri }} style={styles.brandAvatar} />
-                ) : (
-                  <Text style={styles.brandArrow}>{ICON_GLYPHS[icon].glyph}</Text>
-                )}
-              </View>
+              <SafeAvatar
+                uri={avatarUri}
+                size={34}
+                borderRadius={10}
+                backgroundColor={avatarUri ? activeColors.orange : 'rgba(255, 255, 255, 0.22)'}
+                fallbackText={ICON_GLYPHS[icon].glyph}
+                fallbackColor="#ffffff"
+                fallbackFontSize={16}
+              />
               <View style={styles.brandCopy}>
                 <Text style={styles.brand} numberOfLines={1}>LocalDrop</Text>
                 <Text style={styles.brandTag} numberOfLines={1}>{deviceName || 'Direct sharing'}</Text>
@@ -707,7 +726,15 @@ export function DropRoot() {
             >
               <View style={styles.reqHeadRow}>
                 {radar.incomingRequest?.fromAvatar ? (
-                  <Image source={{ uri: radar.incomingRequest.fromAvatar }} style={styles.reqAvatar} />
+                  <SafeAvatar
+                    uri={radar.incomingRequest.fromAvatar}
+                    size={44}
+                    borderRadius={22}
+                    backgroundColor={activeColors.orange}
+                    fallbackText={(radar.incomingRequest.fromName || 'P').slice(0, 1).toUpperCase()}
+                    fallbackColor={activeColors.onAccent}
+                    fallbackFontSize={16}
+                  />
                 ) : null}
                 <View style={styles.reqHeadCopy}>
                   <Eyebrow>Drop request</Eyebrow>
@@ -863,24 +890,6 @@ const styles = StyleSheet.create({
   brandCopy: {
     flex: 1,
     minWidth: 0,
-  },
-  brandBadge: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.22)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  brandAvatar: {
-    width: 34,
-    height: 34,
-  },
-  brandArrow: {
-    color: '#ffffff',
-    fontSize: 16,
-    fontWeight: '700',
   },
   brand: {
     color: '#ffffff',
