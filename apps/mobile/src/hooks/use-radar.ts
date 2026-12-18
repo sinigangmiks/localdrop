@@ -14,12 +14,22 @@ import { PeerImpl } from '../lib/peer';
 
 const NAME_DEBOUNCE_MS = 650;
 
-export function useMobileRadar(deviceName: string, customServer?: string) {
+export function useMobileRadar(
+  deviceName: string,
+  customServer?: string,
+  avatar?: string,
+  initialVisible = true,
+  hapticsEnabled = true,
+) {
   const selfIdRef = useRef<string>(createTransferId());
   const radarRef = useRef<RadarClient | null>(null);
   const activeRoomRef = useRef<RadarRoomInfo | undefined>(undefined);
+  const avatarRef = useRef<string | undefined>(avatar);
+  avatarRef.current = avatar;
+  const hapticsRef = useRef(hapticsEnabled);
+  hapticsRef.current = hapticsEnabled;
   const nameDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [visible, setVisible] = useState(true);
+  const [visible, setVisible] = useState(initialVisible);
   const [status, setStatus] = useState<RadarStatus>('off');
   const [peers, setPeers] = useState<RadarPeer[]>([]);
   const [incomingRequest, setIncomingRequest] = useState<RadarDropRequest | null>(null);
@@ -41,12 +51,13 @@ export function useMobileRadar(deviceName: string, customServer?: string) {
       selfId: selfIdRef.current,
       name: deviceName.trim() || 'Mobile device',
       platform,
+      avatar: avatarRef.current,
       room: activeRoomRef.current,
       peerOptions: getPeerOptions(customServer),
       iceServers,
       onPeers: (next) => setPeers(next),
       onRequest: (req) => {
-        Vibration.vibrate([0, 120, 80, 120]);
+        if (hapticsRef.current) Vibration.vibrate([0, 120, 80, 120]);
         setIncomingRequest(req);
       },
       onStatus: (next) => setStatus(next),
@@ -59,6 +70,10 @@ export function useMobileRadar(deviceName: string, customServer?: string) {
       if (radarRef.current === client) radarRef.current = null;
     };
   }, [customServer, visible]);
+
+  useEffect(() => {
+    radarRef.current?.updateAvatar(avatar);
+  }, [avatar]);
 
   useEffect(() => {
     if (nameDebounceRef.current) clearTimeout(nameDebounceRef.current);

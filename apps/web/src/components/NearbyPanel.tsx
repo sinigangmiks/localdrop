@@ -168,7 +168,13 @@ export function NearbyPanel({
               >
                 <span className="radar-node-pulse" aria-hidden />
                 <span className="radar-node-avatar" aria-hidden>
-                  {hasRoom ? <UsersIcon size={16} /> : peer.name.slice(0, 1).toUpperCase()}
+                  {hasRoom ? (
+                    <UsersIcon size={16} />
+                  ) : peer.avatar ? (
+                    <img src={peer.avatar} alt="" className="radar-node-avatar-img" />
+                  ) : (
+                    peer.name.slice(0, 1).toUpperCase()
+                  )}
                 </span>
                 <span className="radar-node-name">
                   {peer.name}
@@ -193,6 +199,8 @@ export function NearbyPanel({
                 >
                   {selectedPeer.room ? (
                     <UsersIcon size={20} />
+                  ) : selectedPeer.avatar ? (
+                    <img src={selectedPeer.avatar} alt="" className="peer-avatar-img" />
                   ) : (
                     selectedPeer.name.slice(0, 1).toUpperCase()
                   )}

@@ -9,7 +9,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useShareIntent } from 'expo-share-intent';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Animated, Image, Modal, Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { HomeScreen } from './components/HomeScreen';
 import { GearIcon, MoonIcon, SunIcon } from './components/Icons';
@@ -27,37 +27,64 @@ import { platform } from './lib/env';
 import {
   clearLocalDropCache,
   clearStoredAvatar,
+  getAvatarDataUrl,
   getOrAssignStoredDeviceName,
   getStoredAvatarUri,
+  loadStoredPrefs,
   pickAndStoreAvatar,
   saveStoredDeviceName,
+  saveStoredPrefs,
 } from './lib/files';
 import {
+  ACCENT_HEX,
   ICON_GLYPHS,
   buildColors,
   launcherIconForAccent,
   radius,
   space,
   type AccentPreset,
+  type DensityMode,
   type IconStyle,
   type LauncherIconKey,
   type ThemeMode,
+  type ThemePreference,
 } from './theme';
 
 export function DropRoot() {
-  const [mode, setMode] = useState<ThemeMode>('dark');
-  const [accent, setAccent] = useState<AccentPreset>('ember');
+  const initialPrefs = useMemo(() => loadStoredPrefs(), []);
+  const systemScheme = useColorScheme();
+  const [modePref, setModePref] = useState<ThemePreference>(initialPrefs.mode);
+  const mode: ThemeMode = modePref === 'system' ? (systemScheme === 'light' ? 'light' : 'dark') : modePref;
+  const [accent, setAccent] = useState<AccentPreset>(
+    initialPrefs.accent in ACCENT_HEX ? (initialPrefs.accent as AccentPreset) : 'ember',
+  );
   const [icon, setIcon] = useState<IconStyle>('arrows');
-  const [launcherIcon, setLauncherIcon] = useState<LauncherIconKey>('match');
+  const [launcherIcon, setLauncherIcon] = useState<LauncherIconKey>(
+    initialPrefs.launcherIcon as LauncherIconKey,
+  );
+  const [density, setDensity] = useState<DensityMode>(initialPrefs.density);
+  const [hapticsEnabled, setHapticsEnabled] = useState(initialPrefs.hapticsEnabled);
+  const [reducedMotion, setReducedMotion] = useState(initialPrefs.reducedMotion);
   const [avatarUri, setAvatarUri] = useState<string | null>(() => getStoredAvatarUri());
-  const [autoAccept, setAutoAccept] = useState(false);
-  const [autoUpdate, setAutoUpdate] = useState(true);
-  const [customServer, setCustomServer] = useState('');
+  const [avatarDataUrl, setAvatarDataUrl] = useState<string | undefined>(undefined);
+  const [autoAccept, setAutoAccept] = useState(initialPrefs.autoAccept);
+  const [autoUpdate, setAutoUpdate] = useState(initialPrefs.autoUpdate);
+  const [customServer, setCustomServer] = useState(initialPrefs.customServer);
   const [cacheStatus, setCacheStatus] = useState<string | null>(null);
   const [deviceName, setDeviceNameState] = useState(() =>
     getOrAssignStoredDeviceName(generateRandomDeviceName),
   );
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void getAvatarDataUrl().then((url) => {
+      if (active) setAvatarDataUrl(url ?? undefined);
+    });
+    return () => {
+      active = false;
+    };
+  }, [avatarUri]);
 
   const setDeviceName = useCallback((next: string) => {
     const cleaned = next.slice(0, 32);
@@ -72,12 +99,41 @@ export function DropRoot() {
   }, [deviceName]);
 
   const activeColors = useMemo(() => buildColors(mode, accent), [mode, accent]);
-  const toggleTheme = useCallback(() => setMode((m) => (m === 'dark' ? 'light' : 'dark')), []);
+  const toggleTheme = useCallback(
+    () => setModePref((m) => (m === 'dark' || (m === 'system' && mode === 'dark') ? 'light' : 'dark')),
+    [mode],
+  );
 
-  const drop = useDrop(deviceName, customServer, autoAccept);
-  const radar = useMobileRadar(deviceName, customServer);
+  const drop = useDrop(deviceName, customServer, autoAccept, avatarDataUrl, hapticsEnabled);
+  const radar = useMobileRadar(deviceName, customServer, avatarDataUrl, initialPrefs.radarVisible, hapticsEnabled);
   const updates = useAppUpdates(autoUpdate);
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntent();
+
+  useEffect(() => {
+    saveStoredPrefs({
+      mode: modePref,
+      accent,
+      launcherIcon,
+      autoAccept,
+      autoUpdate,
+      radarVisible: radar.visible,
+      customServer,
+      density,
+      hapticsEnabled,
+      reducedMotion,
+    });
+  }, [
+    accent,
+    autoAccept,
+    autoUpdate,
+    customServer,
+    density,
+    hapticsEnabled,
+    launcherIcon,
+    modePref,
+    radar.visible,
+    reducedMotion,
+  ]);
 
   const [scanning, setScanning] = useState(false);
   const [joining, setJoining] = useState(false);
@@ -355,12 +411,14 @@ export function DropRoot() {
       mode,
       accent,
       icon,
+      density,
+      reducedMotion,
       colors: activeColors,
       toggle: toggleTheme,
       setAccent: handleAccentChange,
       setIcon,
     }),
-    [mode, accent, icon, activeColors, toggleTheme, handleAccentChange],
+    [mode, accent, icon, density, reducedMotion, activeColors, toggleTheme, handleAccentChange],
   );
 
   return (
@@ -532,6 +590,8 @@ export function DropRoot() {
                 peerName={drop.peerName}
                 peerCount={drop.peerCount}
                 members={drop.members}
+                deviceName={deviceName}
+                avatarUri={avatarUri}
                 transfers={drop.transfers}
                 messages={drop.messages}
                 connected={connected}
@@ -657,6 +717,14 @@ export function DropRoot() {
           onAutoAcceptChange={setAutoAccept}
           autoUpdate={autoUpdate}
           onAutoUpdateChange={setAutoUpdate}
+          modePref={modePref}
+          onModePrefChange={setModePref}
+          density={density}
+          onDensityChange={setDensity}
+          hapticsEnabled={hapticsEnabled}
+          onHapticsEnabledChange={setHapticsEnabled}
+          reducedMotion={reducedMotion}
+          onReducedMotionChange={setReducedMotion}
           customServer={customServer}
           onCustomServerChange={setCustomServer}
           launcherIcon={launcherIcon}

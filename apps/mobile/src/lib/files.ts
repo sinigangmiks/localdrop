@@ -283,6 +283,18 @@ export async function pickAndStoreAvatar(): Promise<string | null> {
   return `${dest.uri}?t=${Date.now()}`;
 }
 
+export async function getAvatarDataUrl(): Promise<string | null> {
+  try {
+    const file = new File(Paths.document, AVATAR_FILENAME);
+    if (!file.exists) return null;
+    const b64 = await file.base64();
+    if (!b64 || b64.length > 60_000) return null;
+    return `data:image/jpeg;base64,${b64}`;
+  } catch {
+    return null;
+  }
+}
+
 export function clearStoredAvatar(): void {
   try {
     const file = new File(Paths.document, AVATAR_FILENAME);
@@ -315,6 +327,65 @@ export function saveStoredDeviceName(name: string): void {
   try {
     const file = new File(Paths.document, DEVICE_NAME_FILENAME);
     file.write(cleaned);
+  } catch {
+    // Ignore write failure.
+  }
+}
+
+export interface StoredPrefs {
+  mode: 'system' | 'dark' | 'light';
+  accent: string;
+  launcherIcon: string;
+  autoAccept: boolean;
+  autoUpdate: boolean;
+  radarVisible: boolean;
+  customServer: string;
+  density: 'comfortable' | 'compact';
+  hapticsEnabled: boolean;
+  reducedMotion: boolean;
+}
+
+const DEFAULT_PREFS: StoredPrefs = {
+  mode: 'dark',
+  accent: 'ember',
+  launcherIcon: 'match',
+  autoAccept: false,
+  autoUpdate: true,
+  radarVisible: true,
+  customServer: '',
+  density: 'comfortable',
+  hapticsEnabled: true,
+  reducedMotion: false,
+};
+
+const PREFS_FILENAME = 'localdrop-prefs.json';
+
+export function loadStoredPrefs(): StoredPrefs {
+  try {
+    const file = new File(Paths.document, PREFS_FILENAME);
+    if (!file.exists) return { ...DEFAULT_PREFS };
+    const raw = JSON.parse(file.textSync()) as Partial<StoredPrefs>;
+    return {
+      mode: raw.mode === 'system' || raw.mode === 'dark' || raw.mode === 'light' ? raw.mode : DEFAULT_PREFS.mode,
+      accent: typeof raw.accent === 'string' ? raw.accent : DEFAULT_PREFS.accent,
+      launcherIcon: typeof raw.launcherIcon === 'string' ? raw.launcherIcon : DEFAULT_PREFS.launcherIcon,
+      autoAccept: typeof raw.autoAccept === 'boolean' ? raw.autoAccept : DEFAULT_PREFS.autoAccept,
+      autoUpdate: typeof raw.autoUpdate === 'boolean' ? raw.autoUpdate : DEFAULT_PREFS.autoUpdate,
+      radarVisible: typeof raw.radarVisible === 'boolean' ? raw.radarVisible : DEFAULT_PREFS.radarVisible,
+      customServer: typeof raw.customServer === 'string' ? raw.customServer : DEFAULT_PREFS.customServer,
+      density: raw.density === 'compact' ? 'compact' : DEFAULT_PREFS.density,
+      hapticsEnabled: typeof raw.hapticsEnabled === 'boolean' ? raw.hapticsEnabled : DEFAULT_PREFS.hapticsEnabled,
+      reducedMotion: typeof raw.reducedMotion === 'boolean' ? raw.reducedMotion : DEFAULT_PREFS.reducedMotion,
+    };
+  } catch {
+    return { ...DEFAULT_PREFS };
+  }
+}
+
+export function saveStoredPrefs(prefs: StoredPrefs): void {
+  try {
+    const file = new File(Paths.document, PREFS_FILENAME);
+    file.write(JSON.stringify(prefs));
   } catch {
     // Ignore write failure.
   }

@@ -39,8 +39,8 @@ export function playPingTone(): void {
   }
 }
 
-export function sendBrowserNotification(title: string, body: string): void {
-  playPingTone();
+export function sendBrowserNotification(title: string, body: string, soundEnabled = true): void {
+  if (soundEnabled) playPingTone();
   if (!canNotify() || Notification.permission !== 'granted') return;
   try {
     const n = new Notification(title, {

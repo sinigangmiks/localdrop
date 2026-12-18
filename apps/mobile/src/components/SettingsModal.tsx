@@ -20,7 +20,9 @@ import {
   radius,
   space,
   type AccentPreset,
+  type DensityMode,
   type LauncherIconKey,
+  type ThemePreference,
 } from '../theme';
 import { Button, Eyebrow, useTheme } from './ui';
 import { DiceIcon } from './Icons';
@@ -39,6 +41,14 @@ interface SettingsModalProps {
   onAutoAcceptChange: (value: boolean) => void;
   autoUpdate: boolean;
   onAutoUpdateChange: (value: boolean) => void;
+  modePref: ThemePreference;
+  onModePrefChange: (value: ThemePreference) => void;
+  density: DensityMode;
+  onDensityChange: (value: DensityMode) => void;
+  hapticsEnabled: boolean;
+  onHapticsEnabledChange: (value: boolean) => void;
+  reducedMotion: boolean;
+  onReducedMotionChange: (value: boolean) => void;
   customServer: string;
   onCustomServerChange: (value: string) => void;
   launcherIcon: LauncherIconKey;
@@ -94,6 +104,14 @@ export function SettingsModal({
   onAutoAcceptChange,
   autoUpdate,
   onAutoUpdateChange,
+  modePref,
+  onModePrefChange,
+  density,
+  onDensityChange,
+  hapticsEnabled,
+  onHapticsEnabledChange,
+  reducedMotion,
+  onReducedMotionChange,
   customServer,
   onCustomServerChange,
   launcherIcon,
@@ -263,6 +281,74 @@ export function SettingsModal({
 
             {tab === 'appearance' ? (
               <>
+                <View style={styles.group}>
+                  <Text style={[styles.label, { color: colors.muted }]}>Live theme preview</Text>
+                  <View
+                    style={[
+                      styles.previewFrame,
+                      {
+                        backgroundColor: colors.bg,
+                        borderColor: colors.borderStrong,
+                      },
+                    ]}
+                  >
+                    <LinearGradient
+                      colors={[
+                        colors.heroGradient[0],
+                        colors.heroGradient[1],
+                        colors.heroGradient[2],
+                      ]}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={[
+                        styles.previewHeader,
+                        density === 'compact' && styles.previewHeaderCompact,
+                      ]}
+                    >
+                      <View style={styles.previewBrandRow}>
+                        <View style={styles.previewAvatar}>
+                          {avatarUri ? (
+                            <Image source={{ uri: avatarUri }} style={styles.previewAvatarImg} />
+                          ) : (
+                            <Text style={styles.previewAvatarText}>
+                              {(deviceName || 'Y').slice(0, 1).toUpperCase()}
+                            </Text>
+                          )}
+                        </View>
+                        <View>
+                          <Text style={styles.previewTitle} numberOfLines={1}>
+                            {deviceName || 'LocalDrop'}
+                          </Text>
+                          <Text style={styles.previewSub}>Direct P2P · {mode === 'dark' ? 'Dark' : 'Light'}</Text>
+                        </View>
+                      </View>
+                      <View style={[styles.previewCta, { backgroundColor: colors.orange }]}>
+                        <Text style={[styles.previewCtaText, { color: colors.onAccent }]}>Drop</Text>
+                      </View>
+                    </LinearGradient>
+                    <View
+                      style={[
+                        styles.previewBody,
+                        density === 'compact' && styles.previewBodyCompact,
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.previewBubble,
+                          {
+                            backgroundColor: colors.panelStrong,
+                            borderColor: colors.orange,
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.previewBubbleText, { color: colors.text }]} numberOfLines={1}>
+                          Ready to send files directly
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+                </View>
+
                 {/* Visual App Icon Strip inspired by Apple / iOS icon picker */}
                 <View style={styles.group}>
                   <Text style={[styles.label, { color: colors.muted }]}>
@@ -323,30 +409,76 @@ export function SettingsModal({
             <View style={styles.group}>
               <Text style={[styles.label, { color: colors.muted }]}>Appearance mode</Text>
               <View style={styles.segRow}>
-                <Pressable
-                  onPress={() => mode !== 'dark' && toggle()}
-                  style={[
-                    styles.segBtn,
-                    {
-                      borderColor: mode === 'dark' ? colors.orange : colors.borderStrong,
-                      backgroundColor: mode === 'dark' ? colors.panelStrong : colors.inputBg,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.segText, { color: colors.text }]}>🌙 Dark</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => mode !== 'light' && toggle()}
-                  style={[
-                    styles.segBtn,
-                    {
-                      borderColor: mode === 'light' ? colors.orange : colors.borderStrong,
-                      backgroundColor: mode === 'light' ? colors.panelStrong : colors.inputBg,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.segText, { color: colors.text }]}>☀ Light</Text>
-                </Pressable>
+                {(
+                  [
+                    { key: 'system', label: 'System' },
+                    { key: 'dark', label: '🌙 Dark' },
+                    { key: 'light', label: '☀ Light' },
+                  ] as const
+                ).map((item) => {
+                  const selected = modePref === item.key;
+                  return (
+                    <Pressable
+                      key={item.key}
+                      onPress={() => onModePrefChange(item.key)}
+                      style={[
+                        styles.segBtn,
+                        {
+                          borderColor: selected ? colors.orange : colors.borderStrong,
+                          backgroundColor: selected ? colors.panelStrong : colors.inputBg,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.segText, { color: colors.text }]}>{item.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={styles.group}>
+              <Text style={[styles.label, { color: colors.muted }]}>Layout density</Text>
+              <View style={styles.segRow}>
+                {(
+                  [
+                    { key: 'comfortable', label: 'Comfortable' },
+                    { key: 'compact', label: 'Compact' },
+                  ] as const
+                ).map((item) => {
+                  const selected = density === item.key;
+                  return (
+                    <Pressable
+                      key={item.key}
+                      onPress={() => onDensityChange(item.key)}
+                      style={[
+                        styles.segBtn,
+                        {
+                          borderColor: selected ? colors.orange : colors.borderStrong,
+                          backgroundColor: selected ? colors.panelStrong : colors.inputBg,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.segText, { color: colors.text }]}>{item.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={[styles.toggleCard, { borderColor: colors.border, backgroundColor: colors.panel }]}>
+              <View style={styles.toggleRow}>
+                <View style={styles.toggleTextWrap}>
+                  <Text style={[styles.toggleTitle, { color: colors.text }]}>Reduced motion</Text>
+                  <Text style={[styles.toggleSub, { color: colors.muted }]}>
+                    Minimize decorative animations and pulsing indicators.
+                  </Text>
+                </View>
+                <Switch
+                  value={reducedMotion}
+                  onValueChange={onReducedMotionChange}
+                  trackColor={{ false: colors.borderStrong, true: colors.orange }}
+                  thumbColor="#ffffff"
+                />
               </View>
             </View>
 
@@ -407,6 +539,23 @@ export function SettingsModal({
                   <Switch
                     value={autoAccept}
                     onValueChange={onAutoAcceptChange}
+                    trackColor={{ false: colors.borderStrong, true: colors.orange }}
+                    thumbColor="#ffffff"
+                  />
+                </View>
+
+                <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+                <View style={styles.toggleRow}>
+                  <View style={styles.toggleTextWrap}>
+                    <Text style={[styles.toggleTitle, { color: colors.text }]}>Haptic feedback</Text>
+                    <Text style={[styles.toggleSub, { color: colors.muted }]}>
+                      Vibrate on incoming drop offers, requests, and chat messages.
+                    </Text>
+                  </View>
+                  <Switch
+                    value={hapticsEnabled}
+                    onValueChange={onHapticsEnabledChange}
                     trackColor={{ false: colors.borderStrong, true: colors.orange }}
                     thumbColor="#ffffff"
                   />
@@ -729,5 +878,80 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  previewFrame: {
+    borderRadius: radius.md,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  previewHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm + 4,
+    gap: space.sm,
+  },
+  previewHeaderCompact: {
+    paddingVertical: space.sm,
+  },
+  previewBrandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    flex: 1,
+  },
+  previewAvatar: {
+    width: 28,
+    height: 28,
+    borderRadius: 9,
+    backgroundColor: 'rgba(255, 255, 255, 0.24)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  previewAvatarImg: {
+    width: 28,
+    height: 28,
+  },
+  previewAvatarText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  previewTitle: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  previewSub: {
+    color: 'rgba(255, 255, 255, 0.8)',
+    fontSize: 10.5,
+  },
+  previewCta: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+  },
+  previewCtaText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  previewBody: {
+    padding: space.md,
+  },
+  previewBodyCompact: {
+    padding: space.sm,
+  },
+  previewBubble: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs + 3,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  previewBubbleText: {
+    fontSize: 12,
+    fontWeight: '500',
   },
 });

@@ -5,12 +5,20 @@ import type { SessionChatMessage } from '../lib/use-local-drop';
 interface TempChatProps {
   messages: SessionChatMessage[];
   peerName: string | null;
+  selfAvatar?: string;
   connected: boolean;
   onSend: (text: string) => void;
   pastedText?: { text: string; seq: number } | null;
 }
 
-export function TempChat({ messages, peerName, connected, onSend, pastedText }: TempChatProps) {
+export function TempChat({
+  messages,
+  peerName,
+  selfAvatar,
+  connected,
+  onSend,
+  pastedText,
+}: TempChatProps) {
   const [draft, setDraft] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -63,26 +71,39 @@ export function TempChat({ messages, peerName, connected, onSend, pastedText }: 
         </p>
       ) : (
         <ul className="chat-list" ref={listRef}>
-          {messages.map((msg) => (
-            <li key={msg.id} className={`chat-bubble ${msg.sender === 'me' ? 'is-me' : 'is-peer'}`}>
-              <div className="chat-meta">
-                <span>{msg.sender === 'me' ? 'You' : msg.senderName ?? peerName ?? 'Peer'}</span>
-                <span>
-                  {new Date(msg.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                </span>
-              </div>
-              <p className="chat-text">{msg.text}</p>
-              <div className="chat-actions">
-                <button
-                  type="button"
-                  className="link-button chat-copy-btn"
-                  onClick={() => void handleCopy(msg.id, msg.text)}
-                >
-                  {copiedId === msg.id ? '✓ Copied' : 'Copy text'}
-                </button>
-              </div>
-            </li>
-          ))}
+          {messages.map((msg) => {
+            const label = msg.sender === 'me' ? 'You' : msg.senderName ?? peerName ?? 'Peer';
+            const avatar = msg.sender === 'me' ? msg.senderAvatar || selfAvatar : msg.senderAvatar;
+            return (
+              <li key={msg.id} className={`chat-bubble ${msg.sender === 'me' ? 'is-me' : 'is-peer'}`}>
+                <div className="chat-meta">
+                  <span className="chat-author">
+                    {avatar ? (
+                      <img src={avatar} alt="" className="chat-avatar" />
+                    ) : (
+                      <span className="chat-avatar-fallback" aria-hidden>
+                        {label.slice(0, 1).toUpperCase()}
+                      </span>
+                    )}
+                    <span>{label}</span>
+                  </span>
+                  <span>
+                    {new Date(msg.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                </div>
+                <p className="chat-text">{msg.text}</p>
+                <div className="chat-actions">
+                  <button
+                    type="button"
+                    className="link-button chat-copy-btn"
+                    onClick={() => void handleCopy(msg.id, msg.text)}
+                  >
+                    {copiedId === msg.id ? '✓ Copied' : 'Copy text'}
+                  </button>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
 

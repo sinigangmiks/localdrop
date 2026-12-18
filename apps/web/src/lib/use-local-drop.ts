@@ -44,6 +44,7 @@ export interface SessionChatMessage {
   id: string;
   sender: 'me' | 'peer';
   senderName?: string;
+  senderAvatar?: string;
   text: string;
   ts: number;
 }
@@ -89,6 +90,7 @@ export function useLocalDrop(
   displayName?: string,
   customServer?: string,
   autoAccept = false,
+  avatarDataUrl?: string,
 ): LocalDropController {
   const [phase, setPhase] = useState<Phase>('home');
   const [role, setRole] = useState<'host' | 'guest'>('host');
@@ -109,6 +111,8 @@ export function useLocalDrop(
   displayNameRef.current = displayName;
   const autoAcceptRef = useRef(autoAccept);
   autoAcceptRef.current = autoAccept;
+  const avatarRef = useRef(avatarDataUrl);
+  avatarRef.current = avatarDataUrl;
   const idleTimerRef = useRef<number | null>(null);
   const idleWarnTimerRef = useRef<number | null>(null);
 
@@ -428,7 +432,14 @@ export function useLocalDrop(
           touchActivity();
           setMessages((current) => [
             ...current,
-            { id: message.id, sender: 'peer', senderName: message.fromName, text: message.text, ts: message.ts },
+            {
+              id: message.id,
+              sender: 'peer',
+              senderName: message.fromName,
+              senderAvatar: message.fromAvatar,
+              text: message.text,
+              ts: message.ts,
+            },
           ]);
           break;
 
@@ -480,7 +491,7 @@ export function useLocalDrop(
           setStatus(next);
           if (next === 'connected') {
             const label = displayNameRef.current?.trim() || 'Web browser';
-            session.sendControl(createHello(label, 'web', session.selfId));
+            session.sendControl(createHello(label, 'web', session.selfId, avatarRef.current || undefined));
           }
         },
         onControl: handleControl,
@@ -525,8 +536,17 @@ export function useLocalDrop(
     const id = createTransferId();
     const ts = Date.now();
     const label = displayNameRef.current?.trim() || 'Web browser';
-    session.sendControl({ t: 'chat', id, text, ts, fromName: label, fromPeerId: session.selfId });
-    setMessages((current) => [...current, { id, sender: 'me', text, ts }]);
+    const avatar = avatarRef.current || undefined;
+    session.sendControl({
+      t: 'chat',
+      id,
+      text,
+      ts,
+      fromName: label,
+      fromPeerId: session.selfId,
+      fromAvatar: avatar,
+    });
+    setMessages((current) => [...current, { id, sender: 'me', senderAvatar: avatar, text, ts }]);
     touchActivity();
   }, [touchActivity]);
 

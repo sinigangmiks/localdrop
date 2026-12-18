@@ -16,6 +16,7 @@ import {
   space,
   type AccentPreset,
   type AppColors,
+  type DensityMode,
   type IconStyle,
   type ThemeMode,
 } from '../theme';
@@ -24,6 +25,8 @@ interface ThemeContextValue {
   mode: ThemeMode;
   accent: AccentPreset;
   icon: IconStyle;
+  density: DensityMode;
+  reducedMotion: boolean;
   colors: AppColors;
   toggle: () => void;
   setAccent: (accent: AccentPreset) => void;
@@ -34,6 +37,8 @@ const ThemeContext = createContext<ThemeContextValue>({
   mode: 'dark',
   accent: 'ember',
   icon: 'arrows',
+  density: 'comfortable',
+  reducedMotion: false,
   colors: darkColors,
   toggle: () => undefined,
   setAccent: () => undefined,
@@ -63,13 +68,16 @@ export function Button({
   loading = false,
   style,
 }: ButtonProps) {
-  const { colors } = useTheme();
+  const { colors, reducedMotion } = useTheme();
   const isDisabled = disabled || loading;
   const scale = useRef(new Animated.Value(1)).current;
   const sheen = useRef(new Animated.Value(-1)).current;
 
   useEffect(() => {
-    if (variant !== 'primary' || isDisabled) return;
+    if (variant !== 'primary' || isDisabled || reducedMotion) {
+      sheen.setValue(-1);
+      return;
+    }
     const loop = Animated.loop(
       Animated.sequence([
         Animated.delay(2400),
@@ -79,7 +87,7 @@ export function Button({
     );
     loop.start();
     return () => loop.stop();
-  }, [isDisabled, sheen, variant]);
+  }, [isDisabled, reducedMotion, sheen, variant]);
 
   const pressIn = () => {
     if (isDisabled) return;
@@ -184,12 +192,12 @@ export function Eyebrow({ children }: { children: ReactNode }) {
 }
 
 export function StatusDot({ tone }: { tone: 'live' | 'wait' | 'bad' }) {
-  const { colors } = useTheme();
+  const { colors, reducedMotion } = useTheme();
   const pulse = useRef(new Animated.Value(1)).current;
   const bg = tone === 'live' ? colors.live : tone === 'bad' ? colors.red : colors.amber;
 
   useEffect(() => {
-    if (tone === 'bad') {
+    if (tone === 'bad' || reducedMotion) {
       pulse.setValue(1);
       return;
     }
@@ -201,7 +209,7 @@ export function StatusDot({ tone }: { tone: 'live' | 'wait' | 'bad' }) {
     );
     loop.start();
     return () => loop.stop();
-  }, [pulse, tone]);
+  }, [pulse, reducedMotion, tone]);
 
   return <Animated.View style={[styles.dot, { backgroundColor: bg, opacity: pulse }]} />;
 }

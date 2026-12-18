@@ -64,8 +64,13 @@ export default function App() {
   const lastMsgCountRef = useRef(0);
   const lastDoneCountRef = useRef(0);
   const lastNoticeRef = useRef<string | null>(null);
-  const nearby = useNearby(prefs.customServer);
-  const drop = useLocalDrop(nearby.deviceName, prefs.customServer, prefs.autoAccept);
+  const nearby = useNearby(prefs.customServer, prefs.avatarDataUrl);
+  const drop = useLocalDrop(
+    nearby.deviceName,
+    prefs.customServer,
+    prefs.autoAccept,
+    prefs.avatarDataUrl,
+  );
   const connected = drop.status === 'connected';
   const hasPendingTransfer = drop.transfers.some(
     (t) => t.status === 'active' || t.status === 'offered',
@@ -151,15 +156,15 @@ export default function App() {
         nearby.incomingRequest.kind === 'join'
           ? `${nearby.incomingRequest.fromName} wants to join your room.`
           : `${nearby.incomingRequest.fromName} wants to connect and share files.`;
-      sendBrowserNotification(`LocalDrop · ${title}`, body);
+      sendBrowserNotification(`LocalDrop · ${title}`, body, prefs.soundEnabled);
       pushOverNotif({ title, body, tone: 'accent' });
     }
-  }, [nearby.incomingRequest, pushOverNotif]);
+  }, [nearby.incomingRequest, prefs.soundEnabled, pushOverNotif]);
 
   useEffect(() => {
     if (drop.incomingOffer) {
       const body = `${drop.incomingOffer.files.length} file(s) ready to accept.`;
-      sendBrowserNotification('LocalDrop · Incoming files', body);
+      sendBrowserNotification('LocalDrop · Incoming files', body, prefs.soundEnabled);
       pushOverNotif({
         title: 'Incoming files',
         body,
@@ -168,7 +173,7 @@ export default function App() {
         onAction: drop.acceptOffer,
       });
     }
-  }, [drop.acceptOffer, drop.incomingOffer, pushOverNotif]);
+  }, [drop.acceptOffer, drop.incomingOffer, prefs.soundEnabled, pushOverNotif]);
 
   useEffect(() => {
     const noticeText = drop.notice ?? nearby.sentNotice;
@@ -178,21 +183,21 @@ export default function App() {
     }
     if (noticeText === lastNoticeRef.current) return;
     lastNoticeRef.current = noticeText;
-    if (drop.notice) sendBrowserNotification('LocalDrop', noticeText);
+    if (drop.notice) sendBrowserNotification('LocalDrop', noticeText, prefs.soundEnabled);
     pushOverNotif({ title: 'LocalDrop', body: noticeText, tone: 'accent' });
-  }, [drop.notice, nearby.sentNotice, pushOverNotif]);
+  }, [drop.notice, nearby.sentNotice, prefs.soundEnabled, pushOverNotif]);
 
   useEffect(() => {
     if (drop.messages.length > lastMsgCountRef.current) {
       const latest = drop.messages[drop.messages.length - 1];
       if (latest && latest.sender === 'peer') {
         const sender = latest.senderName ?? drop.peerName ?? 'Peer';
-        sendBrowserNotification(`LocalDrop · ${sender}`, latest.text);
+        sendBrowserNotification(`LocalDrop · ${sender}`, latest.text, prefs.soundEnabled);
         pushOverNotif({ title: sender, body: latest.text, tone: 'accent' });
       }
     }
     lastMsgCountRef.current = drop.messages.length;
-  }, [drop.messages, drop.peerName, pushOverNotif]);
+  }, [drop.messages, drop.peerName, prefs.soundEnabled, pushOverNotif]);
 
   useEffect(() => {
     const doneCount = drop.transfers.filter((t) => t.status === 'done').length;
@@ -408,6 +413,8 @@ export default function App() {
                 peerName={drop.peerName}
                 peerCount={drop.peerCount}
                 members={drop.members}
+                selfName={nearby.deviceName}
+                selfAvatar={prefs.avatarDataUrl}
                 transfers={drop.transfers}
                 messages={drop.messages}
                 connected={connected}

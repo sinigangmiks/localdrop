@@ -1,5 +1,5 @@
 import { defaultPeerOptions, type PeerConstructor, type PeerDataConnectionLike, type PeerLike } from './session';
-import type { Platform } from './protocol';
+import { parseAvatar, type Platform } from './protocol';
 import { createTransferId, peerIdForRoom } from './room';
 
 export interface RadarRoomInfo {
@@ -13,6 +13,7 @@ export interface RadarPeer {
   name: string;
   platform: Platform | string;
   lastSeen: number;
+  avatar?: string;
   room?: RadarRoomInfo;
 }
 
@@ -32,6 +33,7 @@ export interface RadarClientOptions {
   selfId: string;
   name: string;
   platform: Platform | string;
+  avatar?: string;
   room?: RadarRoomInfo;
   lobbyCode?: string;
   peerOptions?: Record<string, unknown>;
@@ -42,7 +44,7 @@ export interface RadarClientOptions {
 }
 
 type RadarPacket =
-  | { t: 'radar-hello'; id: string; name: string; platform: string; room?: RadarRoomInfo }
+  | { t: 'radar-hello'; id: string; name: string; platform: string; avatar?: string; room?: RadarRoomInfo }
   | { t: 'radar-roster'; peers: RadarPeer[] }
   | {
       t: 'radar-request';
@@ -75,11 +77,13 @@ function parseRadarPacket(raw: unknown): RadarPacket | null {
     const parsed = JSON.parse(raw) as Partial<RadarPacket>;
     if (!parsed || typeof parsed !== 'object' || typeof parsed.t !== 'string') return null;
     if (parsed.t === 'radar-hello' && typeof parsed.id === 'string' && typeof parsed.name === 'string') {
+      const avatar = parseAvatar(parsed.avatar);
       return {
         t: 'radar-hello',
         id: parsed.id.slice(0, 64),
         name: parsed.name.slice(0, 32),
         platform: typeof parsed.platform === 'string' ? parsed.platform.slice(0, 16) : 'unknown',
+        ...(avatar ? { avatar } : {}),
         room: parseRoomInfo(parsed.room),
       };
     }
@@ -89,11 +93,13 @@ function parseRadarPacket(raw: unknown): RadarPacket | null {
         if (!entry || typeof entry !== 'object') continue;
         const p = entry as Partial<RadarPeer>;
         if (typeof p.id !== 'string' || typeof p.name !== 'string') continue;
+        const avatar = parseAvatar(p.avatar);
         peers.push({
           id: p.id.slice(0, 64),
           name: p.name.slice(0, 32),
           platform: typeof p.platform === 'string' ? p.platform.slice(0, 16) : 'unknown',
           lastSeen: typeof p.lastSeen === 'number' && Number.isFinite(p.lastSeen) ? p.lastSeen : Date.now(),
+          ...(avatar ? { avatar } : {}),
           room: parseRoomInfo(p.room),
         });
       }
@@ -142,6 +148,7 @@ export class RadarClient {
   private readonly options: RadarClientOptions;
   private readonly lobbyId: string;
   private name: string;
+  private avatar: string | undefined;
   private room: RadarRoomInfo | undefined;
   private peer: PeerLike | null = null;
   private hostConn: PeerDataConnectionLike | null = null;
@@ -154,6 +161,7 @@ export class RadarClient {
   constructor(options: RadarClientOptions) {
     this.options = options;
     this.name = options.name;
+    this.avatar = parseAvatar(options.avatar);
     this.room = options.room;
     this.lobbyId = peerIdForRoom(options.lobbyCode ?? 'radar0');
   }
@@ -176,6 +184,11 @@ export class RadarClient {
     this.announceSelf();
   }
 
+  updateAvatar(avatar?: string): void {
+    this.avatar = parseAvatar(avatar);
+    this.announceSelf();
+  }
+
   updateRoom(room?: RadarRoomInfo): void {
     this.room = room;
     this.announceSelf();
@@ -192,6 +205,7 @@ export class RadarClient {
       id: this.options.selfId,
       name: this.name,
       platform: String(this.options.platform),
+      ...(this.avatar ? { avatar: this.avatar } : {}),
       room: this.room,
     });
   }
@@ -297,6 +311,7 @@ export class RadarClient {
             id: this.options.selfId,
             name: this.name,
             platform: String(this.options.platform),
+            ...(this.avatar ? { avatar: this.avatar } : {}),
             room: this.room,
           });
         });
@@ -400,6 +415,7 @@ export class RadarClient {
             name: packet.name,
             platform: packet.platform,
             lastSeen: Date.now(),
+            ...(packet.avatar ? { avatar: packet.avatar } : {}),
             room: packet.room,
           });
           this.broadcastRoster();
@@ -487,6 +503,7 @@ export class RadarClient {
       name: this.name,
       platform: String(this.options.platform),
       lastSeen: Date.now(),
+      ...(this.avatar ? { avatar: this.avatar } : {}),
       room: this.room,
     };
     const deduped = new Map<string, RadarPeer>();

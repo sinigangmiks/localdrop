@@ -1,4 +1,6 @@
 export type ThemeMode = 'dark' | 'light';
+export type ThemePreference = 'system' | 'dark' | 'light';
+export type DensityMode = 'comfortable' | 'compact';
 export type AccentPreset =
   | 'ember'
   | 'solar'
@@ -98,6 +100,10 @@ export const darkColors = {
   panel: '#161110',
   panelStrong: '#221a18',
   inputBg: '#120d0c',
+  surfaceContainerLow: '#120d0c',
+  surfaceContainer: '#161110',
+  surfaceContainerHigh: '#221a18',
+  outlineVariant: 'rgba(255, 255, 255, 0.08)',
   border: 'rgba(255, 255, 255, 0.08)',
   borderStrong: 'rgba(255, 255, 255, 0.16)',
   sheetBg: '#1a1311',
@@ -118,6 +124,10 @@ export const lightColors = {
   panel: '#ffffff',
   panelStrong: '#f3e7e0',
   inputBg: '#f6ede8',
+  surfaceContainerLow: '#f6ede8',
+  surfaceContainer: '#ffffff',
+  surfaceContainerHigh: '#f3e7e0',
+  outlineVariant: 'rgba(34, 19, 16, 0.08)',
   border: 'rgba(34, 19, 16, 0.08)',
   borderStrong: 'rgba(34, 19, 16, 0.16)',
   sheetBg: '#ffffff',
@@ -146,6 +156,10 @@ export function buildColors(mode: ThemeMode, accent: AccentPreset): AppColors {
       panel: mode === 'dark' ? '#111a2e' : '#ffffff',
       panelStrong: mode === 'dark' ? '#1b2742' : '#e2ecff',
       inputBg: mode === 'dark' ? '#0d1425' : '#f1f5f9',
+      surfaceContainerLow: mode === 'dark' ? '#0d1425' : '#f1f5f9',
+      surfaceContainer: mode === 'dark' ? '#111a2e' : '#ffffff',
+      surfaceContainerHigh: mode === 'dark' ? '#1b2742' : '#e2ecff',
+      outlineVariant: mode === 'dark' ? 'rgba(255, 255, 255, 0.10)' : 'rgba(15, 23, 42, 0.08)',
       border: mode === 'dark' ? 'rgba(255, 255, 255, 0.10)' : 'rgba(15, 23, 42, 0.08)',
       borderStrong: mode === 'dark' ? 'rgba(255, 255, 255, 0.20)' : 'rgba(15, 23, 42, 0.18)',
       sheetBg: mode === 'dark' ? '#131d33' : '#ffffff',
@@ -166,6 +180,10 @@ export function buildColors(mode: ThemeMode, accent: AccentPreset): AppColors {
       panel: mode === 'dark' ? '#141417' : '#ffffff',
       panelStrong: mode === 'dark' ? '#1f1f24' : '#e4e4e7',
       inputBg: mode === 'dark' ? '#0d0d10' : '#fafafa',
+      surfaceContainerLow: mode === 'dark' ? '#0d0d10' : '#fafafa',
+      surfaceContainer: mode === 'dark' ? '#141417' : '#ffffff',
+      surfaceContainerHigh: mode === 'dark' ? '#1f1f24' : '#e4e4e7',
+      outlineVariant: mode === 'dark' ? 'rgba(255, 255, 255, 0.10)' : 'rgba(9, 9, 11, 0.10)',
       border: mode === 'dark' ? 'rgba(255, 255, 255, 0.12)' : 'rgba(9, 9, 11, 0.12)',
       borderStrong: mode === 'dark' ? 'rgba(255, 255, 255, 0.24)' : 'rgba(9, 9, 11, 0.24)',
       sheetBg: mode === 'dark' ? '#141417' : '#ffffff',

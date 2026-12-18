@@ -54,6 +54,7 @@ export interface SessionChatMessage {
   id: string;
   sender: 'me' | 'peer';
   senderName?: string;
+  senderAvatar?: string;
   text: string;
   ts: number;
 }
@@ -99,7 +100,13 @@ interface UseDropResult {
   dismissNotice: () => void;
 }
 
-export function useDrop(displayName?: string, customServer?: string, autoAccept = false): UseDropResult {
+export function useDrop(
+  displayName?: string,
+  customServer?: string,
+  autoAccept = false,
+  avatar?: string,
+  hapticsEnabled = true,
+): UseDropResult {
   const [phase, setPhase] = useState<'home' | 'room'>('home');
   const [role, setRole] = useState<'host' | 'guest'>('host');
   const [code, setCode] = useState('');
@@ -127,6 +134,10 @@ export function useDrop(displayName?: string, customServer?: string, autoAccept 
   const receivedRecordsRef = useRef<Record<string, ReceivedFileRecord[]>>({});
   const displayNameRef = useRef(displayName);
   displayNameRef.current = displayName;
+  const avatarRef = useRef(avatar);
+  avatarRef.current = avatar;
+  const hapticsRef = useRef(hapticsEnabled);
+  hapticsRef.current = hapticsEnabled;
   const autoAcceptRef = useRef(autoAccept);
   autoAcceptRef.current = autoAccept;
   const membersRef = useRef<GroupMember[]>([]);
@@ -323,7 +334,7 @@ export function useDrop(displayName?: string, customServer?: string, autoAccept 
               reason: 'superseded',
             });
           }
-          Vibration.vibrate([0, 100, 60, 100]);
+          if (hapticsRef.current) Vibration.vibrate([0, 100, 60, 100]);
           incomingRef.current = message;
           setIncomingOffer(message);
           break;
@@ -385,16 +396,23 @@ export function useDrop(displayName?: string, customServer?: string, autoAccept 
 
         case 'request-drop':
           touchActivityRef.current();
-          Vibration.vibrate([0, 100, 60, 100]);
+          if (hapticsRef.current) Vibration.vibrate([0, 100, 60, 100]);
           setNotice(`${message.fromName} requested you to send a file.`);
           break;
 
         case 'chat':
           touchActivityRef.current();
-          Vibration.vibrate(40);
+          if (hapticsRef.current) Vibration.vibrate(40);
           setMessages((current) => [
             ...current,
-            { id: message.id, sender: 'peer', senderName: message.fromName, text: message.text, ts: message.ts },
+            {
+              id: message.id,
+              sender: 'peer',
+              senderName: message.fromName,
+              senderAvatar: message.fromAvatar,
+              text: message.text,
+              ts: message.ts,
+            },
           ]);
           break;
 
@@ -441,7 +459,7 @@ export function useDrop(displayName?: string, customServer?: string, autoAccept 
             const fallback =
               platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android phone' : 'Mobile device';
             const label = displayNameRef.current?.trim() || fallback;
-            session.sendControl(createHello(label, platform, session.selfId));
+            session.sendControl(createHello(label, platform, session.selfId, avatarRef.current));
           }
         },
         onControl: handleControl,
@@ -450,7 +468,7 @@ export function useDrop(displayName?: string, customServer?: string, autoAccept 
           setError(sessionError.message);
         },
         onGroupRequest: (count) => {
-          Vibration.vibrate([0, 90, 50, 90]);
+          if (hapticsRef.current) Vibration.vibrate([0, 90, 50, 90]);
           setPendingGroupCount(count);
         },
         onPeersChange: (count) => {
@@ -612,8 +630,19 @@ export function useDrop(displayName?: string, customServer?: string, autoAccept 
     const fallback =
       platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android phone' : 'Mobile device';
     const label = displayNameRef.current?.trim() || fallback;
-    session.sendControl({ t: 'chat', id, text, ts, fromName: label, fromPeerId: session.selfId });
-    setMessages((current) => [...current, { id, sender: 'me', text, ts }]);
+    session.sendControl({
+      t: 'chat',
+      id,
+      text,
+      ts,
+      fromName: label,
+      fromPeerId: session.selfId,
+      fromAvatar: avatarRef.current,
+    });
+    setMessages((current) => [
+      ...current,
+      { id, sender: 'me', senderAvatar: avatarRef.current, text, ts },
+    ]);
     touchActivity();
   }, [touchActivity]);
 

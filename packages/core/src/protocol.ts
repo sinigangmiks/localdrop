@@ -18,6 +18,7 @@ export interface HelloMessage {
   name: string;
   platform: Platform;
   peerId?: string;
+  avatar?: string;
 }
 
 export interface OfferMessage {
@@ -91,12 +92,14 @@ export interface ChatMessage {
   ts: number;
   fromName?: string;
   fromPeerId?: string;
+  fromAvatar?: string;
 }
 
 export interface GroupMember {
   id: string;
   name: string;
   platform: Platform;
+  avatar?: string;
 }
 
 export interface RosterMessage {
@@ -122,8 +125,25 @@ export function encodeControl(message: ControlMessage): string {
   return JSON.stringify(message);
 }
 
-export function createHello(name: string, platform: Platform, peerId?: string): HelloMessage {
-  return peerId ? { t: 'hello', v: PROTOCOL_VERSION, name, platform, peerId } : { t: 'hello', v: PROTOCOL_VERSION, name, platform };
+export const MAX_AVATAR_LENGTH = 65_536;
+
+export function parseAvatar(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  if (!value.startsWith('data:image/') || value.length > MAX_AVATAR_LENGTH) return undefined;
+  return value;
+}
+
+export function createHello(
+  name: string,
+  platform: Platform,
+  peerId?: string,
+  avatar?: string,
+): HelloMessage {
+  const msg: HelloMessage = { t: 'hello', v: PROTOCOL_VERSION, name, platform };
+  if (peerId) msg.peerId = peerId;
+  const validAvatar = parseAvatar(avatar);
+  if (validAvatar) msg.avatar = validAvatar;
+  return msg;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -179,6 +199,8 @@ export function parseControl(raw: string): ControlMessage | null {
         : 'unknown';
       const msg: HelloMessage = { t: 'hello', v: parsed.v, name: parsed.name.slice(0, 64), platform };
       if (isString(parsed.peerId)) msg.peerId = parsed.peerId.slice(0, 64);
+      const avatar = parseAvatar(parsed.avatar);
+      if (avatar) msg.avatar = avatar;
       return msg;
     }
     case 'offer': {
@@ -280,6 +302,8 @@ export function parseControl(raw: string): ControlMessage | null {
       };
       if (isString(parsed.fromName)) msg.fromName = parsed.fromName.slice(0, 64);
       if (isString(parsed.fromPeerId)) msg.fromPeerId = parsed.fromPeerId.slice(0, 64);
+      const fromAvatar = parseAvatar(parsed.fromAvatar);
+      if (fromAvatar) msg.fromAvatar = fromAvatar;
       return msg;
     }
     case 'roster': {
@@ -290,7 +314,10 @@ export function parseControl(raw: string): ControlMessage | null {
         const platform = PLATFORMS.includes(p.platform as Platform)
           ? (p.platform as Platform)
           : 'unknown';
-        peers.push({ id: p.id.slice(0, 64), name: p.name.slice(0, 64), platform });
+        const member: GroupMember = { id: p.id.slice(0, 64), name: p.name.slice(0, 64), platform };
+        const avatar = parseAvatar(p.avatar);
+        if (avatar) member.avatar = avatar;
+        peers.push(member);
       }
       return { t: 'roster', peers };
     }

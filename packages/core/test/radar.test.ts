@@ -189,4 +189,49 @@ describe('RadarClient', () => {
     b2.stop();
     b3.stop();
   });
+
+  it('propagates and updates peer avatars across radar host and guests', async () => {
+    FakeRadarPeer.hosts.clear();
+    const avatarA = 'data:image/png;base64,AAA=';
+    const avatarB1 = 'data:image/jpeg;base64,BBB=';
+    const avatarB2 = 'data:image/webp;base64,CCC=';
+    let peersA: RadarPeer[] = [];
+    let peersB: RadarPeer[] = [];
+
+    const a = new RadarClient({
+      Peer,
+      selfId: 'dev-a',
+      name: 'Phone A',
+      platform: 'android',
+      avatar: avatarA,
+      onPeers: (p) => {
+        peersA = p;
+      },
+    });
+    const b = new RadarClient({
+      Peer,
+      selfId: 'dev-b',
+      name: 'Laptop B',
+      platform: 'web',
+      avatar: avatarB1,
+      onPeers: (p) => {
+        peersB = p;
+      },
+    });
+
+    a.start();
+    await settle();
+    b.start();
+    await settle();
+
+    expect(peersA[0]?.avatar).toBe(avatarB1);
+    expect(peersB[0]?.avatar).toBe(avatarA);
+
+    b.updateAvatar(avatarB2);
+    await settle();
+    expect(peersA[0]?.avatar).toBe(avatarB2);
+
+    a.stop();
+    b.stop();
+  });
 });

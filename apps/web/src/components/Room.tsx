@@ -15,6 +15,8 @@ interface RoomProps {
   peerName: string | null;
   peerCount: number;
   members: GroupMember[];
+  selfName?: string;
+  selfAvatar?: string;
   transfers: TransferView[];
   messages: SessionChatMessage[];
   connected: boolean;
@@ -39,6 +41,8 @@ export function Room({
   peerName,
   peerCount,
   members,
+  selfName,
+  selfAvatar,
   transfers,
   messages,
   connected,
@@ -160,6 +164,12 @@ export function Room({
     };
   }, [connected, onSendFiles, targetPeerId]);
 
+function formatPlatform(platform?: string): string {
+  if (!platform || platform === 'unknown') return 'Device';
+  if (platform === 'ios') return 'iOS';
+  return platform.charAt(0).toUpperCase() + platform.slice(1);
+}
+
   const hint = connected
     ? 'or click to browse — any file type, any size'
     : status === 'reconnecting'
@@ -260,11 +270,49 @@ export function Room({
               role={role}
               autoCopy={autoCopyCode}
             />
+
+            <div className="room-participants" aria-label="In this room">
+              <div className="room-participants-head">
+                <span className="eyebrow">In this room</span>
+                <span className="room-participants-count">{members.length + 1}</span>
+              </div>
+              <ul className="participant-list">
+                <li className="participant-chip">
+                  {selfAvatar ? (
+                    <img src={selfAvatar} alt="" className="participant-avatar" />
+                  ) : (
+                    <span className="participant-avatar-fallback" aria-hidden>
+                      {(selfName || 'Y').slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                  <span className="participant-name">{selfName || 'You'}</span>
+                  <span className="participant-badge">Web</span>
+                  {role === 'host' && <span className="participant-badge is-host">Host</span>}
+                </li>
+                {members.map((m, index) => (
+                  <li key={m.id} className="participant-chip">
+                    {m.avatar ? (
+                      <img src={m.avatar} alt="" className="participant-avatar" />
+                    ) : (
+                      <span className="participant-avatar-fallback" aria-hidden>
+                        {m.name.slice(0, 1).toUpperCase()}
+                      </span>
+                    )}
+                    <span className="participant-name">{m.name}</span>
+                    <span className="participant-badge">{formatPlatform(m.platform)}</span>
+                    {role === 'guest' && index === 0 && (
+                      <span className="participant-badge is-host">Host</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
 
           <TempChat
             messages={messages}
             peerName={peerName}
+            selfAvatar={selfAvatar}
             connected={connected}
             onSend={onSendChat}
             pastedText={pastedText}

@@ -14,6 +14,7 @@ export interface NearbyPeer {
   id: string;
   name: string;
   platform: string;
+  avatar?: string;
   lastSeen: number;
   room?: RadarRoomInfo;
 }
@@ -28,7 +29,7 @@ export interface DropRequest {
 }
 
 type DiscoveryPacket =
-  | { type: 'presence'; id: string; name: string; platform: string; room?: RadarRoomInfo; ts: number }
+  | { type: 'presence'; id: string; name: string; platform: string; avatar?: string; room?: RadarRoomInfo; ts: number }
   | { type: 'leave'; id: string }
   | {
       type: 'request-drop';
@@ -95,8 +96,10 @@ function readStoredVisible(): boolean {
   return true;
 }
 
-export function useNearby(customServer?: string) {
+export function useNearby(customServer?: string, avatarDataUrl?: string) {
   const selfIdRef = useRef<string>(createTransferId());
+  const avatarRef = useRef(avatarDataUrl);
+  avatarRef.current = avatarDataUrl;
   const channelRef = useRef<BroadcastChannel | null>(null);
   const radarRef = useRef<RadarClient | null>(null);
   const [deviceName, setDeviceNameState] = useState<string>(readStoredName);
@@ -171,10 +174,16 @@ export function useNearby(customServer?: string) {
       id: selfIdRef.current,
       name: label,
       platform: 'Web',
+      avatar: avatarRef.current || undefined,
       room: activeRoomRef.current,
       ts: Date.now(),
     } satisfies DiscoveryPacket);
   }, [deviceName, visible]);
+
+  useEffect(() => {
+    radarRef.current?.updateAvatar(avatarDataUrl || undefined);
+    announceLocal();
+  }, [announceLocal, avatarDataUrl]);
 
   const setActiveRoom = useCallback(
     (room?: RadarRoomInfo) => {
@@ -202,6 +211,7 @@ export function useNearby(customServer?: string) {
             id: data.id,
             name: data.name,
             platform: data.platform,
+            avatar: data.avatar,
             room: data.room,
             lastSeen: Date.now(),
           });
@@ -261,6 +271,7 @@ export function useNearby(customServer?: string) {
       selfId: selfIdRef.current,
       name: deviceName.trim() || detectDefaultName(),
       platform: 'Web',
+      avatar: avatarRef.current || undefined,
       room: activeRoomRef.current,
       peerOptions: getPeerOptions(customServer),
       iceServers,
@@ -284,6 +295,7 @@ export function useNearby(customServer?: string) {
         id: p.id,
         name: p.name,
         platform: String(p.platform),
+        avatar: p.avatar,
         room: p.room,
         lastSeen: p.lastSeen,
       });

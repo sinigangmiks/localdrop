@@ -81,6 +81,42 @@ describe('control messages', () => {
     const decoded = parseControl('{"t":"cancel","transferId":"abc","reason":"x","evil":true}');
     expect(decoded).toEqual({ t: 'cancel', transferId: 'abc', reason: 'x' });
   });
+
+  it('validates and round-trips avatar fields on hello, chat, and roster', () => {
+    const validAvatar = 'data:image/png;base64,iVBORw0KGgo=';
+    const hello = parseControl(
+      JSON.stringify({ t: 'hello', v: 1, name: 'Ada', platform: 'web', avatar: validAvatar }),
+    );
+    expect(hello).toEqual({ t: 'hello', v: 1, name: 'Ada', platform: 'web', avatar: validAvatar });
+
+    const invalidHello = parseControl(
+      JSON.stringify({ t: 'hello', v: 1, name: 'Ada', platform: 'web', avatar: 'https://evil.test/x.png' }),
+    );
+    expect(invalidHello).toEqual({ t: 'hello', v: 1, name: 'Ada', platform: 'web' });
+
+    const oversizedAvatar = `data:image/png;base64,${'a'.repeat(65_536)}`;
+    const chat = parseControl(
+      JSON.stringify({ t: 'chat', id: 'c1', text: 'hi', ts: 1, fromAvatar: validAvatar }),
+    );
+    expect(chat).toEqual({ t: 'chat', id: 'c1', text: 'hi', ts: 1, fromAvatar: validAvatar });
+
+    const roster = parseControl(
+      JSON.stringify({
+        t: 'roster',
+        peers: [
+          { id: 'p1', name: 'A', platform: 'web', avatar: validAvatar },
+          { id: 'p2', name: 'B', platform: 'ios', avatar: oversizedAvatar },
+        ],
+      }),
+    );
+    expect(roster).toEqual({
+      t: 'roster',
+      peers: [
+        { id: 'p1', name: 'A', platform: 'web', avatar: validAvatar },
+        { id: 'p2', name: 'B', platform: 'ios' },
+      ],
+    });
+  });
 });
 
 describe('binary frames', () => {

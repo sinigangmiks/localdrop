@@ -221,7 +221,9 @@ export function RadarCard({
                       },
                     ]}
                   >
-                    {hasRoom ? (
+                    {peer.avatar ? (
+                      <Image source={{ uri: peer.avatar }} style={styles.avatarImg} />
+                    ) : hasRoom ? (
                       <UsersIcon color="#ffffff" size={14} />
                     ) : (
                       <Text style={styles.avatarText}>{peer.name.slice(0, 1).toUpperCase()}</Text>
@@ -245,7 +247,9 @@ export function RadarCard({
         <View style={[styles.inspector, { borderColor: colors.borderStrong, backgroundColor: colors.inputBg }]}>
           <View style={styles.inspectorRow}>
             <View style={[styles.avatarLg, { backgroundColor: colors.orange }]}>
-              {selected.room ? (
+              {selected.avatar ? (
+                <Image source={{ uri: selected.avatar }} style={styles.avatarLgImg} />
+              ) : selected.room ? (
                 <UsersIcon color="#ffffff" size={18} />
               ) : (
                 <Text style={styles.avatarLgText}>{selected.name.slice(0, 1).toUpperCase()}</Text>
@@ -388,6 +392,12 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarImg: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
   },
   avatarText: {
     color: '#ffffff',
@@ -400,6 +410,12 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarLgImg: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
   },
   avatarLgText: {
     color: '#ffffff',

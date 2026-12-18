@@ -1,5 +1,11 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
-import type { AccentPreset, IconStyle, ThemeMode, UserPreferences } from '../lib/use-preferences';
+import type {
+  AccentPreset,
+  DensityMode,
+  IconStyle,
+  ThemePreference,
+  UserPreferences,
+} from '../lib/use-preferences';
 import { DiceIcon } from './Icons';
 
 interface CustomizeModalProps {
@@ -38,9 +44,15 @@ const ACCENTS: { id: AccentPreset; label: string; swatch: string }[] = [
   { id: 'sunset', label: 'Dusk Rose', swatch: 'linear-gradient(135deg, #fb7185, #e11d48)' },
 ];
 
-const THEMES: { id: ThemeMode; label: string }[] = [
+const THEMES: { id: ThemePreference; label: string }[] = [
+  { id: 'system', label: 'System' },
   { id: 'dark', label: 'Dark' },
   { id: 'light', label: 'Light' },
+];
+
+const DENSITIES: { id: DensityMode; label: string }[] = [
+  { id: 'comfortable', label: 'Comfortable' },
+  { id: 'compact', label: 'Compact' },
 ];
 
 function resizeAvatarToDataUrl(file: File): Promise<string> {
@@ -49,7 +61,7 @@ function resizeAvatarToDataUrl(file: File): Promise<string> {
     const img = new Image();
     img.onload = () => {
       try {
-        const size = 128;
+        const size = 72;
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
@@ -64,7 +76,7 @@ function resizeAvatarToDataUrl(file: File): Promise<string> {
         const sy = (img.naturalHeight - side) / 2;
         ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
         URL.revokeObjectURL(url);
-        resolve(canvas.toDataURL('image/jpeg', 0.84));
+        resolve(canvas.toDataURL('image/jpeg', 0.78));
       } catch (err) {
         URL.revokeObjectURL(url);
         reject(err);
@@ -308,18 +320,39 @@ export function CustomizeModal({
 
           {tab === 'appearance' && (
             <div className="pref-panel fade-in">
-              <div className="pref-preview-card">
-                <div className="pref-preview-head">
-                  <BrandIcon style={prefs.icon} size={34} />
-                  <div>
-                    <div className="pref-preview-title">LocalDrop</div>
-                    <div className="pref-preview-sub">
-                      {ACCENTS.find((a) => a.id === prefs.accent)?.label} ·{' '}
-                      {prefs.theme === 'dark' ? 'Dark' : 'Light'}
+              <div className="pref-mini-app" aria-label="Live theme preview">
+                <div className="pref-mini-header">
+                  <div className="pref-mini-brand">
+                    {prefs.avatarDataUrl ? (
+                      <img src={prefs.avatarDataUrl} alt="" className="pref-mini-avatar" />
+                    ) : (
+                      <BrandIcon style={prefs.icon} size={26} />
+                    )}
+                    <div>
+                      <div className="pref-mini-title">{deviceName || 'Your device'}</div>
+                      <div className="pref-mini-sub">
+                        {ACCENTS.find((a) => a.id === prefs.accent)?.label} ·{' '}
+                        {prefs.themeMode === 'system'
+                          ? `System (${prefs.theme})`
+                          : prefs.theme === 'dark'
+                            ? 'Dark'
+                            : 'Light'}{' '}
+                        · {prefs.density === 'compact' ? 'Compact' : 'Comfortable'}
+                      </div>
                     </div>
                   </div>
+                  <span className="pref-mini-pill">Preview</span>
                 </div>
-                <span className="pref-preview-pill">Live theme preview</span>
+
+                <div className="pref-mini-body">
+                  <div className="pref-mini-card">
+                    <span className="pref-mini-card-label">Direct P2P ready</span>
+                    <span className="pref-mini-btn">Send files</span>
+                  </div>
+                  <div className="pref-mini-bubble">
+                    <span>Ready to drop!</span>
+                  </div>
+                </div>
               </div>
 
               <div className="pref-group">
@@ -329,13 +362,50 @@ export function CustomizeModal({
                     <button
                       key={item.id}
                       type="button"
-                      className={`theme-seg-btn ${prefs.theme === item.id ? 'is-active' : ''}`}
-                      onClick={() => onUpdate({ theme: item.id })}
+                      className={`theme-seg-btn ${prefs.themeMode === item.id ? 'is-active' : ''}`}
+                      onClick={() => onUpdate({ themeMode: item.id })}
                     >
                       {item.label}
                     </button>
                   ))}
                 </div>
+              </div>
+
+              <div className="pref-group">
+                <span className="pref-label">Layout density</span>
+                <div className="theme-segment" role="group" aria-label="Layout density">
+                  {DENSITIES.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`theme-seg-btn ${prefs.density === item.id ? 'is-active' : ''}`}
+                      onClick={() => onUpdate({ density: item.id })}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pref-toggle-row">
+                <div>
+                  <div className="pref-toggle-title">Reduced motion</div>
+                  <div className="pref-toggle-hint">
+                    Minimize animations and transitions across the app.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={prefs.reducedMotion}
+                  aria-label="Reduced motion"
+                  className={`switch ${prefs.reducedMotion ? 'is-on' : ''}`}
+                  onClick={() => onUpdate({ reducedMotion: !prefs.reducedMotion })}
+                >
+                  <span className="switch-track">
+                    <span className="switch-thumb" />
+                  </span>
+                </button>
               </div>
 
               <div className="pref-group">
@@ -425,6 +495,27 @@ export function CustomizeModal({
                   aria-label="Auto-copy room code"
                   className={`switch ${prefs.autoCopyCode ? 'is-on' : ''}`}
                   onClick={() => onUpdate({ autoCopyCode: !prefs.autoCopyCode })}
+                >
+                  <span className="switch-track">
+                    <span className="switch-thumb" />
+                  </span>
+                </button>
+              </div>
+
+              <div className="pref-toggle-row">
+                <div>
+                  <div className="pref-toggle-title">Notification sound</div>
+                  <div className="pref-toggle-hint">
+                    Play a subtle chime for incoming drops, requests, and chat messages.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={prefs.soundEnabled}
+                  aria-label="Notification sound"
+                  className={`switch ${prefs.soundEnabled ? 'is-on' : ''}`}
+                  onClick={() => onUpdate({ soundEnabled: !prefs.soundEnabled })}
                 >
                   <span className="switch-track">
                     <span className="switch-thumb" />

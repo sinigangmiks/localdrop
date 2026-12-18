@@ -2,6 +2,7 @@ import { formatRoomCode, roomJoinUrl, type GroupMember, type SessionStatus } fro
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -12,7 +13,7 @@ import {
   View,
 } from 'react-native';
 import type { SessionChatMessage } from '../hooks/use-drop';
-import { webAppUrl } from '../lib/env';
+import { platform, webAppUrl } from '../lib/env';
 import type { TransferView } from '../lib/types';
 import { radius, space } from '../theme';
 import { QrMatrix } from './QrMatrix';
@@ -26,6 +27,8 @@ interface RoomScreenProps {
   peerName: string | null;
   peerCount: number;
   members: GroupMember[];
+  deviceName?: string;
+  avatarUri?: string | null;
   transfers: TransferView[];
   messages: SessionChatMessage[];
   connected: boolean;
@@ -69,6 +72,8 @@ export function RoomScreen({
   peerName,
   peerCount,
   members,
+  deviceName,
+  avatarUri,
   transfers,
   messages,
   connected,
@@ -85,7 +90,8 @@ export function RoomScreen({
   onReconnect,
   onLeave,
 }: RoomScreenProps) {
-  const { colors } = useTheme();
+  const { colors, density } = useTheme();
+  const compact = density === 'compact';
   const [chatDraft, setChatDraft] = useState('');
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [targetPeerId, setTargetPeerId] = useState<string>('all');
@@ -151,7 +157,7 @@ export function RoomScreen({
     >
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, compact && styles.contentCompact]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
@@ -228,6 +234,87 @@ export function RoomScreen({
         </View>
 
         {error ? <Text style={[styles.error, { color: colors.red }]}>{error}</Text> : null}
+
+        {connected ? (
+          <View style={[styles.participantsWrap, { borderTopColor: colors.border }]}>
+            <Text style={[styles.participantsLabel, { color: colors.muted }]}>
+              In this room ({members.length + 1})
+            </Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.participantsStrip}
+            >
+              <View
+                style={[
+                  styles.participantPill,
+                  { borderColor: colors.orange, backgroundColor: colors.panelStrong },
+                ]}
+              >
+                <View style={[styles.participantAvatar, { backgroundColor: colors.orange }]}>
+                  {avatarUri ? (
+                    <Image source={{ uri: avatarUri }} style={styles.participantAvatarImg} />
+                  ) : (
+                    <Text style={[styles.participantInitial, { color: colors.onAccent }]}>
+                      {(deviceName || 'Y').slice(0, 1).toUpperCase()}
+                    </Text>
+                  )}
+                </View>
+                <Text style={[styles.participantName, { color: colors.text }]} numberOfLines={1}>
+                  {deviceName ? `${deviceName} (You)` : 'You'}
+                </Text>
+                <Text style={[styles.participantBadge, { color: colors.muted }]}>
+                  {platform === 'ios' ? 'iOS' : platform === 'android' ? 'Android' : 'Mobile'}
+                </Text>
+                {role === 'host' ? (
+                  <View style={[styles.hostTag, { backgroundColor: colors.orange }]}>
+                    <Text style={[styles.hostTagText, { color: colors.onAccent }]}>Host</Text>
+                  </View>
+                ) : null}
+              </View>
+
+              {members.map((m, idx) => {
+                const isMemberHost = role === 'guest' && idx === 0;
+                const pLabel =
+                  m.platform === 'ios'
+                    ? 'iOS'
+                    : m.platform === 'android'
+                      ? 'Android'
+                      : m.platform === 'web'
+                        ? 'Web'
+                        : 'Peer';
+                return (
+                  <View
+                    key={m.id}
+                    style={[
+                      styles.participantPill,
+                      { borderColor: colors.borderStrong, backgroundColor: colors.inputBg },
+                    ]}
+                  >
+                    <View style={[styles.participantAvatar, { backgroundColor: colors.panelStrong }]}>
+                      {m.avatar ? (
+                        <Image source={{ uri: m.avatar }} style={styles.participantAvatarImg} />
+                      ) : (
+                        <Text style={[styles.participantInitial, { color: colors.text }]}>
+                          {m.name.slice(0, 1).toUpperCase()}
+                        </Text>
+                      )}
+                    </View>
+                    <Text style={[styles.participantName, { color: colors.text }]} numberOfLines={1}>
+                      {m.name}
+                    </Text>
+                    <Text style={[styles.participantBadge, { color: colors.muted }]}>{pLabel}</Text>
+                    {isMemberHost ? (
+                      <View style={[styles.hostTag, { backgroundColor: colors.orange }]}>
+                        <Text style={[styles.hostTagText, { color: colors.onAccent }]}>Host</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                );
+              })}
+            </ScrollView>
+          </View>
+        ) : null}
       </Card>
 
       {notice ? (
@@ -336,6 +423,8 @@ export function RoomScreen({
           <View style={styles.chatList}>
             {messages.map((msg) => {
               const isMe = msg.sender === 'me';
+              const senderLabel = isMe ? 'You' : msg.senderName ?? peerName ?? 'Peer';
+              const bubbleAvatar = isMe ? avatarUri : msg.senderAvatar;
               return (
                 <View
                   key={msg.id}
@@ -348,9 +437,18 @@ export function RoomScreen({
                     },
                   ]}
                 >
-                  <Text style={[styles.chatSender, { color: colors.muted }]}>
-                    {isMe ? 'You' : msg.senderName ?? peerName ?? 'Peer'}
-                  </Text>
+                  <View style={styles.chatHeader}>
+                    <View style={[styles.chatAvatar, { backgroundColor: isMe ? colors.orange : colors.panel }]}>
+                      {bubbleAvatar ? (
+                        <Image source={{ uri: bubbleAvatar }} style={styles.chatAvatarImg} />
+                      ) : (
+                        <Text style={[styles.chatAvatarText, { color: isMe ? colors.onAccent : colors.text }]}>
+                          {senderLabel.slice(0, 1).toUpperCase()}
+                        </Text>
+                      )}
+                    </View>
+                    <Text style={[styles.chatSender, { color: colors.muted }]}>{senderLabel}</Text>
+                  </View>
                   <Text style={[styles.chatText, { color: colors.text }]}>{msg.text}</Text>
                   <Pressable onPress={() => void handleCopyMessage(msg.id, msg.text)} hitSlop={8}>
                     <Text style={[styles.chatCopy, { color: colors.orange }]}>
@@ -440,6 +538,69 @@ const styles = StyleSheet.create({
   content: {
     gap: space.lg,
     paddingBottom: space.xxl,
+  },
+  contentCompact: {
+    gap: space.md,
+  },
+  participantsWrap: {
+    marginTop: space.md,
+    paddingTop: space.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    gap: space.xs + 2,
+  },
+  participantsLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  participantsStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  participantPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    maxWidth: 220,
+  },
+  participantAvatar: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  participantAvatarImg: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+  },
+  participantInitial: {
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
+  participantName: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    flexShrink: 1,
+  },
+  participantBadge: {
+    fontSize: 11,
+    fontWeight: '500',
+  },
+  hostTag: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+  },
+  hostTagText: {
+    fontSize: 10,
+    fontWeight: '700',
   },
   stepper: {
     flexDirection: 'row',
@@ -557,6 +718,28 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
     gap: 4,
+  },
+  chatHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  chatAvatar: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  chatAvatarImg: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+  },
+  chatAvatarText: {
+    fontSize: 9.5,
+    fontWeight: '700',
   },
   chatSender: {
     fontSize: 11.5,

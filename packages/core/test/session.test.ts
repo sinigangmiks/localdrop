@@ -463,4 +463,46 @@ describe('LocalDropSession', () => {
     }
     session.close();
   });
+
+  it('propagates avatars from hello into group roster updates', async () => {
+    const hostAvatar = 'data:image/webp;base64,UklGRg==';
+    const guestAvatar = 'data:image/png;base64,AAAA';
+    let hostRoster: Array<{ id: string; avatar?: string }> = [];
+    let guestRoster: Array<{ id: string; avatar?: string }> = [];
+
+    const host = new LocalDropSession({
+      Peer: FakePeer,
+      role: 'host',
+      code: 'avt001',
+      onRosterChange: (members) => {
+        hostRoster = members;
+      },
+    });
+    const guest = new LocalDropSession({
+      Peer: FakePeer,
+      role: 'guest',
+      code: 'avt001',
+      onRosterChange: (members) => {
+        guestRoster = members;
+      },
+    });
+
+    host.start();
+    guest.start();
+    await settle();
+
+    host.sendControl(createHello('Host', 'web', undefined, hostAvatar));
+    guest.sendControl(createHello('Guest', 'android', undefined, guestAvatar));
+    await settle();
+
+    expect(hostRoster).toEqual([
+      { id: guest.selfId, name: 'Guest', platform: 'android', avatar: guestAvatar },
+    ]);
+    expect(guestRoster).toEqual([
+      { id: host.selfId, name: 'Host', platform: 'web', avatar: hostAvatar },
+    ]);
+
+    host.close();
+    guest.close();
+  });
 });
