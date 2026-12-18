@@ -78,6 +78,15 @@ export interface RouteMessage {
 export interface PingMessage {
   t: 'ping';
   ts: number;
+  pong?: boolean;
+}
+
+export interface AvatarChunkMessage {
+  t: 'avatar-chunk';
+  peerId: string;
+  total: number;
+  index: number;
+  chunk: string;
 }
 
 export interface RequestDropMessage {
@@ -138,6 +147,7 @@ export type ControlMessage =
   | RosterMessage
   | TypingMessage
   | ReactMessage
+  | AvatarChunkMessage
   | RouteMessage;
 
 export function encodeControl(message: ControlMessage): string {
@@ -145,11 +155,18 @@ export function encodeControl(message: ControlMessage): string {
 }
 
 export const MAX_AVATAR_LENGTH = 280_000;
+export const MAX_INLINE_AVATAR_LENGTH = 16_000;
 
 export function parseAvatar(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   if (!value.startsWith('data:image/') || value.length > MAX_AVATAR_LENGTH) return undefined;
   return value;
+}
+
+export function compactAvatarForControl(avatar?: string): string | undefined {
+  const valid = parseAvatar(avatar);
+  if (!valid || valid.length > MAX_INLINE_AVATAR_LENGTH) return undefined;
+  return valid;
 }
 
 export function createHello(
@@ -300,7 +317,34 @@ export function parseControl(raw: string): ControlMessage | null {
     }
     case 'ping': {
       if (!isNumber(parsed.ts)) return null;
-      return { t: 'ping', ts: parsed.ts };
+      const msg: PingMessage = { t: 'ping', ts: parsed.ts };
+      if (parsed.pong === true) msg.pong = true;
+      return msg;
+    }
+    case 'avatar-chunk': {
+      if (
+        !isString(parsed.peerId) ||
+        parsed.peerId.length === 0 ||
+        !isNumber(parsed.total) ||
+        !Number.isInteger(parsed.total) ||
+        parsed.total < 1 ||
+        parsed.total > 32 ||
+        !isNumber(parsed.index) ||
+        !Number.isInteger(parsed.index) ||
+        parsed.index < 0 ||
+        parsed.index >= parsed.total ||
+        !isString(parsed.chunk) ||
+        parsed.chunk.length > 20_064
+      ) {
+        return null;
+      }
+      return {
+        t: 'avatar-chunk',
+        peerId: parsed.peerId.slice(0, 64),
+        total: parsed.total,
+        index: parsed.index,
+        chunk: parsed.chunk,
+      };
     }
     case 'request-drop': {
       if (!isString(parsed.fromName) || !optionalString(parsed.note)) return null;

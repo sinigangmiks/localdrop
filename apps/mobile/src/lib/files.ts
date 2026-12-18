@@ -34,9 +34,18 @@ class RangeReader {
   constructor(private readonly uri: string) {}
 
   async read(offset: number, length: number): Promise<ArrayBuffer> {
-    const handle = this.open();
-    handle.offset = offset;
-    const bytes = await handle.readBytes(length);
+    if (length <= 0) return new ArrayBuffer(0);
+    let bytes: Awaited<ReturnType<FileHandle['readBytes']>>;
+    try {
+      const handle = this.open();
+      handle.offset = offset;
+      bytes = await handle.readBytes(length);
+    } catch {
+      this.dispose();
+      const handle = this.open();
+      handle.offset = offset;
+      bytes = await handle.readBytes(length);
+    }
     if (bytes.byteLength === length) {
       return bytes.byteOffset === 0 && bytes.buffer.byteLength === bytes.byteLength
         ? bytes.buffer

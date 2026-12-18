@@ -103,7 +103,11 @@ function wire(
   receiver: TransferReceiver,
   options: { initialBuffer?: number; drainPerPoll?: number } = {},
 ): LoopbackChannel {
-  return new LoopbackChannel(receiver, options.initialBuffer ?? 0, options.drainPerPoll ?? 0);
+  return new LoopbackChannel(
+    receiver,
+    options.initialBuffer ?? 0,
+    options.drainPerPoll ?? Number.POSITIVE_INFINITY,
+  );
 }
 
 describe('chunk math', () => {
@@ -370,5 +374,66 @@ describe('transfer engine', () => {
 
     expect(aborted).toBe(true);
     expect(written).toBe(false);
+  });
+
+  it('drains remaining transport buffer down to 2*chunkSize before firing onDone', async () => {
+    const chunkSize = 512;
+    const data = bytes(chunkSize * 4, 5);
+    const store = makeSinkStore();
+    const receiver = new TransferReceiver({ createSink: store.createSink });
+    let buffered = 0;
+    const sleeps: number[] = [];
+    const channel: OutboundChannel = {
+      send(frame) {
+        receiver.handleFrame(frame);
+        buffered += frame.byteLength;
+      },
+      bufferedAmount() {
+        buffered = Math.max(0, buffered - 256);
+        return buffered;
+      },
+    };
+    receiver.setFiles([metaFor(0, 'drain-end.bin', data.byteLength)], chunkSize);
+
+    let doneBuffered = -1;
+    const sender = new TransferSender({
+      channel,
+      files: [makeFile(0, 'drain-end.bin', data)],
+      chunkSize,
+      highWaterMark: 4096,
+      throttleMs: 0,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+      },
+      onDone: () => {
+        doneBuffered = buffered;
+      },
+    });
+
+    await sender.start();
+    await receiver.completeTransfer();
+
+    expect(sleeps.length).toBeGreaterThan(0);
+    expect(doneBuffered).toBeLessThanOrEqual(chunkSize * 2);
+    expect(store.assemble(0)).toEqual(data);
+  });
+
+  it('ignores duplicate chunk frames without corrupting file output', async () => {
+    const chunkSize = 512;
+    const part0 = bytes(512, 1);
+    const part1 = bytes(128, 2);
+    const store = makeSinkStore();
+    const receiver = new TransferReceiver({ createSink: store.createSink });
+    receiver.setFiles([metaFor(0, 'dup.bin', 640)], chunkSize);
+
+    receiver.handleFrame(encodeFrame(0, 0, part0));
+    receiver.handleFrame(encodeFrame(0, 0, part0)); // duplicate!
+    receiver.handleFrame(encodeFrame(0, 1, part1));
+    await receiver.completeTransfer();
+
+    const expected = new Uint8Array(640);
+    expected.set(part0, 0);
+    expected.set(part1, 512);
+    expect(store.assemble(0)).toEqual(expected);
   });
 });

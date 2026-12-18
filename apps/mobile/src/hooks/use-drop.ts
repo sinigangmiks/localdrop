@@ -37,11 +37,21 @@ import type { TransferView } from '../lib/types';
 
 const IDLE_WARNING_MS = 4 * 60 * 1000;
 const LARGE_TRANSFER_BYTES = 500 * 1024 * 1024;
+const MAX_INLINE_AVATAR_LENGTH = 16_000;
+const PROGRESS_TOUCH_THROTTLE_MS = 15_000;
+const ACCEPT_RETRY_INTERVAL_MS = 2_500;
+const ACCEPT_MAX_RETRIES = 4;
+
+function compactAvatar(avatar?: string | null): string | undefined {
+  if (!avatar || avatar.length > MAX_INLINE_AVATAR_LENGTH) return undefined;
+  return avatar;
+}
 
 interface OutgoingOffer {
   transferId: string;
   files: OutgoingFile[];
   totalBytes: number;
+  chunkSize: number;
   targetPeerId?: string;
 }
 
@@ -73,6 +83,7 @@ interface UseDropResult {
   idleWarning: boolean;
   respondGroupRequest: (allow: boolean) => void;
   incomingOffer: OfferMessage | null;
+  pendingOfferCount: number;
   transfers: TransferView[];
   messages: SessionChatMessage[];
   reactions: Record<string, Record<string, number>>;
@@ -123,6 +134,7 @@ export function useDrop(
   const [pendingGroupCount, setPendingGroupCount] = useState(0);
   const [idleWarning, setIdleWarning] = useState(false);
   const [incomingOffer, setIncomingOffer] = useState<OfferMessage | null>(null);
+  const [pendingOfferCount, setPendingOfferCount] = useState(0);
   const [transfers, setTransfers] = useState<TransferView[]>([]);
   const [messages, setMessages] = useState<SessionChatMessage[]>([]);
   const [reactions, setReactions] = useState<Record<string, Record<string, number>>>({});
@@ -136,7 +148,11 @@ export function useDrop(
   const queuedSendKeysRef = useRef<Set<string>>(new Set());
   const outgoingOffersRef = useRef<Map<string, OutgoingOffer>>(new Map());
   const receiverRef = useRef<ActiveReceiver | null>(null);
-  const incomingRef = useRef<OfferMessage | null>(null);
+  const offerQueueRef = useRef<OfferMessage[]>([]);
+  const acceptQueueRef = useRef<OfferMessage[]>([]);
+  const knownOfferIdsRef = useRef<Set<string>>(new Set());
+  const acceptRetryTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const lastProgressTouchRef = useRef<number>(0);
   const receivedRecordsRef = useRef<Record<string, ReceivedFileRecord[]>>({});
   const displayNameRef = useRef(displayName);
   displayNameRef.current = displayName;
@@ -184,8 +200,16 @@ export function useDrop(
     setIdleWarning(false);
   }, []);
 
+  const clearAcceptRetryTimer = useCallback(() => {
+    if (acceptRetryTimerRef.current) {
+      clearInterval(acceptRetryTimerRef.current);
+      acceptRetryTimerRef.current = null;
+    }
+  }, []);
+
   const cleanupSessionResources = useCallback(() => {
     clearIdleTimer();
+    clearAcceptRetryTimer();
     const session = sessionRef.current;
     const sender = senderRef.current;
     const receiver = receiverRef.current;
@@ -196,7 +220,10 @@ export function useDrop(
     sendQueueRef.current = [];
     queuedSendKeysRef.current.clear();
     receiverRef.current = null;
-    incomingRef.current = null;
+    offerQueueRef.current = [];
+    acceptQueueRef.current = [];
+    knownOfferIdsRef.current.clear();
+    lastProgressTouchRef.current = 0;
 
     session?.close();
     sender?.cancel();
@@ -212,7 +239,7 @@ export function useDrop(
     typingTimersRef.current.forEach((timer) => clearTimeout(timer));
     typingTimersRef.current.clear();
     lastTypingSentRef.current = { active: false, at: 0 };
-  }, [clearIdleTimer]);
+  }, [clearAcceptRetryTimer, clearIdleTimer]);
 
   const patchTransfer = useCallback((id: string, patch: Partial<TransferView>) => {
     setTransfers((current) =>
@@ -249,6 +276,11 @@ export function useDrop(
         chunkSize: DEFAULT_CHUNK_SIZE,
         onProgress: (progress) => {
           if (sessionRef.current !== session) return;
+          const now = Date.now();
+          if (now - lastProgressTouchRef.current >= PROGRESS_TOUCH_THROTTLE_MS) {
+            lastProgressTouchRef.current = now;
+            touchActivityRef.current();
+          }
           patchTransfer(next.transferId, { bytes: progress.totalBytesSent, status: 'active' });
         },
         onDone: () => {
@@ -258,7 +290,8 @@ export function useDrop(
           activeSendTargetRef.current = null;
           patchTransfer(next.transferId, { bytes: outgoing.totalBytes, status: 'done' });
           const moreQueued = sendQueueRef.current.some((q) => q.transferId === next.transferId);
-          if (!moreQueued && (outgoing.targetPeerId || membersRef.current.length <= 1)) {
+          const isSinglePeer = session.peerCount <= 1 && membersRef.current.length <= 1;
+          if (!moreQueued && (outgoing.targetPeerId || isSinglePeer)) {
             outgoing.files.forEach((f) => f.dispose?.());
             outgoingOffersRef.current.delete(next.transferId);
             clearSendKeysForTransfer(next.transferId);
@@ -277,7 +310,8 @@ export function useDrop(
           activeSendTargetRef.current = null;
           const moreQueued = sendQueueRef.current.some((q) => q.transferId === next.transferId);
           if (!moreQueued) {
-            if (outgoing.targetPeerId || membersRef.current.length <= 1) {
+            const isSinglePeer = session.peerCount <= 1 && membersRef.current.length <= 1;
+            if (outgoing.targetPeerId || isSinglePeer) {
               outgoing.files.forEach((f) => f.dispose?.());
               outgoingOffersRef.current.delete(next.transferId);
               clearSendKeysForTransfer(next.transferId);
@@ -334,21 +368,16 @@ export function useDrop(
         case 'offer':
           if (message.fromPeerId && message.fromPeerId === sessionRef.current?.selfId) break;
           touchActivityRef.current();
+          if (knownOfferIdsRef.current.has(message.transferId)) break;
+          knownOfferIdsRef.current.add(message.transferId);
           if (autoAcceptRef.current && sessionRef.current?.connected) {
             acceptOfferForRef.current(message);
             break;
           }
-          if (incomingRef.current && sessionRef.current) {
-            sessionRef.current.sendControl({
-              t: 'reject',
-              transferId: incomingRef.current.transferId,
-              targetPeerId: incomingRef.current.fromPeerId,
-              reason: 'superseded',
-            });
-          }
           if (hapticsRef.current) Vibration.vibrate([0, 100, 60, 100]);
-          incomingRef.current = message;
-          setIncomingOffer(message);
+          offerQueueRef.current = [...offerQueueRef.current, message];
+          setIncomingOffer(offerQueueRef.current[0] ?? null);
+          setPendingOfferCount(offerQueueRef.current.length);
           break;
 
         case 'accept':
@@ -361,7 +390,9 @@ export function useDrop(
             activeSendTargetRef.current?.transferId === message.transferId ||
             sendQueueRef.current.some((q) => q.transferId === message.transferId);
           const outgoing = outgoingOffersRef.current.get(message.transferId);
-          if (!isSendingThis && outgoing && (outgoing.targetPeerId || membersRef.current.length <= 1)) {
+          const session = sessionRef.current;
+          const isSinglePeer = (session?.peerCount ?? 0) <= 1 && membersRef.current.length <= 1;
+          if (!isSendingThis && outgoing && (outgoing.targetPeerId || isSinglePeer)) {
             outgoing.files.forEach((f) => f.dispose?.());
             outgoingOffersRef.current.delete(message.transferId);
             clearSendKeysForTransfer(message.transferId);
@@ -381,6 +412,14 @@ export function useDrop(
         case 'cancel':
           sendQueueRef.current = sendQueueRef.current.filter((q) => q.transferId !== message.transferId);
           clearSendKeysForTransfer(message.transferId);
+          if (offerQueueRef.current.some((o) => o.transferId === message.transferId)) {
+            offerQueueRef.current = offerQueueRef.current.filter((o) => o.transferId !== message.transferId);
+            setIncomingOffer(offerQueueRef.current[0] ?? null);
+            setPendingOfferCount(offerQueueRef.current.length);
+          }
+          if (acceptQueueRef.current.some((o) => o.transferId === message.transferId)) {
+            acceptQueueRef.current = acceptQueueRef.current.filter((o) => o.transferId !== message.transferId);
+          }
           if (outgoingOffersRef.current.has(message.transferId)) {
             const cancelled = outgoingOffersRef.current.get(message.transferId);
             cancelled?.files.forEach((f) => f.dispose?.());
@@ -394,6 +433,7 @@ export function useDrop(
             }
           }
           if (receiverRef.current?.transferId === message.transferId) {
+            clearAcceptRetryTimer();
             const activeReceiver = receiverRef.current;
             receiverRef.current = null;
             activeReceiver.receiver.dispose(new Error('cancelled by peer'));
@@ -472,7 +512,7 @@ export function useDrop(
         }
       }
     },
-    [cleanupReceiveRecords, clearSendKeysForTransfer, drainSendQueue, enqueueSender, patchTransfer],
+    [clearAcceptRetryTimer, cleanupReceiveRecords, clearSendKeysForTransfer, drainSendQueue, enqueueSender, patchTransfer],
   );
 
   const connect = useCallback(
@@ -480,6 +520,7 @@ export function useDrop(
       cleanupSessionResources();
 
       setIncomingOffer(null);
+      setPendingOfferCount(0);
       setTransfers([]);
       setMessages([]);
       setReactions({});
@@ -512,6 +553,23 @@ export function useDrop(
             session.sendControl(
               createHello(label, platform, session.selfId, avatarRef.current ?? undefined),
             );
+            // Re-emit any unaccepted outgoing offers so reconnected peers receive waiting offers.
+            outgoingOffersRef.current.forEach((outgoing) => {
+              const inFlight =
+                activeSendTargetRef.current?.transferId === outgoing.transferId ||
+                sendQueueRef.current.some((q) => q.transferId === outgoing.transferId);
+              if (inFlight) return;
+              session.sendControl({
+                t: 'offer',
+                v: PROTOCOL_VERSION,
+                transferId: outgoing.transferId,
+                files: outgoing.files.map((f) => f.meta),
+                totalBytes: outgoing.totalBytes,
+                chunkSize: outgoing.chunkSize,
+                targetPeerId: outgoing.targetPeerId,
+                fromAvatar: compactAvatar(avatarRef.current),
+              });
+            });
           }
         },
         onControl: handleControl,
@@ -544,6 +602,7 @@ export function useDrop(
     cleanupSessionResources();
 
     setIncomingOffer(null);
+    setPendingOfferCount(0);
     setTransfers([]);
     setMessages([]);
     setReactions({});
@@ -621,7 +680,13 @@ export function useDrop(
       const metas: FileMeta[] = picked.map((entry) => entry.meta);
       const totalBytes = metas.reduce((total, meta) => total + meta.size, 0);
 
-      outgoingOffersRef.current.set(transferId, { transferId, files, totalBytes, targetPeerId });
+      outgoingOffersRef.current.set(transferId, {
+        transferId,
+        files,
+        totalBytes,
+        chunkSize: DEFAULT_CHUNK_SIZE,
+        targetPeerId,
+      });
       touchActivity();
       if (totalBytes > LARGE_TRANSFER_BYTES) {
         setNotice('Large transfer (>500 MB) — keep both devices awake and on the same network.');
@@ -643,7 +708,7 @@ export function useDrop(
         totalBytes,
         chunkSize: DEFAULT_CHUNK_SIZE,
         targetPeerId,
-        fromAvatar: avatarRef.current ?? undefined,
+        fromAvatar: compactAvatar(avatarRef.current),
       });
     },
     [addTransfer, touchActivity],
@@ -685,6 +750,7 @@ export function useDrop(
     const fallback =
       platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android phone' : 'Mobile device';
     const label = displayNameRef.current?.trim() || fallback;
+    const inlineAvatar = compactAvatar(avatarRef.current);
     session.sendControl({
       t: 'chat',
       id,
@@ -692,7 +758,7 @@ export function useDrop(
       ts,
       fromName: label,
       fromPeerId: session.selfId,
-      fromAvatar: avatarRef.current ?? undefined,
+      fromAvatar: inlineAvatar,
     });
     setMessages((current) => [
       ...current,
@@ -747,28 +813,50 @@ export function useDrop(
     session.sendControl({
       t: 'request-drop',
       fromName: label,
-      fromAvatar: avatarRef.current ?? undefined,
+      fromAvatar: compactAvatar(avatarRef.current),
     });
     setNotice('Sent a file request to the other device.');
     touchActivity();
   }, [touchActivity]);
 
-  const acceptOfferFor = useCallback((offer: OfferMessage) => {
+  const startReceivingOfferRef = useRef<(offer: OfferMessage, alreadyAdded?: boolean) => void>(() => undefined);
+
+  const drainAcceptQueue = useCallback(() => {
+    if (receiverRef.current) return;
+    const next = acceptQueueRef.current.shift();
+    if (!next) return;
+    startReceivingOfferRef.current(next, true);
+  }, []);
+
+  const startReceivingOffer = useCallback((offer: OfferMessage, alreadyAdded = false) => {
     const session = sessionRef.current;
     if (!session) return;
 
-    const prevReceiver = receiverRef.current;
-    receiverRef.current = null;
-    if (prevReceiver) {
-      prevReceiver.receiver.dispose(new Error('superseded'));
-      cleanupReceiveRecords(prevReceiver.transferId);
+    if (receiverRef.current) {
+      if (!acceptQueueRef.current.some((o) => o.transferId === offer.transferId)) {
+        acceptQueueRef.current.push(offer);
+        if (!alreadyAdded) {
+          addTransfer({
+            id: offer.transferId,
+            direction: 'receive',
+            files: offer.files.map((file) => ({ name: file.name, size: file.size })),
+            totalBytes: offer.totalBytes,
+            bytes: 0,
+            status: 'offered',
+          });
+        }
+      }
+      return;
     }
+
+    clearAcceptRetryTimer();
     receivedRecordsRef.current[offer.transferId] = [];
 
     if (offer.totalBytes > LARGE_TRANSFER_BYTES) {
       setNotice('Large transfer (>500 MB) — keep both devices awake and on the same network.');
     }
 
+    let receivedAnyBytes = false;
     const receiver = new TransferReceiver({
       createSink: (meta) =>
         createReceiveSink(meta, (record) => {
@@ -778,14 +866,25 @@ export function useDrop(
         }),
       onProgress: (progress) => {
         if (sessionRef.current !== session) return;
+        if (!receivedAnyBytes && progress.totalBytesReceived > 0) {
+          receivedAnyBytes = true;
+          clearAcceptRetryTimer();
+        }
+        const now = Date.now();
+        if (now - lastProgressTouchRef.current >= PROGRESS_TOUCH_THROTTLE_MS) {
+          lastProgressTouchRef.current = now;
+          touchActivityRef.current();
+        }
         patchTransfer(offer.transferId, { bytes: progress.totalBytesReceived, status: 'active' });
       },
       onDone: () => {
         if (sessionRef.current !== session) return;
+        clearAcceptRetryTimer();
         receiverRef.current = null;
         const count = receivedRecordsRef.current[offer.transferId]?.length ?? 0;
         setReceivedFiles((current) => ({ ...current, [offer.transferId]: count }));
         patchTransfer(offer.transferId, { status: 'done' });
+        drainAcceptQueue();
       },
       onIncomplete: (file, received) => {
         if (sessionRef.current !== session) return;
@@ -793,44 +892,78 @@ export function useDrop(
       },
       onError: (cause) => {
         if (sessionRef.current !== session) return;
+        clearAcceptRetryTimer();
+        receiverRef.current = null;
+        cleanupReceiveRecords(offer.transferId);
+        patchTransfer(offer.transferId, {
+          status: 'failed',
+          error: cause instanceof Error ? cause.message : 'Receiving failed.',
+        });
         setError(cause instanceof Error ? cause.message : 'Receiving failed.');
+        drainAcceptQueue();
       },
     });
 
     receiver.setFiles(offer.files, offer.chunkSize);
     receiverRef.current = { transferId: offer.transferId, receiver };
 
-    addTransfer({
-      id: offer.transferId,
-      direction: 'receive',
-      files: offer.files.map((file) => ({ name: file.name, size: file.size })),
-      totalBytes: offer.totalBytes,
-      bytes: 0,
-      status: 'active',
-    });
+    if (alreadyAdded) {
+      patchTransfer(offer.transferId, { bytes: 0, status: 'active' });
+    } else {
+      addTransfer({
+        id: offer.transferId,
+        direction: 'receive',
+        files: offer.files.map((file) => ({ name: file.name, size: file.size })),
+        totalBytes: offer.totalBytes,
+        bytes: 0,
+        status: 'active',
+      });
+    }
 
+    session.ensureAlive();
     session.sendControl({
       t: 'accept',
       transferId: offer.transferId,
       targetPeerId: offer.fromPeerId,
     });
-  }, [addTransfer, cleanupReceiveRecords, patchTransfer]);
-  acceptOfferForRef.current = acceptOfferFor;
+
+    let retries = 0;
+    acceptRetryTimerRef.current = setInterval(() => {
+      if (
+        sessionRef.current !== session ||
+        receiverRef.current?.transferId !== offer.transferId ||
+        receivedAnyBytes ||
+        retries >= ACCEPT_MAX_RETRIES
+      ) {
+        clearAcceptRetryTimer();
+        return;
+      }
+      retries += 1;
+      session.ensureAlive();
+      session.sendControl({
+        t: 'accept',
+        transferId: offer.transferId,
+        targetPeerId: offer.fromPeerId,
+      });
+    }, ACCEPT_RETRY_INTERVAL_MS);
+  }, [addTransfer, cleanupReceiveRecords, clearAcceptRetryTimer, drainAcceptQueue, patchTransfer]);
+  startReceivingOfferRef.current = startReceivingOffer;
+  acceptOfferForRef.current = startReceivingOffer;
 
   const acceptOffer = useCallback(() => {
-    const offer = incomingRef.current;
+    const offer = offerQueueRef.current.shift();
     if (!offer || !sessionRef.current) return;
-    incomingRef.current = null;
-    setIncomingOffer(null);
-    acceptOfferFor(offer);
-  }, [acceptOfferFor]);
+    setIncomingOffer(offerQueueRef.current[0] ?? null);
+    setPendingOfferCount(offerQueueRef.current.length);
+    startReceivingOffer(offer);
+  }, [startReceivingOffer]);
 
   const declineOffer = useCallback(() => {
-    const offer = incomingRef.current;
+    const offer = offerQueueRef.current.shift();
     const session = sessionRef.current;
     if (!offer || !session) return;
-    incomingRef.current = null;
-    setIncomingOffer(null);
+    setIncomingOffer(offerQueueRef.current[0] ?? null);
+    setPendingOfferCount(offerQueueRef.current.length);
     session.sendControl({
       t: 'reject',
       transferId: offer.transferId,
@@ -844,6 +977,14 @@ export function useDrop(
     (id: string) => {
       sendQueueRef.current = sendQueueRef.current.filter((q) => q.transferId !== id);
       clearSendKeysForTransfer(id);
+      if (offerQueueRef.current.some((o) => o.transferId === id)) {
+        offerQueueRef.current = offerQueueRef.current.filter((o) => o.transferId !== id);
+        setIncomingOffer(offerQueueRef.current[0] ?? null);
+        setPendingOfferCount(offerQueueRef.current.length);
+      }
+      if (acceptQueueRef.current.some((o) => o.transferId === id)) {
+        acceptQueueRef.current = acceptQueueRef.current.filter((o) => o.transferId !== id);
+      }
       if (outgoingOffersRef.current.has(id)) {
         const cancelled = outgoingOffersRef.current.get(id);
         cancelled?.files.forEach((f) => f.dispose?.());
@@ -857,15 +998,17 @@ export function useDrop(
         }
       }
       if (receiverRef.current?.transferId === id) {
+        clearAcceptRetryTimer();
         const activeReceiver = receiverRef.current;
         receiverRef.current = null;
         activeReceiver.receiver.dispose(new Error('cancelled'));
         cleanupReceiveRecords(id);
+        drainAcceptQueue();
       }
       sessionRef.current?.sendControl({ t: 'cancel', transferId: id, reason: 'cancelled by user' });
       patchTransfer(id, { status: 'cancelled' });
     },
-    [cleanupReceiveRecords, clearSendKeysForTransfer, drainSendQueue, patchTransfer],
+    [cleanupReceiveRecords, clearAcceptRetryTimer, clearSendKeysForTransfer, drainAcceptQueue, drainSendQueue, patchTransfer],
   );
 
   const saveReceived = useCallback((id: string) => {
@@ -953,6 +1096,7 @@ export function useDrop(
       idleWarning,
       respondGroupRequest,
       incomingOffer,
+      pendingOfferCount,
       transfers,
       messages,
       reactions,
@@ -999,6 +1143,7 @@ export function useDrop(
       peerCount,
       peerName,
       pendingGroupCount,
+      pendingOfferCount,
       phase,
       reactions,
       receivedFiles,

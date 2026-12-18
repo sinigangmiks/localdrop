@@ -30,6 +30,8 @@ interface FileState {
   meta: FileMeta;
   totalChunks: number;
   receivedChunks: number;
+  nextChunkIndex: number;
+  outOfOrderSeen: Set<number>;
   receivedBytes: number;
   sink: FileSink | null;
   chain: Promise<void>;
@@ -72,6 +74,8 @@ export class TransferReceiver {
         meta,
         totalChunks: chunkCount(meta.size, this.chunkSize),
         receivedChunks: 0,
+        nextChunkIndex: 0,
+        outOfOrderSeen: new Set(),
         receivedBytes: 0,
         sink: null,
         chain: Promise.resolve(),
@@ -93,6 +97,18 @@ export class TransferReceiver {
     if (frame.chunkIndex >= state.totalChunks) {
       this.fail(state, new Error(`Chunk index ${frame.chunkIndex} is out of range.`));
       return;
+    }
+
+    if (frame.chunkIndex < state.nextChunkIndex || state.outOfOrderSeen.has(frame.chunkIndex)) {
+      return;
+    }
+    if (frame.chunkIndex === state.nextChunkIndex) {
+      state.nextChunkIndex += 1;
+      while (state.outOfOrderSeen.delete(state.nextChunkIndex)) {
+        state.nextChunkIndex += 1;
+      }
+    } else {
+      state.outOfOrderSeen.add(frame.chunkIndex);
     }
 
     const payload = frame.payload;
@@ -141,7 +157,9 @@ export class TransferReceiver {
       if (state.settled) continue;
       state.settled = true;
       try {
-        void state.sink?.abort?.(reason);
+        void Promise.resolve(state.sink?.abort?.(reason)).catch(() => {
+          // Ignore async abort rejections during teardown.
+        });
       } catch {
         // Nothing useful to do while tearing down.
       }

@@ -1,6 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  KEEPALIVE_INTERVAL_MS,
   LocalDropSession,
+  PONG_STALE_MS,
   createHello,
   encodeFrame,
   type ControlMessage,
@@ -659,5 +661,165 @@ describe('LocalDropSession', () => {
 
     host.close();
     guest2.close();
+  });
+
+  it('routes deferred accept via offerConnByTransferId fallback and queues outbound accept while reconnecting', async () => {
+    const hostControls: ControlMessage[] = [];
+    const host = new LocalDropSession({
+      Peer: FakePeer,
+      role: 'host',
+      code: 'def001',
+      onControl: (m) => hostControls.push(m),
+    });
+    const guest = new LocalDropSession({
+      Peer: FakePeer,
+      role: 'guest',
+      code: 'def001',
+    });
+
+    host.start();
+    guest.start();
+    await settle();
+
+    // Guest sends offer (with no hello/peerMeta yet, or even if peerMeta cleared).
+    guest.sendControl({
+      t: 'offer',
+      v: 1,
+      transferId: 'tx-deferred',
+      files: [{ id: 0, name: 'a.txt', size: 10, mime: 'text/plain' }],
+      totalBytes: 10,
+      chunkSize: 1024,
+    });
+    await settle();
+
+    // Host sends targeted accept using guest's selfId (not in peerMeta yet, routed via offerConnByTransferId / sole conn).
+    const guestControls: ControlMessage[] = [];
+    (guest as unknown as { options: { onControl?: (m: ControlMessage) => void } }).options.onControl =
+      (m) => guestControls.push(m);
+    host.sendControl({
+      t: 'accept',
+      transferId: 'tx-deferred',
+      targetPeerId: guest.selfId,
+    });
+    await settle();
+    expect(guestControls.some((m) => m.t === 'accept' && m.transferId === 'tx-deferred')).toBe(true);
+
+    // Simulate guest connection dropping into 'reconnecting' state, then calling sendControl(accept) while reconnecting.
+    (guest as unknown as { peer: { open: boolean } }).peer.open = true;
+    const guestConns = (guest as unknown as { connections: Set<FakeDataConnection> }).connections;
+    const gConn = [...guestConns][0]!;
+    gConn.close();
+    expect(guest.status).toBe('reconnecting');
+
+    guest.sendControl({
+      t: 'accept',
+      transferId: 'tx-queued',
+      targetPeerId: host.selfId,
+    });
+    // Wait for reconnect (1000ms) + settle.
+    await settle(1150);
+
+    expect(hostControls.some((m) => m.t === 'accept' && m.transferId === 'tx-queued')).toBe(true);
+
+    host.close();
+    guest.close();
+  });
+
+  it('replies pong to ping and closes stale connections after PONG_STALE_MS', async () => {
+    const host = new LocalDropSession({ Peer: FakePeer, role: 'host', code: 'png001' });
+    const guest = new LocalDropSession({ Peer: FakePeer, role: 'guest', code: 'png001' });
+    host.start();
+    guest.start();
+    await settle();
+
+    const hostConns = (host as unknown as { connections: Set<FakeDataConnection> }).connections;
+    const hConn = [...hostConns][0]!;
+    let pongReceived = false;
+    const origSend = hConn.send.bind(hConn);
+    hConn.send = (data) => {
+      if (typeof data === 'string' && data.includes('"pong":true')) {
+        pongReceived = true;
+      }
+      origSend(data);
+    };
+
+    // Guest sends ping -> host replies pong.
+    const guestConns = (guest as unknown as { connections: Set<FakeDataConnection> }).connections;
+    const gConn = [...guestConns][0]!;
+    gConn.send(JSON.stringify({ t: 'ping', ts: 12345 }));
+    await settle();
+    expect(pongReceived).toBe(true);
+
+    // Force host's lastSeenAt for hConn to be > PONG_STALE_MS ago and verify keepalive closes it.
+    vi.useFakeTimers();
+    try {
+      const lastSeenAt = (host as unknown as { lastSeenAt: Map<FakeDataConnection, number> }).lastSeenAt;
+      lastSeenAt.set(hConn, Date.now() - PONG_STALE_MS - 1000);
+      (host as unknown as { stopKeepAlive: () => void }).stopKeepAlive();
+      (host as unknown as { startKeepAlive: () => void }).startKeepAlive();
+      await vi.advanceTimersByTimeAsync(KEEPALIVE_INTERVAL_MS + 10);
+      expect(host.peerCount).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+    host.close();
+    guest.close();
+  });
+
+  it('chunks large avatars (>32 KB) in hello/roster and omits >16 KB inline fromAvatar on offer', async () => {
+    const bigAvatar = `data:image/jpeg;base64,${'X'.repeat(45_000)}`;
+    let hostRoster: Array<{ id: string; name: string; avatar?: string }> = [];
+    let guestRoster: Array<{ id: string; name: string; avatar?: string }> = [];
+    const hostControls: ControlMessage[] = [];
+
+    const host = new LocalDropSession({
+      Peer: FakePeer,
+      role: 'host',
+      code: 'chk001',
+      onRosterChange: (m) => {
+        hostRoster = m;
+      },
+      onControl: (m) => hostControls.push(m),
+    });
+    const guest = new LocalDropSession({
+      Peer: FakePeer,
+      role: 'guest',
+      code: 'chk001',
+      onRosterChange: (m) => {
+        guestRoster = m;
+      },
+    });
+
+    host.start();
+    guest.start();
+    await settle();
+
+    host.sendControl(createHello('Host', 'web', undefined, bigAvatar));
+    guest.sendControl(createHello('Guest', 'android', undefined, bigAvatar));
+    await settle(30);
+
+    expect(hostRoster[0]?.avatar).toBe(bigAvatar);
+    expect(guestRoster[0]?.avatar).toBe(bigAvatar);
+
+    // Sending an offer with >16 KB fromAvatar should strip inline fromAvatar to keep offer tiny.
+    guest.sendControl({
+      t: 'offer',
+      v: 1,
+      transferId: 'tx-big-av',
+      files: [{ id: 0, name: 'pic.jpg', size: 100, mime: 'image/jpeg' }],
+      totalBytes: 100,
+      chunkSize: 1024,
+      fromAvatar: bigAvatar,
+    });
+    await settle();
+
+    const receivedOffer = hostControls.find((m) => m.t === 'offer' && m.transferId === 'tx-big-av');
+    expect(receivedOffer).toBeDefined();
+    if (receivedOffer?.t === 'offer') {
+      expect(receivedOffer.fromAvatar).toBeUndefined();
+    }
+
+    host.close();
+    guest.close();
   });
 });

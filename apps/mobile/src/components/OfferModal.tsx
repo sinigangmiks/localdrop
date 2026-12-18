@@ -1,4 +1,4 @@
-import { formatBytes, type OfferMessage } from '@localdrop/core';
+import { formatBytes, type GroupMember, type OfferMessage } from '@localdrop/core';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { space } from '../theme';
 import { Button, Eyebrow, SafeAvatar, useCornerRadius, useScaledFont, useTheme } from './ui';
@@ -7,17 +7,23 @@ const LARGE_TRANSFER_BYTES = 500 * 1024 * 1024;
 
 interface OfferModalProps {
   offer: OfferMessage | null;
+  members?: GroupMember[];
+  pendingCount?: number;
   onAccept: () => void;
   onDecline: () => void;
 }
 
-export function OfferModal({ offer, onAccept, onDecline }: OfferModalProps) {
+export function OfferModal({ offer, members = [], pendingCount = 0, onAccept, onDecline }: OfferModalProps) {
   const { colors } = useTheme();
   const cardRadius = useCornerRadius('card');
   const controlRadius = useCornerRadius('control');
   const titleSize = useScaledFont(19);
   const fileNameSize = useScaledFont(13.5);
   const noteSize = useScaledFont(12.5);
+  const senderMember = offer?.fromPeerId ? members.find((m) => m.id === offer.fromPeerId) : undefined;
+  const senderAvatar = offer?.fromAvatar ?? senderMember?.avatar;
+  const senderName = senderMember?.name;
+  const extraWaiting = Math.max(0, pendingCount - 1);
 
   return (
     <Modal visible={offer !== null} transparent animationType="fade" onRequestClose={onDecline}>
@@ -29,17 +35,24 @@ export function OfferModal({ offer, onAccept, onDecline }: OfferModalProps) {
           ]}
         >
           <View style={styles.headRow}>
-            {offer?.fromAvatar ? (
+            {senderAvatar ? (
               <SafeAvatar
-                uri={offer.fromAvatar}
+                uri={senderAvatar}
                 size={40}
                 backgroundColor={colors.orange}
-                fallbackText="P"
+                fallbackText={(senderName || 'P').slice(0, 1).toUpperCase()}
                 fallbackColor={colors.onAccent}
               />
             ) : null}
             <View style={styles.headCopy}>
-              <Eyebrow>Incoming</Eyebrow>
+              <View style={styles.eyebrowRow}>
+                <Eyebrow>{senderName ? `From ${senderName}` : 'Incoming'}</Eyebrow>
+                {extraWaiting > 0 ? (
+                  <Text style={[styles.waitingBadge, { color: colors.orange }]}>
+                    (+{extraWaiting} waiting)
+                  </Text>
+                ) : null}
+              </View>
               <Text style={[styles.title, { fontSize: titleSize, color: colors.text }]}>
                 {offer
                   ? `${offer.files.length === 1 ? 'One file' : `${offer.files.length} files`} · ${formatBytes(offer.totalBytes)}`
@@ -107,6 +120,16 @@ const styles = StyleSheet.create({
   },
   headCopy: {
     flex: 1,
+  },
+  eyebrowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  waitingBadge: {
+    fontSize: 12,
+    fontWeight: '700',
+    marginBottom: space.xs,
   },
   title: {
     fontWeight: '700',

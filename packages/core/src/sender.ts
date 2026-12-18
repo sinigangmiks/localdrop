@@ -128,7 +128,7 @@ export class TransferSender {
 
             const buffered = this.channel.bufferedAmount();
             if (buffered > this.highWaterMark) {
-              await this.drain(buffered);
+              await this.drain(buffered, this.highWaterMark, file.meta.name);
               if (this.cancelled) return;
             }
 
@@ -155,21 +155,33 @@ export class TransferSender {
         this.onFileDone?.(file);
       }
 
+      if (!this.cancelled) {
+        const flushWaterMark = Math.min(this.highWaterMark, this.chunkSize * 2);
+        const bufferedAfter = this.channel.bufferedAmount();
+        if (bufferedAfter > flushWaterMark) {
+          await this.drain(bufferedAfter, flushWaterMark, this.files.at(-1)?.meta.name);
+        }
+      }
       if (!this.cancelled) this.onDone?.();
     } catch (error) {
       this.onError?.(error);
     }
   }
 
-  private async drain(initialBuffered?: number): Promise<void> {
+  private async drain(
+    initialBuffered?: number,
+    waterMark = this.highWaterMark,
+    fileName?: string,
+  ): Promise<void> {
     let lastProgressAt = Date.now();
     let lastBuffered = initialBuffered ?? this.channel.bufferedAmount();
-    while (!this.cancelled && lastBuffered > this.highWaterMark) {
+    while (!this.cancelled && lastBuffered > waterMark) {
       const now = Date.now();
       if (now - lastProgressAt > this.drainTimeoutMs) {
-        throw new Error('The connection stalled: queued data never drained.');
+        const label = fileName ? ` while sending "${fileName}"` : '';
+        throw new Error(`The connection stalled${label}: queued data never drained.`);
       }
-      await this.sleep(lastBuffered > this.highWaterMark * 2 ? 10 : 3);
+      await this.sleep(lastBuffered > waterMark * 2 ? 10 : 3);
       if (this.cancelled) return;
       const buffered = this.channel.bufferedAmount();
       if (buffered < lastBuffered) {

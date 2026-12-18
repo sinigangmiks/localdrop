@@ -14,7 +14,7 @@ export const DEFAULT_CHUNK_SIZE = 16 * 1024;
 export const MIN_CHUNK_SIZE = 512;
 
 /** Stop queueing frames once this much data is buffered in the data channel. */
-export const DEFAULT_HIGH_WATER_MARK = 4 * 1024 * 1024;
+export const DEFAULT_HIGH_WATER_MARK = 1 * 1024 * 1024;
 
 /** File ids travel in a 2-byte header field. */
 export const MAX_FILES = 65_535;
@@ -26,7 +26,10 @@ export const DEFAULT_ICE_SERVERS = [
   'stun:stun2.l.google.com:19302',
 ] as const;
 
-export const KEEPALIVE_INTERVAL_MS = 15_000;
+export const KEEPALIVE_INTERVAL_MS = 8_000;
+
+/** Close connections that have not responded with a pong or data within this window. */
+export const PONG_STALE_MS = 28_000;
 
 /** Warn 1 minute before closing an idle room. */
 export const IDLE_WARNING_MS = 4 * 60 * 1000;

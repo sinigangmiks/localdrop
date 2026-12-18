@@ -722,6 +722,8 @@ export function DropRoot() {
 
         <OfferModal
           offer={drop.incomingOffer}
+          members={drop.members}
+          pendingCount={drop.pendingOfferCount}
           onAccept={drop.acceptOffer}
           onDecline={drop.declineOffer}
         />

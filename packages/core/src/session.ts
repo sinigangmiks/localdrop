@@ -1,6 +1,17 @@
-import { DEFAULT_ICE_SERVERS, KEEPALIVE_INTERVAL_MS } from './constants';
-import { encodeControl, parseControl, type ControlMessage, type GroupMember } from './protocol';
+import { DEFAULT_ICE_SERVERS, KEEPALIVE_INTERVAL_MS, PONG_STALE_MS } from './constants';
+import {
+  compactAvatarForControl,
+  encodeControl,
+  parseAvatar,
+  parseControl,
+  type ControlMessage,
+  type GroupMember,
+  type HelloMessage,
+} from './protocol';
 import { createTransferId, peerIdForRoom } from './room';
+
+const MAX_CONTROL_PACKET_CHARS = 32_000;
+const SESSION_AVATAR_CHUNK_CHARS = 20_000;
 
 export type SessionRole = 'host' | 'guest';
 
@@ -127,6 +138,13 @@ export class LocalDropSession {
   private targetedSenderTarget = new Map<PeerDataConnectionLike, string>();
   private pendingGroupPeers: PeerDataConnectionLike[] = [];
   private blobChains = new WeakMap<PeerDataConnectionLike, Promise<void>>();
+  private lastSeenAt = new Map<PeerDataConnectionLike, number>();
+  private offerConnByTransferId = new Map<string, PeerDataConnectionLike>();
+  private pendingOutboundControls: ControlMessage[] = [];
+  private lastHello: HelloMessage | null = null;
+  private avatarCache = new Map<string, string>();
+  private pendingAvatarChunks = new Map<string, { total: number; parts: string[] }>();
+  private lastRoster: GroupMember[] = [];
   private groupAllowed = false;
   private statusValue: SessionStatus = 'idle';
   private closed = false;
@@ -190,15 +208,52 @@ export class LocalDropSession {
 
   sendControl(message: ControlMessage): void {
     if (message.t === 'hello') {
-      const enriched: ControlMessage = { ...message, peerId: this.selfId };
+      const validAvatar = parseAvatar(message.avatar);
+      const enriched: HelloMessage = {
+        ...message,
+        peerId: this.selfId,
+        ...(validAvatar ? { avatar: validAvatar } : { avatar: undefined }),
+      };
+      if (!validAvatar) delete enriched.avatar;
+      this.lastHello = enriched;
+      if (validAvatar) {
+        this.avatarCache.set(this.selfId, validAvatar);
+      } else {
+        this.avatarCache.delete(this.selfId);
+      }
       this.selfMember = {
         id: this.selfId,
-        name: message.name,
-        platform: message.platform,
-        ...(message.avatar ? { avatar: message.avatar } : {}),
+        name: enriched.name,
+        platform: enriched.platform,
+        ...(validAvatar ? { avatar: validAvatar } : {}),
       };
-      this.sendRaw(encodeControl(enriched));
+      if (this.connections.size === 0) {
+        this.emitError('not-connected', 'No device is connected yet.');
+        return;
+      }
+      for (const connection of this.connections) {
+        if (connection.open === false) continue;
+        this.sendHelloTo(connection, enriched);
+      }
       if (this.options.role === 'host') this.broadcastRoster();
+      return;
+    }
+
+    if (
+      this.connections.size === 0 &&
+      !this.closed &&
+      (this.statusValue === 'connecting' ||
+        this.statusValue === 'reconnecting' ||
+        this.statusValue === 'waiting') &&
+      (message.t === 'offer' ||
+        message.t === 'accept' ||
+        message.t === 'reject' ||
+        message.t === 'complete' ||
+        message.t === 'cancel' ||
+        message.t === 'chat' ||
+        message.t === 'request-drop')
+    ) {
+      this.pendingOutboundControls.push(message);
       return;
     }
 
@@ -216,6 +271,16 @@ export class LocalDropSession {
       outgoing = { ...message, fromPeerId: message.fromPeerId ?? this.selfId };
     }
 
+    if (outgoing.t === 'offer' || outgoing.t === 'chat' || outgoing.t === 'request-drop') {
+      const compactAvatar = compactAvatarForControl(outgoing.fromAvatar);
+      if (compactAvatar) {
+        outgoing = { ...outgoing, fromAvatar: compactAvatar };
+      } else if (outgoing.fromAvatar !== undefined) {
+        const { fromAvatar: _drop, ...rest } = outgoing;
+        outgoing = rest as ControlMessage;
+      }
+    }
+
     if (
       this.options.role === 'host' &&
       (outgoing.t === 'offer' ||
@@ -225,7 +290,7 @@ export class LocalDropSession {
         outgoing.t === 'cancel') &&
       outgoing.targetPeerId
     ) {
-      const targetConn = this.findConnByPeerId(outgoing.targetPeerId);
+      const targetConn = this.findTargetConn(outgoing.targetPeerId, outgoing.transferId);
       if (targetConn) {
         try {
           targetConn.send(encodeControl(outgoing));
@@ -340,6 +405,12 @@ export class LocalDropSession {
     this.connections.clear();
     this.peerMeta.clear();
     this.targetedSenderTarget.clear();
+    this.lastSeenAt.clear();
+    this.offerConnByTransferId.clear();
+    this.pendingOutboundControls = [];
+    this.avatarCache.clear();
+    this.pendingAvatarChunks.clear();
+    this.lastRoster = [];
     this.pendingGroupPeers = [];
     this.options.onPeersChange?.(0);
     try {
@@ -407,11 +478,21 @@ export class LocalDropSession {
     const markOpen = () => {
       if (opened || this.closed || !this.connections.has(connection)) return;
       opened = true;
+      this.lastSeenAt.set(connection, Date.now());
       this.setStatus('connected');
       this.options.onPeersChange?.(this.connections.size);
       this.startKeepAlive();
+      if (this.lastHello) {
+        this.sendHelloTo(connection, this.lastHello);
+      }
       if (this.options.role === 'host' && (this.selfMember || this.peerMeta.size > 0)) {
         this.sendRosterTo(connection);
+      }
+      if (this.pendingOutboundControls.length > 0) {
+        const queued = this.pendingOutboundControls.splice(0);
+        for (const msg of queued) {
+          this.sendControl(msg);
+        }
       }
     };
 
@@ -428,6 +509,10 @@ export class LocalDropSession {
       if (!this.connections.delete(connection)) return;
       this.peerMeta.delete(connection);
       this.targetedSenderTarget.delete(connection);
+      this.lastSeenAt.delete(connection);
+      for (const [txId, offerConn] of this.offerConnByTransferId.entries()) {
+        if (offerConn === connection) this.offerConnByTransferId.delete(txId);
+      }
       this.options.onPeersChange?.(this.connections.size);
       if (this.options.role === 'host') this.broadcastRoster();
       if (this.connections.size > 0) return;
@@ -459,23 +544,71 @@ export class LocalDropSession {
   }
 
   private handleData(data: unknown, sourceConn: PeerDataConnectionLike): void {
+    this.lastSeenAt.set(sourceConn, Date.now());
     if (typeof data === 'string') {
       const message = parseControl(data);
       if (!message) return;
 
+      if (message.t === 'ping') {
+        if (!message.pong) {
+          try {
+            sourceConn.send(encodeControl({ t: 'ping', ts: message.ts, pong: true }));
+          } catch {
+            // Ignore stale peer.
+          }
+        }
+        return;
+      }
+
+      if (message.t === 'avatar-chunk') {
+        const avatar = this.ingestAvatarChunk(message);
+        if (!avatar) return;
+        this.avatarCache.set(message.peerId, avatar);
+        if (this.options.role === 'host') {
+          let updated = false;
+          for (const [conn, meta] of this.peerMeta.entries()) {
+            if (meta.id === message.peerId) {
+              this.peerMeta.set(conn, { ...meta, avatar });
+              updated = true;
+            }
+          }
+          if (updated) this.broadcastRoster();
+        } else if (message.peerId !== this.selfId) {
+          let changed = false;
+          this.lastRoster = this.lastRoster.map((p) => {
+            if (p.id !== message.peerId) return p;
+            changed = true;
+            return { ...p, avatar };
+          });
+          if (changed) {
+            this.options.onRosterChange?.(this.lastRoster);
+          }
+        }
+        return;
+      }
+
       if (this.options.role === 'host') {
         if (message.t === 'hello') {
+          const peerId = message.peerId ?? createTransferId();
+          const avatar = message.avatar ?? this.avatarCache.get(peerId);
+          if (message.avatar) {
+            this.avatarCache.set(peerId, message.avatar);
+          }
           this.peerMeta.set(sourceConn, {
-            id: message.peerId ?? createTransferId(),
+            id: peerId,
             name: message.name,
             platform: message.platform,
-            ...(message.avatar ? { avatar: message.avatar } : {}),
+            ...(avatar ? { avatar } : {}),
           });
           this.broadcastRoster();
           if (this.connections.size <= 1) {
             this.options.onControl?.(message);
           }
           return;
+        }
+
+        if (message.t === 'offer') {
+          this.offerConnByTransferId.set(message.transferId, sourceConn);
         }
 
         if (message.t === 'route') {
@@ -501,7 +634,7 @@ export class LocalDropSession {
           if (message.targetPeerId === this.selfId) {
             this.options.onControl?.(message);
           } else {
-            const targetConn = this.findConnByPeerId(message.targetPeerId);
+            const targetConn = this.findTargetConn(message.targetPeerId, message.transferId);
             if (targetConn) {
               try {
                 targetConn.send(data);
@@ -534,7 +667,18 @@ export class LocalDropSession {
       }
 
       if (message.t === 'roster') {
-        this.options.onRosterChange?.(message.peers.filter((p) => p.id !== this.selfId));
+        const others = message.peers
+          .filter((p) => p.id !== this.selfId)
+          .map((p) => {
+            if (p.avatar) {
+              this.avatarCache.set(p.id, p.avatar);
+              return p;
+            }
+            const cached = this.avatarCache.get(p.id);
+            return cached ? { ...p, avatar: cached } : p;
+          });
+        this.lastRoster = others;
+        this.options.onRosterChange?.(others);
         return;
       }
 
@@ -620,9 +764,76 @@ export class LocalDropSession {
     return null;
   }
 
+  private findTargetConn(targetPeerId: string, transferId?: string): PeerDataConnectionLike | null {
+    const byPeer = this.findConnByPeerId(targetPeerId);
+    if (byPeer) return byPeer;
+    if (transferId) {
+      const byOffer = this.offerConnByTransferId.get(transferId);
+      if (byOffer && this.connections.has(byOffer) && byOffer.open !== false) return byOffer;
+    }
+    if (this.connections.size === 1) {
+      const sole = this.connections.values().next().value;
+      if (sole && sole.open !== false) return sole;
+    }
+    return null;
+  }
+
+  private ingestAvatarChunk(
+    packet: Extract<ControlMessage, { t: 'avatar-chunk' }>,
+  ): string | null {
+    const existing = this.pendingAvatarChunks.get(packet.peerId);
+    const entry =
+      existing && existing.total === packet.total
+        ? existing
+        : { total: packet.total, parts: new Array<string>(packet.total) };
+    entry.parts[packet.index] = packet.chunk;
+    this.pendingAvatarChunks.set(packet.peerId, entry);
+
+    for (let i = 0; i < entry.total; i += 1) {
+      if (typeof entry.parts[i] !== 'string') return null;
+    }
+    this.pendingAvatarChunks.delete(packet.peerId);
+    return parseAvatar(entry.parts.join('')) ?? null;
+  }
+
+  private sendAvatarChunksTo(conn: PeerDataConnectionLike, peerId: string, avatar: string): void {
+    const total = Math.ceil(avatar.length / SESSION_AVATAR_CHUNK_CHARS);
+    if (total < 1 || total > 32) return;
+    for (let index = 0; index < total; index += 1) {
+      const chunk = avatar.slice(
+        index * SESSION_AVATAR_CHUNK_CHARS,
+        (index + 1) * SESSION_AVATAR_CHUNK_CHARS,
+      );
+      try {
+        conn.send(encodeControl({ t: 'avatar-chunk', peerId, total, index, chunk }));
+      } catch {
+        break;
+      }
+    }
+  }
+
+  private sendHelloTo(conn: PeerDataConnectionLike, hello: HelloMessage): void {
+    const serialized = encodeControl(hello);
+    if (serialized.length <= MAX_CONTROL_PACKET_CHARS || !hello.avatar) {
+      try {
+        conn.send(serialized);
+      } catch {
+        // Ignore stale peer.
+      }
+      return;
+    }
+    const { avatar, ...lightweight } = hello;
+    try {
+      conn.send(encodeControl(lightweight));
+    } catch {
+      return;
+    }
+    this.sendAvatarChunksTo(conn, hello.peerId ?? this.selfId, avatar);
+  }
+
   private relayRaw(payload: string | ArrayBuffer, excludeConn: PeerDataConnectionLike): void {
     for (const conn of this.connections) {
-      if (conn === excludeConn) continue;
+      if (conn === excludeConn || conn.open === false) continue;
       try {
         conn.send(payload);
       } catch {
@@ -641,26 +852,35 @@ export class LocalDropSession {
     return { others, all };
   }
 
-  private sendRosterTo(conn: PeerDataConnectionLike): void {
-    const { all } = this.buildRosterMembers();
+  private sendRosterTo(conn: PeerDataConnectionLike, rosterAll?: GroupMember[]): void {
+    if (conn.open === false) return;
+    const all = rosterAll ?? this.buildRosterMembers().all;
     const packet = encodeControl({ t: 'roster', peers: all });
+    if (packet.length <= MAX_CONTROL_PACKET_CHARS) {
+      try {
+        conn.send(packet);
+      } catch {
+        // Ignore stale peer.
+      }
+      return;
+    }
+    const lightweight = all.map(({ avatar: _drop, ...rest }) => rest);
     try {
-      conn.send(packet);
+      conn.send(encodeControl({ t: 'roster', peers: lightweight }));
     } catch {
-      // Ignore stale peer.
+      return;
+    }
+    for (const member of all) {
+      if (!member.avatar) continue;
+      this.sendAvatarChunksTo(conn, member.id, member.avatar);
     }
   }
 
   private broadcastRoster(): void {
     const { others, all } = this.buildRosterMembers();
     this.options.onRosterChange?.(others);
-    const packet = encodeControl({ t: 'roster', peers: all });
     for (const conn of this.connections) {
-      try {
-        conn.send(packet);
-      } catch {
-        // Ignore stale peer.
-      }
+      this.sendRosterTo(conn, all);
     }
   }
 
@@ -670,6 +890,7 @@ export class LocalDropSession {
       return;
     }
     for (const connection of this.connections) {
+      if (connection.open === false) continue;
       try {
         connection.send(data);
       } catch (error) {
@@ -734,14 +955,26 @@ export class LocalDropSession {
     if (this.keepAliveTimer) return;
     this.keepAliveTimer = setInterval(() => {
       if (this.closed || !this.connected) return;
-      for (const connection of this.connections) {
+      const now = Date.now();
+      for (const connection of [...this.connections]) {
+        const lastSeen = this.lastSeenAt.get(connection) ?? now;
+        if (now - lastSeen > PONG_STALE_MS) {
+          try {
+            connection.close();
+          } catch {
+            // Ignore.
+          }
+          continue;
+        }
+        if (connection.open === false) continue;
         try {
-          connection.send(encodeControl({ t: 'ping', ts: Date.now() }));
+          connection.send(encodeControl({ t: 'ping', ts: now }));
         } catch {
           // Ignore transient keepalive failures; channel close/error handles drops.
         }
       }
     }, KEEPALIVE_INTERVAL_MS);
+    (this.keepAliveTimer as { unref?: () => void }).unref?.();
   }
 
   private stopKeepAlive(): void {

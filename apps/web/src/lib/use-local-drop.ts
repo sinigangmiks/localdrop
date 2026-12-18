@@ -31,8 +31,10 @@ import {
 interface OutgoingOffer {
   transferId: string;
   files: OutgoingFile[];
+  metas: FileMeta[];
   totalBytes: number;
   targetPeerId?: string;
+  acceptedCount: number;
 }
 
 interface ActiveReceiver {
@@ -62,6 +64,7 @@ export interface LocalDropController {
   pendingGroupCount: number;
   respondGroupRequest: (allow: boolean) => void;
   incomingOffer: OfferMessage | null;
+  pendingOfferCount: number;
   transfers: TransferView[];
   messages: SessionChatMessage[];
   reactions: Record<string, Record<string, number>>;
@@ -90,6 +93,14 @@ export interface LocalDropController {
 }
 
 const IDLE_WARNING_MS = 4 * 60 * 1000;
+const MAX_INLINE_AVATAR_LENGTH = 16_000;
+const PROGRESS_TOUCH_THROTTLE_MS = 15_000;
+const ACCEPT_RETRY_INTERVAL_MS = 2_500;
+const ACCEPT_MAX_RETRIES = 4;
+
+function compactAvatar(avatar?: string): string | undefined {
+  return avatar && avatar.length <= MAX_INLINE_AVATAR_LENGTH ? avatar : undefined;
+}
 
 export function useLocalDrop(
   displayName?: string,
@@ -109,6 +120,7 @@ export function useLocalDrop(
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [pendingGroupCount, setPendingGroupCount] = useState(0);
   const [incomingOffer, setIncomingOffer] = useState<OfferMessage | null>(null);
+  const [pendingOfferCount, setPendingOfferCount] = useState(0);
   const [transfers, setTransfers] = useState<TransferView[]>([]);
   const [messages, setMessages] = useState<SessionChatMessage[]>([]);
   const [reactions, setReactions] = useState<Record<string, Record<string, number>>>({});
@@ -158,12 +170,28 @@ export function useLocalDrop(
   const queuedSendKeysRef = useRef<Set<string>>(new Set());
   const outgoingOffersRef = useRef<Map<string, OutgoingOffer>>(new Map());
   const receiverRef = useRef<ActiveReceiver | null>(null);
-  const incomingRef = useRef<OfferMessage | null>(null);
+  const offerQueueRef = useRef<OfferMessage[]>([]);
+  const acceptQueueRef = useRef<OfferMessage[]>([]);
+  const seenOfferIdsRef = useRef<Set<string>>(new Set());
+  const acceptRetryTimerRef = useRef<number | null>(null);
+  const lastProgressTouchRef = useRef(0);
   const membersRef = useRef<GroupMember[]>([]);
   const autoJoinedRef = useRef(false);
   const savedBlobsRef = useRef<Record<string, SavedFileBlob[]>>({});
 
   membersRef.current = members;
+
+  const syncOfferQueue = useCallback(() => {
+    setIncomingOffer(offerQueueRef.current[0] ?? null);
+    setPendingOfferCount(offerQueueRef.current.length);
+  }, []);
+
+  const clearAcceptRetry = useCallback(() => {
+    if (acceptRetryTimerRef.current) {
+      window.clearInterval(acceptRetryTimerRef.current);
+      acceptRetryTimerRef.current = null;
+    }
+  }, []);
 
   const patchTransfer = useCallback((id: string, patch: Partial<TransferView>) => {
     setTransfers((current) =>
@@ -177,6 +205,7 @@ export function useLocalDrop(
 
   const leave = useCallback(() => {
     clearIdleTimer();
+    clearAcceptRetry();
     sessionRef.current?.close();
     senderRef.current?.cancel();
     receiverRef.current?.receiver.dispose();
@@ -188,10 +217,13 @@ export function useLocalDrop(
     queuedSendKeysRef.current.clear();
     receiverRef.current = null;
     outgoingOffersRef.current.clear();
-    incomingRef.current = null;
+    offerQueueRef.current = [];
+    acceptQueueRef.current = [];
+    seenOfferIdsRef.current.clear();
     savedBlobsRef.current = {};
 
     setIncomingOffer(null);
+    setPendingOfferCount(0);
     setTransfers([]);
     setMessages([]);
     setReactions({});
@@ -204,7 +236,7 @@ export function useLocalDrop(
     setError(null);
     setCode('');
     setPhase('home');
-  }, [clearIdleTimer, clearTypingState]);
+  }, [clearAcceptRetry, clearIdleTimer, clearTypingState]);
 
   const touchActivity = useCallback(() => {
     clearIdleTimer();
@@ -220,12 +252,45 @@ export function useLocalDrop(
     }, IDLE_TIMEOUT_MS);
   }, [clearIdleTimer, leave]);
 
+  const touchProgressActivity = useCallback(() => {
+    const now = Date.now();
+    if (now - lastProgressTouchRef.current >= PROGRESS_TOUCH_THROTTLE_MS) {
+      lastProgressTouchRef.current = now;
+      touchActivity();
+    }
+  }, [touchActivity]);
+
+  const startReceivingOfferRef = useRef<(offer: OfferMessage, session: LocalDropSession) => void>(() => {});
+
+  const drainAcceptQueue = useCallback(() => {
+    if (receiverRef.current) return;
+    const session = sessionRef.current;
+    if (!session) return;
+    const next = acceptQueueRef.current.shift();
+    if (!next) return;
+    startReceivingOfferRef.current(next, session);
+  }, []);
+
   const startReceivingOffer = useCallback(
     (offer: OfferMessage, session: LocalDropSession) => {
       if (receiverRef.current) {
-        receiverRef.current.receiver.dispose(new Error('superseded'));
-        receiverRef.current = null;
+        if (!acceptQueueRef.current.some((q) => q.transferId === offer.transferId)) {
+          acceptQueueRef.current.push(offer);
+          addTransfer({
+            id: offer.transferId,
+            direction: 'receive',
+            files: offer.files.map((file) => ({ name: file.name, size: file.size })),
+            totalBytes: offer.totalBytes,
+            bytes: 0,
+            status: 'offered',
+          });
+        }
+        return;
       }
+
+      clearAcceptRetry();
+      let receivedAnyBytes = false;
+      let retryCount = 0;
 
       const receiver = new TransferReceiver({
         createSink: (meta) =>
@@ -235,22 +300,31 @@ export function useLocalDrop(
             savedBlobsRef.current[offer.transferId] = list;
           }),
         onProgress: (progress) => {
+          if (!receivedAnyBytes) {
+            receivedAnyBytes = true;
+            clearAcceptRetry();
+          }
+          touchProgressActivity();
           patchTransfer(offer.transferId, { bytes: progress.totalBytesReceived, status: 'active' });
         },
         onDone: () => {
+          clearAcceptRetry();
           receiverRef.current = null;
           patchTransfer(offer.transferId, { bytes: offer.totalBytes, status: 'done' });
+          drainAcceptQueue();
         },
         onIncomplete: (file, received) => {
           setError(`"${file.name}" arrived incomplete (${received} of ${file.size} bytes).`);
         },
         onError: (cause) => {
+          clearAcceptRetry();
           if (receiverRef.current?.transferId === offer.transferId) {
             receiverRef.current = null;
           }
           const msg = cause instanceof Error ? cause.message : 'Receiving failed.';
           setError(msg);
           patchTransfer(offer.transferId, { status: 'failed', error: msg });
+          drainAcceptQueue();
         },
       });
 
@@ -258,23 +332,54 @@ export function useLocalDrop(
       receiverRef.current = { transferId: offer.transferId, receiver };
       touchActivity();
 
-      addTransfer({
-        id: offer.transferId,
-        direction: 'receive',
-        files: offer.files.map((file) => ({ name: file.name, size: file.size })),
-        totalBytes: offer.totalBytes,
-        bytes: 0,
-        status: 'active',
+      setTransfers((current) => {
+        if (current.some((t) => t.id === offer.transferId)) {
+          return current.map((t) =>
+            t.id === offer.transferId ? { ...t, bytes: 0, status: 'active' } : t,
+          );
+        }
+        return [
+          {
+            id: offer.transferId,
+            direction: 'receive',
+            files: offer.files.map((file) => ({ name: file.name, size: file.size })),
+            totalBytes: offer.totalBytes,
+            bytes: 0,
+            status: 'active',
+          },
+          ...current,
+        ];
       });
 
+      session.ensureAlive();
       session.sendControl({
         t: 'accept',
         transferId: offer.transferId,
         targetPeerId: offer.fromPeerId,
       });
+
+      acceptRetryTimerRef.current = window.setInterval(() => {
+        if (
+          receivedAnyBytes ||
+          receiverRef.current?.transferId !== offer.transferId ||
+          sessionRef.current !== session ||
+          retryCount >= ACCEPT_MAX_RETRIES
+        ) {
+          clearAcceptRetry();
+          return;
+        }
+        retryCount += 1;
+        session.ensureAlive();
+        session.sendControl({
+          t: 'accept',
+          transferId: offer.transferId,
+          targetPeerId: offer.fromPeerId,
+        });
+      }, ACCEPT_RETRY_INTERVAL_MS);
     },
-    [addTransfer, patchTransfer, touchActivity],
+    [addTransfer, clearAcceptRetry, drainAcceptQueue, patchTransfer, touchActivity, touchProgressActivity],
   );
+  startReceivingOfferRef.current = startReceivingOffer;
 
   const handleBinary = useCallback((payload: ArrayBuffer) => {
     receiverRef.current?.receiver.handleFrame(payload);
@@ -304,13 +409,25 @@ export function useLocalDrop(
         files: outgoing.files,
         chunkSize: DEFAULT_CHUNK_SIZE,
         onProgress: (progress) => {
+          touchProgressActivity();
           patchTransfer(next.transferId, { bytes: progress.totalBytesSent, status: 'active' });
         },
         onDone: () => {
           session.sendControl({ t: 'complete', transferId: next.transferId, targetPeerId });
-          queuedSendKeysRef.current.delete(sendKey);
           senderRef.current = null;
           activeSendTargetRef.current = null;
+          const moreQueued = sendQueueRef.current.some((q) => q.transferId === next.transferId);
+          if (
+            !moreQueued &&
+            (outgoing.targetPeerId || (session.peerCount <= 1 && membersRef.current.length <= 1))
+          ) {
+            outgoingOffersRef.current.delete(next.transferId);
+            for (const key of queuedSendKeysRef.current) {
+              if (key.startsWith(`${next.transferId}:`)) {
+                queuedSendKeysRef.current.delete(key);
+              }
+            }
+          }
           patchTransfer(next.transferId, { bytes: outgoing.totalBytes, status: 'done' });
           void drainSendQueue();
         },
@@ -353,12 +470,13 @@ export function useLocalDrop(
       }
       return;
     }
-  }, [patchTransfer]);
+  }, [patchTransfer, touchProgressActivity]);
 
   const enqueueSender = useCallback(
     (transferId: string, fromPeerId?: string) => {
       const outgoing = outgoingOffersRef.current.get(transferId);
       if (!outgoing) return;
+      outgoing.acceptedCount += 1;
       const targetPeerId = fromPeerId ?? outgoing.targetPeerId;
       const key = `${transferId}:${targetPeerId ?? 'all'}`;
       if (queuedSendKeysRef.current.has(key)) return;
@@ -369,31 +487,42 @@ export function useLocalDrop(
     [drainSendQueue],
   );
 
+  const resyncPendingOffers = useCallback((session: LocalDropSession) => {
+    for (const outgoing of outgoingOffersRef.current.values()) {
+      if (outgoing.acceptedCount > 0) continue;
+      session.sendControl({
+        t: 'offer',
+        v: PROTOCOL_VERSION,
+        transferId: outgoing.transferId,
+        files: outgoing.metas,
+        totalBytes: outgoing.totalBytes,
+        chunkSize: DEFAULT_CHUNK_SIZE,
+        targetPeerId: outgoing.targetPeerId,
+        fromAvatar: compactAvatar(avatarRef.current),
+      });
+    }
+  }, []);
+
   const handleControl = useCallback(
     (message: ControlMessage) => {
       switch (message.t) {
         case 'hello':
           setPeerName(message.name);
+          if (sessionRef.current && sessionRef.current.peerCount > 0) {
+            resyncPendingOffers(sessionRef.current);
+          }
           break;
 
         case 'offer':
           if (message.fromPeerId && message.fromPeerId === sessionRef.current?.selfId) break;
+          if (seenOfferIdsRef.current.has(message.transferId)) break;
+          seenOfferIdsRef.current.add(message.transferId);
           touchActivity();
-          if (incomingRef.current && sessionRef.current) {
-            sessionRef.current.sendControl({
-              t: 'reject',
-              transferId: incomingRef.current.transferId,
-              targetPeerId: incomingRef.current.fromPeerId,
-              reason: 'superseded',
-            });
-            incomingRef.current = null;
-            setIncomingOffer(null);
-          }
           if (autoAcceptRef.current && sessionRef.current) {
             startReceivingOffer(message, sessionRef.current);
           } else {
-            incomingRef.current = message;
-            setIncomingOffer(message);
+            offerQueueRef.current.push(message);
+            syncOfferQueue();
           }
           break;
 
@@ -407,7 +536,13 @@ export function useLocalDrop(
             activeSendTargetRef.current?.transferId === message.transferId ||
             sendQueueRef.current.some((q) => q.transferId === message.transferId);
           const outgoing = outgoingOffersRef.current.get(message.transferId);
-          if (!isSendingThis && outgoing && (outgoing.targetPeerId || membersRef.current.length <= 1)) {
+          const session = sessionRef.current;
+          if (
+            !isSendingThis &&
+            outgoing &&
+            (outgoing.targetPeerId ||
+              ((session?.peerCount ?? 0) <= 1 && membersRef.current.length <= 1))
+          ) {
             outgoingOffersRef.current.delete(message.transferId);
             patchTransfer(message.transferId, { status: 'declined' });
           }
@@ -423,6 +558,15 @@ export function useLocalDrop(
         }
 
         case 'cancel':
+          if (offerQueueRef.current.some((o) => o.transferId === message.transferId)) {
+            offerQueueRef.current = offerQueueRef.current.filter(
+              (o) => o.transferId !== message.transferId,
+            );
+            syncOfferQueue();
+          }
+          acceptQueueRef.current = acceptQueueRef.current.filter(
+            (o) => o.transferId !== message.transferId,
+          );
           sendQueueRef.current = sendQueueRef.current.filter((q) => q.transferId !== message.transferId);
           for (const key of queuedSendKeysRef.current) {
             if (key.startsWith(`${message.transferId}:`)) {
@@ -438,8 +582,10 @@ export function useLocalDrop(
             }
           }
           if (receiverRef.current?.transferId === message.transferId) {
+            clearAcceptRetry();
             receiverRef.current.receiver.dispose(new Error('cancelled by peer'));
             receiverRef.current = null;
+            drainAcceptQueue();
           }
           patchTransfer(message.transferId, { status: 'cancelled' });
           break;
@@ -517,7 +663,17 @@ export function useLocalDrop(
           break;
       }
     },
-    [drainSendQueue, enqueueSender, patchTransfer, startReceivingOffer, touchActivity],
+    [
+      clearAcceptRetry,
+      drainAcceptQueue,
+      drainSendQueue,
+      enqueueSender,
+      patchTransfer,
+      resyncPendingOffers,
+      startReceivingOffer,
+      syncOfferQueue,
+      touchActivity,
+    ],
   );
 
   const connect = useCallback(
@@ -525,6 +681,7 @@ export function useLocalDrop(
       sessionRef.current?.close();
       senderRef.current?.cancel();
       receiverRef.current?.receiver.dispose();
+      clearAcceptRetry();
 
       sessionRef.current = null;
       senderRef.current = null;
@@ -533,10 +690,13 @@ export function useLocalDrop(
       queuedSendKeysRef.current.clear();
       receiverRef.current = null;
       outgoingOffersRef.current.clear();
-      incomingRef.current = null;
+      offerQueueRef.current = [];
+      acceptQueueRef.current = [];
+      seenOfferIdsRef.current.clear();
       savedBlobsRef.current = {};
 
       setIncomingOffer(null);
+      setPendingOfferCount(0);
       setTransfers([]);
       setMessages([]);
       setReactions({});
@@ -563,6 +723,7 @@ export function useLocalDrop(
           if (next === 'connected') {
             const label = displayNameRef.current?.trim() || 'Web browser';
             session.sendControl(createHello(label, 'web', session.selfId, avatarRef.current || undefined));
+            resyncPendingOffers(session);
           }
         },
         onControl: handleControl,
@@ -584,7 +745,7 @@ export function useLocalDrop(
       sessionRef.current = session;
       session.start();
     },
-    [customServer, clearTypingState, handleBinary, handleControl],
+    [clearAcceptRetry, customServer, clearTypingState, handleBinary, handleControl, resyncPendingOffers],
   );
 
   const startHosting = useCallback(() => {
@@ -607,7 +768,7 @@ export function useLocalDrop(
     const id = createTransferId();
     const ts = Date.now();
     const label = displayNameRef.current?.trim() || 'Web browser';
-    const avatar = avatarRef.current || undefined;
+    const avatar = compactAvatar(avatarRef.current);
     session.sendControl({
       t: 'chat',
       id,
@@ -617,7 +778,10 @@ export function useLocalDrop(
       fromPeerId: session.selfId,
       fromAvatar: avatar,
     });
-    setMessages((current) => [...current, { id, sender: 'me', senderAvatar: avatar, text, ts }]);
+    setMessages((current) => [
+      ...current,
+      { id, sender: 'me', senderAvatar: avatarRef.current || undefined, text, ts },
+    ]);
     touchActivity();
   }, [touchActivity]);
 
@@ -699,7 +863,7 @@ export function useLocalDrop(
     session.sendControl({
       t: 'request-drop',
       fromName: label,
-      fromAvatar: avatarRef.current || undefined,
+      fromAvatar: compactAvatar(avatarRef.current),
     });
     setNotice('Sent a file request to the other device.');
     touchActivity();
@@ -741,7 +905,14 @@ export function useLocalDrop(
       });
 
       const totalBytes = metas.reduce((total, meta) => total + meta.size, 0);
-      outgoingOffersRef.current.set(transferId, { transferId, files: outgoingFiles, totalBytes, targetPeerId });
+      outgoingOffersRef.current.set(transferId, {
+        transferId,
+        files: outgoingFiles,
+        metas,
+        totalBytes,
+        targetPeerId,
+        acceptedCount: 0,
+      });
       touchActivity();
 
       addTransfer({
@@ -761,27 +932,25 @@ export function useLocalDrop(
         totalBytes,
         chunkSize: DEFAULT_CHUNK_SIZE,
         targetPeerId,
-        fromAvatar: avatarRef.current || undefined,
+        fromAvatar: compactAvatar(avatarRef.current),
       });
     },
     [addTransfer, touchActivity],
   );
 
   const acceptOffer = useCallback(() => {
-    const offer = incomingRef.current;
+    const offer = offerQueueRef.current.shift();
     const session = sessionRef.current;
     if (!offer || !session) return;
-    incomingRef.current = null;
-    setIncomingOffer(null);
+    syncOfferQueue();
     startReceivingOffer(offer, session);
-  }, [startReceivingOffer]);
+  }, [startReceivingOffer, syncOfferQueue]);
 
   const declineOffer = useCallback(() => {
-    const offer = incomingRef.current;
+    const offer = offerQueueRef.current.shift();
     const session = sessionRef.current;
     if (!offer || !session) return;
-    incomingRef.current = null;
-    setIncomingOffer(null);
+    syncOfferQueue();
     session.sendControl({
       t: 'reject',
       transferId: offer.transferId,
@@ -789,11 +958,16 @@ export function useLocalDrop(
       reason: 'declined',
     });
     patchTransfer(offer.transferId, { status: 'declined' });
-  }, [patchTransfer]);
+  }, [patchTransfer, syncOfferQueue]);
 
   const cancelTransfer = useCallback(
     (id: string) => {
       const session = sessionRef.current;
+      if (offerQueueRef.current.some((o) => o.transferId === id)) {
+        offerQueueRef.current = offerQueueRef.current.filter((o) => o.transferId !== id);
+        syncOfferQueue();
+      }
+      acceptQueueRef.current = acceptQueueRef.current.filter((o) => o.transferId !== id);
       sendQueueRef.current = sendQueueRef.current.filter((q) => q.transferId !== id);
       for (const key of queuedSendKeysRef.current) {
         if (key.startsWith(`${id}:`)) {
@@ -809,13 +983,15 @@ export function useLocalDrop(
         }
       }
       if (receiverRef.current?.transferId === id) {
+        clearAcceptRetry();
         receiverRef.current.receiver.dispose(new Error('cancelled'));
         receiverRef.current = null;
+        drainAcceptQueue();
       }
       session?.sendControl({ t: 'cancel', transferId: id, reason: 'cancelled by user' });
       patchTransfer(id, { status: 'cancelled' });
     },
-    [drainSendQueue, patchTransfer],
+    [clearAcceptRetry, drainAcceptQueue, drainSendQueue, patchTransfer, syncOfferQueue],
   );
 
   const saveTransfer = useCallback((id: string) => {
@@ -878,13 +1054,14 @@ export function useLocalDrop(
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       clearIdleTimer();
+      clearAcceptRetry();
       clearTypingState();
       senderRef.current?.cancel();
       receiverRef.current?.receiver.dispose();
       sessionRef.current?.close();
       savedBlobsRef.current = {};
     };
-  }, [clearIdleTimer, clearTypingState]);
+  }, [clearAcceptRetry, clearIdleTimer, clearTypingState]);
 
   return {
     phase,
@@ -898,6 +1075,7 @@ export function useLocalDrop(
     pendingGroupCount,
     respondGroupRequest,
     incomingOffer,
+    pendingOfferCount,
     transfers,
     messages,
     reactions,

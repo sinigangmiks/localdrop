@@ -613,6 +613,7 @@ export default function App() {
         <IncomingOffer
           offer={drop.incomingOffer}
           members={drop.members}
+          pendingCount={drop.pendingOfferCount}
           onAccept={drop.acceptOffer}
           onDecline={drop.declineOffer}
         />

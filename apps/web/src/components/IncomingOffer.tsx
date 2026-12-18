@@ -4,11 +4,18 @@ import { useEffect } from 'react';
 interface IncomingOfferProps {
   offer: OfferMessage;
   members?: GroupMember[];
+  pendingCount?: number;
   onAccept: () => void;
   onDecline: () => void;
 }
 
-export function IncomingOffer({ offer, members, onAccept, onDecline }: IncomingOfferProps) {
+export function IncomingOffer({
+  offer,
+  members,
+  pendingCount = 1,
+  onAccept,
+  onDecline,
+}: IncomingOfferProps) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onDecline();
@@ -26,7 +33,10 @@ export function IncomingOffer({ offer, members, onAccept, onDecline }: IncomingO
         <div className="offer-head">
           {senderAvatar && <img src={senderAvatar} alt="" className="offer-sender-avatar" />}
           <div>
-            <span className="eyebrow">{sender ? `From ${sender.name}` : 'Incoming'}</span>
+            <span className="eyebrow">
+              {sender ? `From ${sender.name}` : 'Incoming'}
+              {pendingCount > 1 ? ` · +${pendingCount - 1} waiting` : ''}
+            </span>
             <h2 id="incoming-title">
               {offer.files.length === 1 ? 'One file' : `${offer.files.length} files`} ·{' '}
               {formatBytes(offer.totalBytes)}
