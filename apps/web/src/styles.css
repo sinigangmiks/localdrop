@@ -374,7 +374,7 @@ main {
     align-self: stretch;
     display: flex;
     flex-direction: column;
-    justify-content: center;
+    justify-content: flex-start;
   }
 
   .room-col-side .chat-card {
@@ -2206,7 +2206,7 @@ main {
   }
 
   .content-sheet.has-quick-widget {
-    padding-bottom: calc(88px + env(safe-area-inset-bottom));
+    padding-bottom: 20px;
   }
 }
 
@@ -3744,22 +3744,6 @@ main {
   z-index: 40;
 }
 
-@media (max-width: 480px) {
-  .quick-widget {
-    right: 12px;
-    bottom: max(12px, env(safe-area-inset-bottom));
-  }
-
-  .quick-widget-pill {
-    min-height: 40px;
-    padding: 6px 12px;
-  }
-
-  .quick-widget-pill-meta {
-    display: none;
-  }
-}
-
 .quick-widget-pill {
   appearance: none;
   display: inline-flex;
@@ -3801,6 +3785,30 @@ main {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .quick-widget {
+    position: static;
+    width: 100%;
+    display: flex;
+    justify-content: flex-end;
+    padding: 4px 14px calc(18px + env(safe-area-inset-bottom));
+    background: var(--bg);
+  }
+
+  .quick-widget-pill {
+    min-height: 40px;
+    padding: 6px 12px;
+  }
+
+  .quick-widget-pill-meta {
+    display: none;
+  }
+
+  .quick-widget-card {
+    width: 100%;
+  }
 }
 
 .quick-widget-head {
