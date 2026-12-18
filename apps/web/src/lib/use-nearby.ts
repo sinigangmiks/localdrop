@@ -3,18 +3,21 @@ import {
   createTransferId,
   generateRandomDeviceName,
   generateRoomCode,
+  type AvatarCrop,
   type RadarPeer,
   type RadarRoomInfo,
   type RadarStatus,
 } from '@localdrop/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PeerImpl, getPeerOptions, iceServers } from './env';
+import { selfPeerSig, webPeerResourceStore } from './known-peers';
 
 export interface NearbyPeer {
   id: string;
   name: string;
   platform: string;
   avatar?: string;
+  avatarCrop?: AvatarCrop;
   lastSeen: number;
   room?: RadarRoomInfo;
 }
@@ -24,6 +27,7 @@ export interface DropRequest {
   fromId: string;
   fromName: string;
   fromAvatar?: string;
+  avatarCrop?: AvatarCrop;
   code: string;
   kind?: 'drop' | 'join';
   ts: number;
@@ -286,12 +290,14 @@ export function useNearby(customServer?: string, avatarDataUrl?: string) {
     const client = new RadarClient({
       Peer: PeerImpl,
       selfId: selfIdRef.current,
+      peerSig: selfPeerSig,
       name: deviceName.trim() || detectDefaultName(),
       platform: 'Web',
       avatar: avatarRef.current || undefined,
       room: activeRoomRef.current,
       peerOptions: getPeerOptions(customServer),
       iceServers,
+      resourceStore: webPeerResourceStore,
       onPeers: (next) => setRemotePeers(next),
       onRequest: (req) => handleIncomingRequest(req),
       onStatus: (next) => setRadarStatus(next),
@@ -335,6 +341,7 @@ export function useNearby(customServer?: string, avatarDataUrl?: string) {
         name: p.name,
         platform: String(p.platform),
         avatar: p.avatar,
+        avatarCrop: p.avatarCrop,
         room: p.room,
         lastSeen: p.lastSeen,
       });

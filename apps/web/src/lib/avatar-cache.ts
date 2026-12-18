@@ -1,5 +1,16 @@
+import type { AvatarCrop } from '@localdrop/core';
+import type { CSSProperties } from 'react';
+
 const MAX_AVATAR_CACHE = 24;
 const INLINE_THRESHOLD = 32_000;
+
+export function avatarCropStyle(crop?: AvatarCrop): CSSProperties | undefined {
+  if (!crop) return undefined;
+  return {
+    transform: `translate(${(crop.x * 100).toFixed(2)}%, ${(crop.y * 100).toFixed(2)}%) scale(${crop.scale})`,
+    transformOrigin: 'center',
+  };
+}
 
 const avatarUrlPool = new Map<string, string>();
 

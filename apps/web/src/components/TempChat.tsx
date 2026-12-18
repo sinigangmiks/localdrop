@@ -1,6 +1,6 @@
 import type { GroupMember } from '@localdrop/core';
 import { memo, useEffect, useRef, useState, type FormEvent } from 'react';
-import { resolveAvatarSrc } from '../lib/avatar-cache';
+import { avatarCropStyle, resolveAvatarSrc } from '../lib/avatar-cache';
 import { copyText } from '../lib/clipboard';
 import type { SessionChatMessage } from '../lib/use-local-drop';
 import { CheckIcon, ClipboardIcon, SendIcon, SparklesIcon } from './Icons';
@@ -112,16 +112,23 @@ export const TempChat = memo(function TempChat({
               prev!.senderId === msg.senderId &&
               prev!.senderName === msg.senderName;
             const label = msg.sender === 'me' ? 'You' : msg.senderName ?? peerName ?? 'Peer';
-            const rawAvatar =
-              msg.sender === 'me'
-                ? msg.senderAvatar || selfAvatar
-                : msg.senderAvatar ||
-                  members?.find(
+            const matchedMember =
+              msg.sender === 'peer'
+                ? members?.find(
                     (m) =>
                       (msg.senderId && m.id === msg.senderId) ||
                       (msg.senderName && m.name === msg.senderName),
-                  )?.avatar;
+                  )
+                : undefined;
+            const rawAvatar =
+              msg.sender === 'me'
+                ? msg.senderAvatar || selfAvatar
+                : msg.senderAvatar || matchedMember?.avatar;
             const avatar = resolveAvatarSrc(rawAvatar);
+            const avatarCrop =
+              msg.sender === 'peer'
+                ? msg.senderAvatarCrop || matchedMember?.avatarCrop
+                : undefined;
             const msgReactions = reactions?.[msg.id] ?? {};
             const activeReactions = REACTION_EMOJIS.filter((emoji) => (msgReactions[emoji] ?? 0) > 0);
             const pickerOpen = openPickerId === msg.id;
@@ -137,7 +144,12 @@ export const TempChat = memo(function TempChat({
                   <div className="chat-meta">
                     <span className="chat-author">
                       {avatar ? (
-                        <img src={avatar} alt="" className="chat-avatar" />
+                        <img
+                          src={avatar}
+                          alt=""
+                          className="chat-avatar"
+                          style={avatarCropStyle(avatarCrop)}
+                        />
                       ) : (
                         <span className="chat-avatar-fallback" aria-hidden>
                           {label.slice(0, 1).toUpperCase()}

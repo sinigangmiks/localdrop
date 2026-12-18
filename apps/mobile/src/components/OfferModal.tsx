@@ -38,6 +38,7 @@ export function OfferModal({ offer, members = [], pendingCount = 0, onAccept, on
             {senderAvatar ? (
               <SafeAvatar
                 uri={senderAvatar}
+                crop={offer?.fromAvatarCrop ?? senderMember?.avatarCrop}
                 size={40}
                 backgroundColor={colors.orange}
                 fallbackText={(senderName || 'P').slice(0, 1).toUpperCase()}

@@ -1,6 +1,6 @@
 import { formatBytes, type GroupMember, type OfferMessage } from '@localdrop/core';
 import { useEffect } from 'react';
-import { resolveAvatarSrc } from '../lib/avatar-cache';
+import { avatarCropStyle, resolveAvatarSrc } from '../lib/avatar-cache';
 
 interface IncomingOfferProps {
   offer: OfferMessage;
@@ -27,12 +27,20 @@ export function IncomingOffer({
 
   const sender = offer.fromPeerId ? members?.find((m) => m.id === offer.fromPeerId) : undefined;
   const senderAvatar = resolveAvatarSrc(offer.fromAvatar || sender?.avatar);
+  const senderCrop = offer.fromAvatarCrop || sender?.avatarCrop;
 
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="incoming-title">
       <div className="sheet">
         <div className="offer-head">
-          {senderAvatar && <img src={senderAvatar} alt="" className="offer-sender-avatar" />}
+          {senderAvatar && (
+            <img
+              src={senderAvatar}
+              alt=""
+              className="offer-sender-avatar"
+              style={avatarCropStyle(senderCrop)}
+            />
+          )}
           <div>
             <span className="eyebrow">
               {sender ? `From ${sender.name}` : 'Incoming'}

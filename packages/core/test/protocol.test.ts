@@ -8,6 +8,7 @@ import {
   encodeControl,
   encodeFrame,
   hashAvatarDataUrl,
+  parseAvatarCrop,
   parseControl,
   type ControlMessage,
   type FileMeta,
@@ -200,6 +201,33 @@ describe('control messages', () => {
     expect(cache.has('k2')).toBe(false);
     expect(cache.get('k1')).toBe('v1');
     expect(cache.get('k3')).toBe('v3');
+  });
+
+  it('validates parseAvatarCrop bounds and round-trips peerSig + avatarCrop', () => {
+    expect(parseAvatarCrop({ x: -0.5, y: 0.5, scale: 1, ar: 1.5 })).toEqual({
+      x: -0.5,
+      y: 0.5,
+      scale: 1,
+      ar: 1.5,
+    });
+    expect(parseAvatarCrop({ x: 0.6, y: 0, scale: 1 })).toBeUndefined();
+    expect(parseAvatarCrop({ x: 0, y: -0.6, scale: 1 })).toBeUndefined();
+    expect(parseAvatarCrop({ x: 0, y: 0, scale: 0.9 })).toBeUndefined();
+    expect(parseAvatarCrop({ x: 0, y: 0, scale: 4.1 })).toBeUndefined();
+    expect(parseAvatarCrop({ x: 0, y: 0, scale: 2, ar: 0.05 })).toBeUndefined();
+
+    const crop = { x: 0.12, y: -0.08, scale: 2.25, ar: 1.33 };
+    const hello = parseControl(
+      JSON.stringify({ t: 'hello', v: 1, name: 'Ada', platform: 'ios', peerSig: 'sig-abc', avatarCrop: crop }),
+    );
+    expect(hello).toEqual({
+      t: 'hello',
+      v: 1,
+      name: 'Ada',
+      platform: 'ios',
+      peerSig: 'sig-abc',
+      avatarCrop: crop,
+    });
   });
 });
 

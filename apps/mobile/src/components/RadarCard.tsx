@@ -1,4 +1,4 @@
-import type { RadarPeer, RadarStatus } from '@localdrop/core';
+import type { AvatarCrop, RadarPeer, RadarStatus } from '@localdrop/core';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -11,6 +11,7 @@ interface RadarCardProps {
   status: RadarStatus;
   peers: RadarPeer[];
   avatarUri?: string | null;
+  avatarCrop?: AvatarCrop | null;
   onToggleVisible: () => void;
   onRefresh: () => void;
   onRequestDrop: (peer: RadarPeer) => void;
@@ -21,6 +22,7 @@ export function RadarCard({
   status,
   peers,
   avatarUri,
+  avatarCrop,
   onToggleVisible,
   onRefresh,
   onRequestDrop,
@@ -236,6 +238,7 @@ export function RadarCard({
           {avatarUri ? (
             <SafeAvatar
               uri={avatarUri}
+              crop={avatarCrop}
               size={30}
               borderColor="#ffffff"
               borderWidth={2}
@@ -278,6 +281,7 @@ export function RadarCard({
                   {peer.avatar ? (
                     <SafeAvatar
                       uri={peer.avatar}
+                      crop={peer.avatarCrop}
                       size={24}
                       backgroundColor={
                         isSelected
@@ -339,6 +343,7 @@ export function RadarCard({
             {selected.avatar ? (
               <SafeAvatar
                 uri={selected.avatar}
+                crop={selected.avatarCrop}
                 size={34}
                 backgroundColor={colors.orange}
                 fallbackText={selected.name.slice(0, 1).toUpperCase()}

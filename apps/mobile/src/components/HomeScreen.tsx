@@ -1,4 +1,4 @@
-import type { RadarPeer, RadarStatus } from '@localdrop/core';
+import type { AvatarCrop, RadarPeer, RadarStatus } from '@localdrop/core';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRef, useState } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -14,6 +14,7 @@ interface HomeScreenProps {
   radarStatus: RadarStatus;
   radarPeers: RadarPeer[];
   avatarUri?: string | null;
+  avatarCrop?: AvatarCrop | null;
   widgetEnabled?: boolean;
   onToggleRadar: () => void;
   onRefreshRadar: () => void;
@@ -35,6 +36,7 @@ export function HomeScreen({
   radarStatus,
   radarPeers,
   avatarUri,
+  avatarCrop,
   widgetEnabled = true,
   onToggleRadar,
   onRefreshRadar,
@@ -174,6 +176,7 @@ export function HomeScreen({
         status={radarStatus}
         peers={radarPeers}
         avatarUri={avatarUri}
+        avatarCrop={avatarCrop}
         onToggleVisible={onToggleRadar}
         onRefresh={onRefreshRadar}
         onRequestDrop={onRequestDrop}

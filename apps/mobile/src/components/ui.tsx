@@ -1,3 +1,4 @@
+import type { AvatarCrop } from '@localdrop/core';
 import { LinearGradient } from 'expo-linear-gradient';
 import { createContext, memo, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
@@ -260,6 +261,7 @@ export function StatusDot({ tone }: { tone: 'live' | 'wait' | 'bad' }) {
 
 interface SafeAvatarProps {
   uri?: string | null;
+  crop?: AvatarCrop | null;
   size: number;
   borderRadius?: number;
   backgroundColor?: string;
@@ -272,6 +274,7 @@ interface SafeAvatarProps {
 
 export const SafeAvatar = memo(function SafeAvatar({
   uri,
+  crop,
   size,
   borderRadius,
   backgroundColor,
@@ -292,6 +295,16 @@ export const SafeAvatar = memo(function SafeAvatar({
   const bg = backgroundColor ?? colors.orange;
   const fg = fallbackColor ?? colors.onAccent;
   const fontSize = fallbackFontSize ?? Math.max(11, Math.round(size * 0.42));
+  const ar = crop?.ar && crop.ar > 0 ? crop.ar : 1;
+  const imgW = crop ? (ar >= 1 ? size * ar : size) : size;
+  const imgH = crop ? (ar >= 1 ? size : size / ar) : size;
+  const cropTransform = crop
+    ? [
+        { translateX: crop.x * size },
+        { translateY: crop.y * size },
+        { scale: crop.scale },
+      ]
+    : undefined;
 
   return (
     <View
@@ -310,7 +323,11 @@ export const SafeAvatar = memo(function SafeAvatar({
         <Image
           key={uri}
           source={{ uri }}
-          style={{ width: size, height: size }}
+          style={{
+            width: imgW,
+            height: imgH,
+            ...(cropTransform ? { transform: cropTransform } : null),
+          }}
           resizeMode="cover"
           resizeMethod="resize"
           fadeDuration={0}

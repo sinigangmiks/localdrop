@@ -4,6 +4,13 @@ export type Platform = 'web' | 'android' | 'ios' | 'unknown';
 
 const PLATFORMS: readonly Platform[] = ['web', 'android', 'ios', 'unknown'];
 
+export interface AvatarCrop {
+  x: number;
+  y: number;
+  scale: number;
+  ar?: number;
+}
+
 export interface FileMeta {
   /** Stable per-transfer id, also used as the 2-byte frame header field. */
   id: number;
@@ -18,8 +25,10 @@ export interface HelloMessage {
   name: string;
   platform: Platform;
   peerId?: string;
+  peerSig?: string;
   avatar?: string;
   avatarHash?: string;
+  avatarCrop?: AvatarCrop;
 }
 
 export interface OfferMessage {
@@ -31,7 +40,9 @@ export interface OfferMessage {
   chunkSize: number;
   targetPeerId?: string;
   fromPeerId?: string;
+  fromPeerSig?: string;
   fromAvatar?: string;
+  fromAvatarCrop?: AvatarCrop;
 }
 
 export interface AcceptMessage {
@@ -101,7 +112,9 @@ export interface RequestDropMessage {
   t: 'request-drop';
   fromName: string;
   note?: string;
+  fromPeerSig?: string;
   fromAvatar?: string;
+  fromAvatarCrop?: AvatarCrop;
 }
 
 export interface ChatMessage {
@@ -111,15 +124,19 @@ export interface ChatMessage {
   ts: number;
   fromName?: string;
   fromPeerId?: string;
+  fromPeerSig?: string;
   fromAvatar?: string;
+  fromAvatarCrop?: AvatarCrop;
 }
 
 export interface GroupMember {
   id: string;
   name: string;
   platform: Platform;
+  peerSig?: string;
   avatar?: string;
   avatarHash?: string;
+  avatarCrop?: AvatarCrop;
 }
 
 export interface RosterMessage {
@@ -213,16 +230,34 @@ export function compactAvatarForControl(avatar?: string): string | undefined {
   return valid;
 }
 
+export function parseAvatarCrop(value: unknown): AvatarCrop | undefined {
+  if (!isRecord(value)) return undefined;
+  const { x, y, scale, ar } = value;
+  if (!isNumber(x) || x < -0.5 || x > 0.5) return undefined;
+  if (!isNumber(y) || y < -0.5 || y > 0.5) return undefined;
+  if (!isNumber(scale) || scale < 1 || scale > 4) return undefined;
+  const crop: AvatarCrop = { x, y, scale };
+  if (ar !== undefined) {
+    if (!isNumber(ar) || ar < 0.1 || ar > 10) return undefined;
+    crop.ar = ar;
+  }
+  return crop;
+}
+
 export function createHello(
   name: string,
   platform: Platform,
   peerId?: string,
   avatar?: string,
+  extra?: { peerSig?: string; avatarCrop?: AvatarCrop },
 ): HelloMessage {
   const msg: HelloMessage = { t: 'hello', v: PROTOCOL_VERSION, name, platform };
   if (peerId) msg.peerId = peerId;
+  if (extra?.peerSig && extra.peerSig.length > 0) msg.peerSig = extra.peerSig.slice(0, 64);
   const validAvatar = parseAvatar(avatar);
   if (validAvatar) msg.avatar = validAvatar;
+  const validCrop = parseAvatarCrop(extra?.avatarCrop);
+  if (validCrop) msg.avatarCrop = validCrop;
   return msg;
 }
 
@@ -279,11 +314,16 @@ export function parseControl(raw: string): ControlMessage | null {
         : 'unknown';
       const msg: HelloMessage = { t: 'hello', v: parsed.v, name: parsed.name.slice(0, 64), platform };
       if (isString(parsed.peerId)) msg.peerId = parsed.peerId.slice(0, 64);
+      if (isString(parsed.peerSig) && parsed.peerSig.length > 0) {
+        msg.peerSig = parsed.peerSig.slice(0, 64);
+      }
       const avatar = parseAvatar(parsed.avatar);
       if (avatar) msg.avatar = avatar;
       if (isString(parsed.avatarHash) && parsed.avatarHash.length > 0) {
         msg.avatarHash = parsed.avatarHash.slice(0, 64);
       }
+      const avatarCrop = parseAvatarCrop(parsed.avatarCrop);
+      if (avatarCrop) msg.avatarCrop = avatarCrop;
       return msg;
     }
     case 'offer': {
@@ -306,8 +346,13 @@ export function parseControl(raw: string): ControlMessage | null {
       };
       if (isString(parsed.targetPeerId)) msg.targetPeerId = parsed.targetPeerId.slice(0, 64);
       if (isString(parsed.fromPeerId)) msg.fromPeerId = parsed.fromPeerId.slice(0, 64);
+      if (isString(parsed.fromPeerSig) && parsed.fromPeerSig.length > 0) {
+        msg.fromPeerSig = parsed.fromPeerSig.slice(0, 64);
+      }
       const fromAvatar = parseAvatar(parsed.fromAvatar);
       if (fromAvatar) msg.fromAvatar = fromAvatar;
+      const fromAvatarCrop = parseAvatarCrop(parsed.fromAvatarCrop);
+      if (fromAvatarCrop) msg.fromAvatarCrop = fromAvatarCrop;
       return msg;
     }
     case 'accept': {
@@ -419,8 +464,13 @@ export function parseControl(raw: string): ControlMessage | null {
         fromName: parsed.fromName.slice(0, 64),
       };
       if (isString(parsed.note)) message.note = parsed.note.slice(0, 200);
+      if (isString(parsed.fromPeerSig) && parsed.fromPeerSig.length > 0) {
+        message.fromPeerSig = parsed.fromPeerSig.slice(0, 64);
+      }
       const fromAvatar = parseAvatar(parsed.fromAvatar);
       if (fromAvatar) message.fromAvatar = fromAvatar;
+      const fromAvatarCrop = parseAvatarCrop(parsed.fromAvatarCrop);
+      if (fromAvatarCrop) message.fromAvatarCrop = fromAvatarCrop;
       return message;
     }
     case 'chat': {
@@ -435,8 +485,13 @@ export function parseControl(raw: string): ControlMessage | null {
       };
       if (isString(parsed.fromName)) msg.fromName = parsed.fromName.slice(0, 64);
       if (isString(parsed.fromPeerId)) msg.fromPeerId = parsed.fromPeerId.slice(0, 64);
+      if (isString(parsed.fromPeerSig) && parsed.fromPeerSig.length > 0) {
+        msg.fromPeerSig = parsed.fromPeerSig.slice(0, 64);
+      }
       const fromAvatar = parseAvatar(parsed.fromAvatar);
       if (fromAvatar) msg.fromAvatar = fromAvatar;
+      const fromAvatarCrop = parseAvatarCrop(parsed.fromAvatarCrop);
+      if (fromAvatarCrop) msg.fromAvatarCrop = fromAvatarCrop;
       return msg;
     }
     case 'roster': {
@@ -448,11 +503,16 @@ export function parseControl(raw: string): ControlMessage | null {
           ? (p.platform as Platform)
           : 'unknown';
         const member: GroupMember = { id: p.id.slice(0, 64), name: p.name.slice(0, 64), platform };
+        if (isString(p.peerSig) && p.peerSig.length > 0) {
+          member.peerSig = p.peerSig.slice(0, 64);
+        }
         const avatar = parseAvatar(p.avatar);
         if (avatar) member.avatar = avatar;
         if (isString(p.avatarHash) && p.avatarHash.length > 0) {
           member.avatarHash = p.avatarHash.slice(0, 64);
         }
+        const avatarCrop = parseAvatarCrop(p.avatarCrop);
+        if (avatarCrop) member.avatarCrop = avatarCrop;
         peers.push(member);
       }
       return { t: 'roster', peers };

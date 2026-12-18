@@ -1,3 +1,4 @@
+import type { AvatarCrop } from '@localdrop/core';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -34,6 +35,7 @@ interface SettingsModalProps {
   onDeviceNameChange: (name: string) => void;
   onRandomizeName: () => void;
   avatarUri: string | null;
+  avatarCrop?: AvatarCrop | null;
   avatarWarning?: string | null;
   avatarUploading?: boolean;
   presetAvatarId: string | null;
@@ -94,6 +96,7 @@ export function SettingsModal({
   onDeviceNameChange,
   onRandomizeName,
   avatarUri,
+  avatarCrop,
   avatarWarning,
   avatarUploading = false,
   presetAvatarId,
@@ -227,6 +230,7 @@ export function SettingsModal({
                     <View style={styles.avatarRow}>
                       <SafeAvatar
                         uri={avatarUri}
+                        crop={avatarCrop}
                         size={60}
                         borderRadius={30}
                         backgroundColor={colors.orange}
@@ -364,6 +368,7 @@ export function SettingsModal({
                       <View style={styles.previewBrandRow}>
                         <SafeAvatar
                           uri={avatarUri}
+                          crop={avatarCrop}
                           size={34}
                           borderRadius={17}
                           backgroundColor="rgba(255,255,255,0.22)"

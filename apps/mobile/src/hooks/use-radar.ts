@@ -2,6 +2,7 @@ import {
   RadarClient,
   createTransferId,
   generateRoomCode,
+  type AvatarCrop,
   type RadarDropRequest,
   type RadarPeer,
   type RadarRoomInfo,
@@ -11,6 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Vibration } from 'react-native';
 import { getPeerOptions, iceServers, platform } from '../lib/env';
 import { cacheRemoteAvatarUri } from '../lib/files';
+import { getKnownAvatarFileUri, mobilePeerResourceStore } from '../lib/known-peers';
 import { PeerImpl } from '../lib/peer';
 
 const NAME_DEBOUNCE_MS = 650;
@@ -21,12 +23,18 @@ export function useMobileRadar(
   avatar?: string,
   initialVisible = true,
   hapticsEnabled = true,
+  peerSig?: string,
+  avatarCrop?: AvatarCrop | null,
 ) {
   const selfIdRef = useRef<string>(createTransferId());
   const radarRef = useRef<RadarClient | null>(null);
   const activeRoomRef = useRef<RadarRoomInfo | undefined>(undefined);
   const avatarRef = useRef<string | undefined>(avatar);
   avatarRef.current = avatar;
+  const avatarCropRef = useRef<AvatarCrop | undefined>(avatarCrop ?? undefined);
+  avatarCropRef.current = avatarCrop ?? undefined;
+  const peerSigRef = useRef<string | undefined>(peerSig);
+  peerSigRef.current = peerSig;
   const hapticsRef = useRef(hapticsEnabled);
   hapticsRef.current = hapticsEnabled;
   const nameDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -52,21 +60,28 @@ export function useMobileRadar(
     const client = new RadarClient({
       Peer: PeerImpl,
       selfId: selfIdRef.current,
+      peerSig: peerSigRef.current,
       name: deviceName.trim() || 'Mobile device',
       platform,
       avatar: avatarRef.current,
+      avatarCrop: avatarCropRef.current,
       room: activeRoomRef.current,
       peerOptions: getPeerOptions(customServer),
       iceServers,
+      resourceStore: mobilePeerResourceStore,
       onPeers: (next) => {
         const seq = ++peersSeqRef.current;
-        const needsCache = next.some((p) => p.avatar && p.avatar.length > 40_000);
+        const withDisk = next.map((p) => {
+          const diskUri = getKnownAvatarFileUri(p.avatarHash);
+          return diskUri ? { ...p, avatar: diskUri } : p;
+        });
+        const needsCache = withDisk.some((p) => p.avatar && p.avatar.length > 40_000);
         if (!needsCache) {
-          setPeers(next);
+          setPeers(withDisk);
           return;
         }
         void Promise.all(
-          next.map(async (p) => {
+          withDisk.map(async (p) => {
             if (!p.avatar || p.avatar.length <= 40_000) return p;
             const uri = await cacheRemoteAvatarUri(p.avatar);
             return uri ? { ...p, avatar: uri } : p;
@@ -106,8 +121,8 @@ export function useMobileRadar(
   }, [customServer, visible]);
 
   useEffect(() => {
-    radarRef.current?.updateAvatar(avatar);
-  }, [avatar]);
+    radarRef.current?.updateAvatar(avatar, avatarCrop ?? undefined);
+  }, [avatar, avatarCrop]);
 
   useEffect(() => {
     if (nameDebounceRef.current) clearTimeout(nameDebounceRef.current);

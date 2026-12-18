@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { RadarClient, type PeerConstructor, type PeerDataConnectionLike, type PeerLike, type RadarDropRequest, type RadarPeer } from '../src/index';
+import {
+  RadarClient,
+  hashAvatarDataUrl,
+  type KnownPeerRecord,
+  type PeerConstructor,
+  type PeerDataConnectionLike,
+  type PeerLike,
+  type PeerResourceStore,
+  type RadarDropRequest,
+  type RadarPeer,
+} from '../src/index';
 
 class FakeConn implements PeerDataConnectionLike {
   private listeners = new Map<string, Array<(arg?: unknown) => void>>();
@@ -308,5 +318,83 @@ describe('RadarClient', () => {
 
     a.stop();
     b.stop();
+  });
+
+  it('skips network radar-avatar-get on PeerResourceStore cache hit and refreshes when peer updates avatar', async () => {
+    FakeRadarPeer.hosts.clear();
+    const bigAvatar1 = `data:image/jpeg;base64,${'A'.repeat(40_000)}`;
+    const bigAvatar2 = `data:image/jpeg;base64,${'B'.repeat(40_000)}`;
+    const hash1 = hashAvatarDataUrl(bigAvatar1)!;
+    const hash2 = hashAvatarDataUrl(bigAvatar2)!;
+
+    const avatars = new Map<string, string>([[hash1, bigAvatar1]]);
+    const knownPeers = new Map<string, KnownPeerRecord>();
+    const storeA: PeerResourceStore = {
+      hasAvatarHash: (h) => avatars.has(h),
+      loadAvatar: async (h) => avatars.get(h),
+      saveAvatar: (h, dataUrl) => {
+        avatars.set(h, dataUrl);
+      },
+      upsertPeer: (p) => {
+        knownPeers.set(p.peerSig, p);
+      },
+    };
+
+    let avatarGetCount = 0;
+    const origSend = FakeConn.prototype.send;
+    FakeConn.prototype.send = function (data: string | ArrayBuffer) {
+      if (typeof data === 'string' && data.includes('"radar-avatar-get"')) {
+        avatarGetCount += 1;
+      }
+      return origSend.call(this, data);
+    };
+
+    try {
+      let peersA: RadarPeer[] = [];
+      const a = new RadarClient({
+        Peer,
+        selfId: 'dev-a',
+        peerSig: 'sig-a',
+        name: 'Phone A',
+        platform: 'android',
+        resourceStore: storeA,
+        onPeers: (p) => {
+          peersA = p;
+        },
+      });
+      const b = new RadarClient({
+        Peer,
+        selfId: 'dev-b',
+        peerSig: 'sig-b',
+        name: 'Laptop B',
+        platform: 'web',
+        avatar: bigAvatar1,
+        avatarCrop: { x: 0.1, y: -0.1, scale: 1.5 },
+      });
+
+      a.start();
+      await settle();
+      b.start();
+      await settle(40);
+
+      // Cache hit on hash1: zero network radar-avatar-get requests!
+      expect(avatarGetCount).toBe(0);
+      expect(peersA[0]?.avatar).toBe(bigAvatar1);
+      expect(peersA[0]?.avatarCrop).toEqual({ x: 0.1, y: -0.1, scale: 1.5 });
+      expect(knownPeers.get('sig-b')?.avatarHash).toBe(hash1);
+
+      // Peer B updates avatar to bigAvatar2 (cache miss) -> pulls over network and saves to storeA.
+      b.updateAvatar(bigAvatar2, { x: -0.2, y: 0.2, scale: 2 });
+      await settle(40);
+      expect(avatarGetCount).toBeGreaterThan(0);
+      expect(peersA[0]?.avatar).toBe(bigAvatar2);
+      expect(avatars.get(hash2)).toBe(bigAvatar2);
+      expect(knownPeers.get('sig-b')?.avatarHash).toBe(hash2);
+
+      a.stop();
+      b.stop();
+    } finally {
+      FakeConn.prototype.send = origSend;
+    }
   });
 });

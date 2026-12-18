@@ -8,3 +8,4 @@ export * from './sender';
 export * from './receiver';
 export * from './session';
 export * from './radar';
+export type { KnownPeerRecord, PeerResourceStore } from './avatar-cache';

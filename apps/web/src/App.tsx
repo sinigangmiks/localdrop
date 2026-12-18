@@ -17,7 +17,7 @@ import { IncomingOffer } from './components/IncomingOffer';
 import { OverAppNotif, type OverAppNotification } from './components/OverAppNotif';
 import { QuickDropWidget } from './components/QuickDropWidget';
 import { Room } from './components/Room';
-import { resolveAvatarSrc } from './lib/avatar-cache';
+import { avatarCropStyle, resolveAvatarSrc } from './lib/avatar-cache';
 import { copyText } from './lib/clipboard';
 
 const ScannerModal = lazy(() =>
@@ -627,15 +627,20 @@ export default function App() {
       {nearby.incomingRequest &&
         !(drop.phase === 'room' && drop.code === nearby.incomingRequest.code) && (() => {
           const req = nearby.incomingRequest;
-          const reqAvatar = resolveAvatarSrc(
-            req.fromAvatar || nearby.peers.find((p) => p.id === req.fromId)?.avatar,
-          );
+          const reqPeer = nearby.peers.find((p) => p.id === req.fromId);
+          const reqAvatar = resolveAvatarSrc(req.fromAvatar || reqPeer?.avatar);
+          const reqCrop = req.avatarCrop || reqPeer?.avatarCrop;
           return (
             <div className="overlay fade-in" role="dialog" aria-modal="true" aria-labelledby="drop-request-title">
               <div className="sheet">
                 <div className="offer-head">
                   {reqAvatar ? (
-                    <img src={reqAvatar} alt="" className="offer-sender-avatar" />
+                    <img
+                      src={reqAvatar}
+                      alt=""
+                      className="offer-sender-avatar"
+                      style={avatarCropStyle(reqCrop)}
+                    />
                   ) : (
                     <span className="offer-sender-fallback" aria-hidden>
                       {req.fromName.slice(0, 1).toUpperCase()}

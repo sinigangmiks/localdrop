@@ -1,7 +1,9 @@
-import type { FileMeta, FileSink, OutgoingFile } from '@localdrop/core';
+import type { AvatarCrop, FileMeta, FileSink, OutgoingFile } from '@localdrop/core';
 import * as DocumentPicker from 'expo-document-picker';
 import { Directory, File, FileMode, Paths, type FileHandle } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import { Image } from 'react-native';
+import { clearKnownPeersCache } from './known-peers';
 
 export interface PickedFile {
   meta: FileMeta;
@@ -257,6 +259,7 @@ export function clearLocalDropCache(): number {
   } catch {
     // Ignore cache enumeration failures.
   }
+  removed += clearKnownPeersCache();
   return removed;
 }
 
@@ -509,7 +512,22 @@ export async function loadStoredAvatarDisplayUri(): Promise<string | null> {
   }
 }
 
-export async function pickAndStoreAvatar(): Promise<{ uri: string; tooLargeKb: number | null } | null> {
+function measureImageSize(uri: string): Promise<{ width: number; height: number }> {
+  return new Promise((resolve) => {
+    Image.getSize(
+      uri,
+      (width, height) => resolve({ width: width > 0 ? width : 1, height: height > 0 ? height : 1 }),
+      () => resolve({ width: 1, height: 1 }),
+    );
+  });
+}
+
+export async function pickAndStoreAvatar(): Promise<{
+  uri: string;
+  width: number;
+  height: number;
+  tooLargeKb: number | null;
+} | null> {
   const result = await DocumentPicker.getDocumentAsync({
     type: 'image/*',
     multiple: false,
@@ -573,7 +591,8 @@ export async function pickAndStoreAvatar(): Promise<{ uri: string; tooLargeKb: n
     // Keep dest.uri for native Fresco decoding.
   }
 
-  return { uri: displayUri, tooLargeKb: null };
+  const { width, height } = await measureImageSize(dest.uri);
+  return { uri: displayUri, width, height, tooLargeKb: null };
 }
 
 export async function getAvatarTooLargeReason(): Promise<string | null> {
@@ -738,6 +757,8 @@ export interface StoredPrefs {
   mode: 'system' | 'dark' | 'light';
   accent: string;
   presetAvatarId: string | null;
+  avatarCrop: AvatarCrop | null;
+  peerSig: string;
   autoAccept: boolean;
   autoUpdate: boolean;
   radarVisible: boolean;
@@ -751,10 +772,16 @@ export interface StoredPrefs {
   widgetEnabled: boolean;
 }
 
+function generatePeerSig(): string {
+  return `ld-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 const DEFAULT_PREFS: StoredPrefs = {
   mode: 'dark',
   accent: 'ember',
   presetAvatarId: null,
+  avatarCrop: null,
+  peerSig: '',
   autoAccept: false,
   autoUpdate: true,
   radarVisible: true,
@@ -782,14 +809,36 @@ const PREFS_FILENAME = 'localdrop-prefs.json';
 export function loadStoredPrefs(): StoredPrefs {
   try {
     const file = new File(Paths.document, PREFS_FILENAME);
-    if (!file.exists) return { ...DEFAULT_PREFS };
+    if (!file.exists) {
+      const fresh = { ...DEFAULT_PREFS, peerSig: generatePeerSig() };
+      saveStoredPrefs(fresh);
+      return fresh;
+    }
     const raw = JSON.parse(file.textSync()) as Partial<StoredPrefs>;
     const rawAccent = typeof raw.accent === 'string' ? raw.accent : DEFAULT_PREFS.accent;
     const migratedAccent = ACCENT_MIGRATION[rawAccent] ?? rawAccent;
-    return {
+    const hasPeerSig = typeof raw.peerSig === 'string' && raw.peerSig.trim().length > 0;
+    const peerSig = hasPeerSig ? raw.peerSig!.trim().slice(0, 64) : generatePeerSig();
+    const rawCrop = raw.avatarCrop;
+    const avatarCrop: AvatarCrop | null =
+      rawCrop &&
+      typeof rawCrop === 'object' &&
+      typeof rawCrop.x === 'number' &&
+      typeof rawCrop.y === 'number' &&
+      typeof rawCrop.scale === 'number'
+        ? {
+            x: rawCrop.x,
+            y: rawCrop.y,
+            scale: rawCrop.scale,
+            ...(typeof rawCrop.ar === 'number' ? { ar: rawCrop.ar } : {}),
+          }
+        : null;
+    const loaded: StoredPrefs = {
       mode: raw.mode === 'system' || raw.mode === 'dark' || raw.mode === 'light' ? raw.mode : DEFAULT_PREFS.mode,
       accent: migratedAccent,
       presetAvatarId: typeof raw.presetAvatarId === 'string' ? raw.presetAvatarId : null,
+      avatarCrop,
+      peerSig,
       autoAccept: typeof raw.autoAccept === 'boolean' ? raw.autoAccept : DEFAULT_PREFS.autoAccept,
       autoUpdate: typeof raw.autoUpdate === 'boolean' ? raw.autoUpdate : DEFAULT_PREFS.autoUpdate,
       radarVisible: typeof raw.radarVisible === 'boolean' ? raw.radarVisible : DEFAULT_PREFS.radarVisible,
@@ -805,8 +854,10 @@ export function loadStoredPrefs(): StoredPrefs {
       reducedMotion: typeof raw.reducedMotion === 'boolean' ? raw.reducedMotion : DEFAULT_PREFS.reducedMotion,
       widgetEnabled: typeof raw.widgetEnabled === 'boolean' ? raw.widgetEnabled : DEFAULT_PREFS.widgetEnabled,
     };
+    if (!hasPeerSig) saveStoredPrefs(loaded);
+    return loaded;
   } catch {
-    return { ...DEFAULT_PREFS };
+    return { ...DEFAULT_PREFS, peerSig: generatePeerSig() };
   }
 }
 

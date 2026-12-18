@@ -12,6 +12,7 @@ import {
   isValidRoomCode,
   normalizeRoomCode,
   roomJoinUrl,
+  type AvatarCrop,
   type ControlMessage,
   type FileMeta,
   type GroupMember,
@@ -33,6 +34,7 @@ import {
   type PickedFile,
   type ReceivedFileRecord,
 } from '../lib/files';
+import { getKnownAvatarFileUri, mobilePeerResourceStore } from '../lib/known-peers';
 import { PeerImpl } from '../lib/peer';
 import type { TransferView } from '../lib/types';
 
@@ -122,6 +124,8 @@ export function useDrop(
   autoAccept = false,
   avatar?: string | null,
   hapticsEnabled = true,
+  peerSig?: string,
+  avatarCrop?: AvatarCrop | null,
 ): UseDropResult {
   const [phase, setPhase] = useState<'home' | 'room'>('home');
   const [role, setRole] = useState<'host' | 'guest'>('host');
@@ -159,6 +163,10 @@ export function useDrop(
   displayNameRef.current = displayName;
   const avatarRef = useRef(avatar);
   avatarRef.current = avatar;
+  const avatarCropRef = useRef<AvatarCrop | undefined>(avatarCrop ?? undefined);
+  avatarCropRef.current = avatarCrop ?? undefined;
+  const peerSigRef = useRef<string | undefined>(peerSig);
+  peerSigRef.current = peerSig;
   const hapticsRef = useRef(hapticsEnabled);
   hapticsRef.current = hapticsEnabled;
   const autoAcceptRef = useRef(autoAccept);
@@ -174,7 +182,12 @@ export function useDrop(
   const rosterSeqRef = useRef(0);
 
   const resolveMembersAvatars = useCallback((rawMembers: GroupMember[], session: LocalDropSession | null) => {
-    const filtered = rawMembers.filter((m) => m.id !== session?.selfId);
+    const filtered = rawMembers
+      .filter((m) => m.id !== session?.selfId)
+      .map((m) => {
+        const diskUri = getKnownAvatarFileUri(m.avatarHash);
+        return diskUri ? { ...m, avatar: diskUri } : m;
+      });
     const seq = ++rosterSeqRef.current;
     const needsCache = filtered.some((m) => m.avatar && m.avatar.length > 40_000);
     if (!needsCache) {
@@ -574,8 +587,11 @@ export function useDrop(
         Peer: PeerImpl,
         role: nextRole,
         code: nextCode,
+        peerSig: peerSigRef.current,
+        avatarCrop: avatarCropRef.current,
         peerOptions: getPeerOptions(customServer),
         iceServers,
+        resourceStore: mobilePeerResourceStore,
         onStatus: (next) => {
           setStatus(next);
           if (next === 'connected') {
@@ -584,7 +600,10 @@ export function useDrop(
               platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android phone' : 'Mobile device';
             const label = displayNameRef.current?.trim() || fallback;
             session.sendControl(
-              createHello(label, platform, session.selfId, avatarRef.current ?? undefined),
+              createHello(label, platform, session.selfId, avatarRef.current ?? undefined, {
+                peerSig: peerSigRef.current,
+                avatarCrop: avatarCropRef.current,
+              }),
             );
             // Re-emit any unaccepted outgoing offers so reconnected peers receive waiting offers.
             outgoingOffersRef.current.forEach((outgoing) => {
@@ -1097,8 +1116,13 @@ export function useDrop(
     const fallback =
       platform === 'ios' ? 'iPhone' : platform === 'android' ? 'Android phone' : 'Mobile device';
     const label = displayName?.trim() || fallback;
-    session.sendControl(createHello(label, platform, session.selfId, avatar ?? undefined));
-  }, [avatar, displayName, status]);
+    session.sendControl(
+      createHello(label, platform, session.selfId, avatar ?? undefined, {
+        peerSig: peerSigRef.current,
+        avatarCrop: avatarCrop ?? undefined,
+      }),
+    );
+  }, [avatar, avatarCrop, displayName, status]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {

@@ -10,6 +10,7 @@ import {
   generateRoomCode,
   isValidRoomCode,
   normalizeRoomCode,
+  type AvatarCrop,
   type ControlMessage,
   type FileMeta,
   type GroupMember,
@@ -19,6 +20,7 @@ import {
 } from '@localdrop/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PeerImpl, getPeerOptions, iceServers } from './env';
+import { selfPeerSig, webPeerResourceStore } from './known-peers';
 import type { Phase, TransferView } from './types';
 import {
   createBrowserOutgoingFile,
@@ -48,6 +50,7 @@ export interface SessionChatMessage {
   senderId?: string;
   senderName?: string;
   senderAvatar?: string;
+  senderAvatarCrop?: AvatarCrop;
   text: string;
   ts: number;
 }
@@ -617,6 +620,7 @@ export function useLocalDrop(
               senderId: message.fromPeerId,
               senderName: message.fromName,
               senderAvatar: message.fromAvatar,
+              senderAvatarCrop: message.fromAvatarCrop,
               text: message.text,
               ts: message.ts,
             },
@@ -716,8 +720,10 @@ export function useLocalDrop(
         Peer: PeerImpl,
         role: nextRole,
         code: nextCode,
+        peerSig: selfPeerSig,
         peerOptions: getPeerOptions(customServer),
         iceServers,
+        resourceStore: webPeerResourceStore,
         onStatus: (next) => {
           setStatus(next);
           if (next === 'connected') {

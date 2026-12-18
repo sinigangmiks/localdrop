@@ -1,5 +1,10 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { resolveAvatarSrc } from '../lib/avatar-cache';
+import {
+  clearKnownPeersCache,
+  getKnownPeerCount,
+  subscribeKnownPeers,
+} from '../lib/known-peers';
 import { playPingTone } from '../lib/notify';
 import type {
   AccentPreset,
@@ -10,6 +15,7 @@ import type {
   ThemePreference,
   UserPreferences,
 } from '../lib/use-preferences';
+import { AvatarCropModal } from './AvatarCropModal';
 import type { WebUpdateStatus } from '../lib/use-web-update';
 import { DiceIcon, NetworkIcon, PaletteIcon, RadarIcon, RefreshIcon, UserIcon } from './Icons';
 
@@ -137,73 +143,6 @@ function renderPresetAvatarPng(glyph: string, c1: string, c2: string, deviceName
 }
 
 const MAX_AVATAR_FILE_BYTES = 5 * 1024 * 1024;
-
-function exportCanvasAvatar(canvas: HTMLCanvasElement): string {
-  const webp = canvas.toDataURL('image/webp', 0.85);
-  if (webp.startsWith('data:image/webp')) return webp;
-  return canvas.toDataURL('image/jpeg', 0.85);
-}
-
-async function resizeAvatarToDataUrl(file: File): Promise<string> {
-  const size = 192;
-  if (typeof createImageBitmap === 'function') {
-    try {
-      const bitmap = await createImageBitmap(file, {
-        resizeWidth: 384,
-        resizeHeight: 384,
-        resizeQuality: 'high',
-      });
-      try {
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) throw new Error('Canvas unavailable');
-        const side = Math.min(bitmap.width, bitmap.height);
-        const sx = (bitmap.width - side) / 2;
-        const sy = (bitmap.height - side) / 2;
-        ctx.drawImage(bitmap, sx, sy, side, side, 0, 0, size, size);
-        return exportCanvasAvatar(canvas);
-      } finally {
-        bitmap.close();
-      }
-    } catch {
-      // Fall through to HTMLImageElement decoding.
-    }
-  }
-
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      try {
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          URL.revokeObjectURL(url);
-          reject(new Error('Canvas unavailable'));
-          return;
-        }
-        const side = Math.min(img.naturalWidth, img.naturalHeight);
-        const sx = (img.naturalWidth - side) / 2;
-        const sy = (img.naturalHeight - side) / 2;
-        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
-        URL.revokeObjectURL(url);
-        resolve(exportCanvasAvatar(canvas));
-      } catch (err) {
-        URL.revokeObjectURL(url);
-        reject(err);
-      }
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error('Could not load image'));
-    };
-    img.src = url;
-  });
-}
 
 function SettingSection({
   title,
@@ -363,10 +302,19 @@ export function CustomizeModal({
   const [tab, setTab] = useState<SettingsTab>('profile');
   const [serverDraft, setServerDraft] = useState(prefs.customServer);
   const [avatarError, setAvatarError] = useState<string | null>(null);
-  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [cropImageUrl, setCropImageUrl] = useState<string | null>(null);
+  const [knownPeerCount, setKnownPeerCount] = useState(getKnownPeerCount);
   const [confirmReset, setConfirmReset] = useState(false);
   const serverTimerRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => subscribeKnownPeers(() => setKnownPeerCount(getKnownPeerCount())), []);
+
+  useEffect(() => {
+    return () => {
+      if (cropImageUrl) URL.revokeObjectURL(cropImageUrl);
+    };
+  }, [cropImageUrl]);
 
   useEffect(() => {
     setServerDraft(prefs.customServer);
@@ -410,7 +358,7 @@ export function CustomizeModal({
     onClose();
   };
 
-  const handleAvatarPick = async (event: ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarPick = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
@@ -420,15 +368,11 @@ export function CustomizeModal({
       setAvatarError(`Photo is ${mb} MB — please pick an image up to 5 MB.`);
       return;
     }
-    setAvatarBusy(true);
-    try {
-      const dataUrl = await resizeAvatarToDataUrl(file);
-      onUpdate({ avatarDataUrl: dataUrl });
-    } catch {
-      setAvatarError('Could not read that image. Try a PNG, JPG, or WebP.');
-    } finally {
-      setAvatarBusy(false);
-    }
+    const url = URL.createObjectURL(file);
+    setCropImageUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return url;
+    });
   };
 
   return (
@@ -509,15 +453,14 @@ export function CustomizeModal({
                             type="file"
                             accept="image/*"
                             className="sr-only"
-                            onChange={(e) => void handleAvatarPick(e)}
+                            onChange={handleAvatarPick}
                           />
                           <button
                             type="button"
                             className="btn btn-sm"
-                            disabled={avatarBusy}
                             onClick={() => fileInputRef.current?.click()}
                           >
-                            {avatarBusy ? 'Processing…' : prefs.avatarDataUrl ? 'Change photo' : 'Upload photo'}
+                            {prefs.avatarDataUrl ? 'Change photo' : 'Upload photo'}
                           </button>
                           {prefs.avatarDataUrl && (
                             <button
@@ -891,6 +834,24 @@ export function CustomizeModal({
                       )}
                     </div>
                   </div>
+                  <div className="setting-row">
+                    <div className="setting-row-copy">
+                      <div className="pref-toggle-title">Known peers cache</div>
+                      <div className="pref-toggle-hint">
+                        {knownPeerCount === 0
+                          ? 'No cached peer avatars stored.'
+                          : `${knownPeerCount} known ${knownPeerCount === 1 ? 'peer' : 'peers'} cached locally for instant reconnects.`}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn ghost btn-sm"
+                      disabled={knownPeerCount === 0}
+                      onClick={() => void clearKnownPeersCache()}
+                    >
+                      Clear cache
+                    </button>
+                  </div>
                 </SettingSection>
 
                 <SettingSection
@@ -944,6 +905,24 @@ export function CustomizeModal({
           </div>
         </div>
       </div>
+
+      <AvatarCropModal
+        open={Boolean(cropImageUrl)}
+        imageUrl={cropImageUrl}
+        onCancel={() => {
+          setCropImageUrl((prev) => {
+            if (prev) URL.revokeObjectURL(prev);
+            return null;
+          });
+        }}
+        onSave={(dataUrl) => {
+          onUpdate({ avatarDataUrl: dataUrl });
+          setCropImageUrl((prev) => {
+            if (prev) URL.revokeObjectURL(prev);
+            return null;
+          });
+        }}
+      />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import {
   isValidRoomCode,
   normalizeRoomCode,
   parseRoomFromUrl,
+  type AvatarCrop,
   type RadarPeer,
 } from '@localdrop/core';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -12,6 +13,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Animated, Linking, Modal, Pressable, StyleSheet, Text, View, useColorScheme, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AvatarCropModal } from './components/AvatarCropModal';
 import { HomeScreen } from './components/HomeScreen';
 import { GearIcon, MoonIcon, SunIcon } from './components/Icons';
 import { JoinCodeModal } from './components/JoinCodeModal';
@@ -73,6 +75,13 @@ export function DropRoot() {
   const [widgetEnabled, setWidgetEnabled] = useState(initialPrefs.widgetEnabled);
   const [customAvatarUri, setCustomAvatarUri] = useState<string | null>(() => getStoredAvatarUri());
   const [presetAvatarId, setPresetAvatarId] = useState<string | null>(initialPrefs.presetAvatarId);
+  const [avatarCrop, setAvatarCrop] = useState<AvatarCrop | null>(initialPrefs.avatarCrop);
+  const [pendingCropImage, setPendingCropImage] = useState<{
+    uri: string;
+    width: number;
+    height: number;
+  } | null>(null);
+  const peerSig = initialPrefs.peerSig;
   const avatarUri =
     customAvatarUri ?? (presetAvatarId ? createPresetAvatarDataUrl(presetAvatarId) : null);
   const [avatarDataUrl, setAvatarDataUrl] = useState<string | undefined>(undefined);
@@ -133,8 +142,24 @@ export function DropRoot() {
     [mode],
   );
 
-  const drop = useDrop(deviceName, customServer, autoAccept, avatarDataUrl, hapticsEnabled);
-  const radar = useMobileRadar(deviceName, customServer, avatarDataUrl, initialPrefs.radarVisible, hapticsEnabled);
+  const drop = useDrop(
+    deviceName,
+    customServer,
+    autoAccept,
+    avatarDataUrl,
+    hapticsEnabled,
+    peerSig,
+    avatarCrop,
+  );
+  const radar = useMobileRadar(
+    deviceName,
+    customServer,
+    avatarDataUrl,
+    initialPrefs.radarVisible,
+    hapticsEnabled,
+    peerSig,
+    avatarCrop,
+  );
   const updates = useAppUpdates(autoUpdate);
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntent();
 
@@ -143,6 +168,8 @@ export function DropRoot() {
       mode: modePref,
       accent,
       presetAvatarId,
+      avatarCrop,
+      peerSig,
       autoAccept,
       autoUpdate,
       radarVisible: radar.visible,
@@ -159,12 +186,14 @@ export function DropRoot() {
     accent,
     autoAccept,
     autoUpdate,
+    avatarCrop,
     cornerStyle,
     customServer,
     density,
     hapticsEnabled,
     highContrast,
     modePref,
+    peerSig,
     presetAvatarId,
     radar.visible,
     reducedMotion,
@@ -314,6 +343,7 @@ export function DropRoot() {
         setPresetAvatarId(null);
         setCustomAvatarUri(res.uri);
         setAvatarWarning(null);
+        setPendingCropImage({ uri: res.uri, width: res.width, height: res.height });
       })
       .catch((err) => {
         const msg = err instanceof Error ? err.message : 'Could not load that image.';
@@ -328,6 +358,7 @@ export function DropRoot() {
   const handleSelectPresetAvatar = useCallback((id: string) => {
     clearStoredAvatar();
     setCustomAvatarUri(null);
+    setAvatarCrop(null);
     setAvatarWarning(null);
     setPresetAvatarId(id);
   }, []);
@@ -335,6 +366,7 @@ export function DropRoot() {
   const handleRemoveAvatar = useCallback(() => {
     clearStoredAvatar();
     setCustomAvatarUri(null);
+    setAvatarCrop(null);
     setAvatarWarning(null);
     setPresetAvatarId(null);
   }, []);
@@ -525,6 +557,7 @@ export function DropRoot() {
             <View style={styles.brandRow}>
               <SafeAvatar
                 uri={avatarUri}
+                crop={avatarCrop}
                 size={34}
                 borderRadius={10}
                 backgroundColor={avatarUri ? activeColors.orange : 'rgba(255, 255, 255, 0.22)'}
@@ -668,6 +701,7 @@ export function DropRoot() {
                 radarStatus={radar.status}
                 radarPeers={radar.peers}
                 avatarUri={avatarUri}
+                avatarCrop={avatarCrop}
                 widgetEnabled={widgetEnabled}
                 onToggleRadar={() => radar.setVisible((v) => !v)}
                 onRefreshRadar={radar.refresh}
@@ -686,6 +720,7 @@ export function DropRoot() {
                 members={drop.members}
                 deviceName={deviceName}
                 avatarUri={avatarUri}
+                avatarCrop={avatarCrop}
                 widgetEnabled={widgetEnabled}
                 keyboardOffset={heroHeight + bodyOffsetInSheet}
                 transfers={drop.transfers}
@@ -752,6 +787,7 @@ export function DropRoot() {
                 {radar.incomingRequest?.fromAvatar ? (
                   <SafeAvatar
                     uri={radar.incomingRequest.fromAvatar}
+                    crop={radar.incomingRequest.fromAvatarCrop}
                     size={44}
                     borderRadius={22}
                     backgroundColor={activeColors.orange}
@@ -826,6 +862,7 @@ export function DropRoot() {
           onDeviceNameChange={setDeviceName}
           onRandomizeName={handleRandomizeName}
           avatarUri={avatarUri}
+          avatarCrop={avatarCrop}
           avatarWarning={avatarWarning}
           avatarUploading={avatarUploading}
           presetAvatarId={presetAvatarId}
@@ -866,6 +903,19 @@ export function DropRoot() {
           onCheckUpdate={updates.checkNow}
           onApplyUpdate={updates.applyUpdate}
           onClose={() => setSettingsOpen(false)}
+        />
+
+        <AvatarCropModal
+          visible={pendingCropImage !== null}
+          imageUri={pendingCropImage?.uri ?? null}
+          imageWidth={pendingCropImage?.width}
+          imageHeight={pendingCropImage?.height}
+          initialCrop={avatarCrop}
+          onCancel={() => setPendingCropImage(null)}
+          onSave={(crop) => {
+            setAvatarCrop(crop);
+            setPendingCropImage(null);
+          }}
         />
 
         <QuickDropWidget

@@ -1,4 +1,4 @@
-import { formatBytes, formatRoomCode, roomJoinUrl, type GroupMember, type SessionStatus } from '@localdrop/core';
+import { formatBytes, formatRoomCode, roomJoinUrl, type AvatarCrop, type GroupMember, type SessionStatus } from '@localdrop/core';
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
@@ -33,6 +33,7 @@ interface RoomScreenProps {
   members: GroupMember[];
   deviceName?: string;
   avatarUri?: string | null;
+  avatarCrop?: AvatarCrop | null;
   widgetEnabled?: boolean;
   keyboardOffset?: number;
   transfers: TransferView[];
@@ -84,6 +85,7 @@ export function RoomScreen({
   members,
   deviceName,
   avatarUri,
+  avatarCrop,
   widgetEnabled = true,
   keyboardOffset = 140,
   transfers,
@@ -303,6 +305,7 @@ export function RoomScreen({
               >
                 <SafeAvatar
                   uri={avatarUri}
+                  crop={avatarCrop}
                   size={20}
                   borderRadius={10}
                   backgroundColor={colors.orange}
@@ -343,6 +346,7 @@ export function RoomScreen({
                   >
                     <SafeAvatar
                       uri={m.avatar}
+                      crop={m.avatarCrop}
                       size={20}
                       borderRadius={10}
                       backgroundColor={colors.panelStrong}
@@ -514,6 +518,7 @@ export function RoomScreen({
                     <View style={styles.chatHeader}>
                       <SafeAvatar
                         uri={bubbleAvatar}
+                        crop={isMe ? avatarCrop : members.find((m) => m.name === msg.senderName)?.avatarCrop}
                         size={20}
                         borderRadius={10}
                         backgroundColor={isMe ? colors.orange : colors.panel}

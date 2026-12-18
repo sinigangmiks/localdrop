@@ -5,9 +5,13 @@ import {
   PONG_STALE_MS,
   createHello,
   encodeFrame,
+  hashAvatarDataUrl,
   type ControlMessage,
+  type GroupMember,
+  type KnownPeerRecord,
   type PeerConstructor,
   type PeerLike,
+  type PeerResourceStore,
   type SessionStatus,
 } from '../src/index';
 
@@ -498,10 +502,22 @@ describe('LocalDropSession', () => {
     await settle();
 
     expect(hostRoster).toEqual([
-      { id: guest.selfId, name: 'Guest', platform: 'android', avatar: guestAvatar },
+      {
+        id: guest.selfId,
+        name: 'Guest',
+        platform: 'android',
+        avatar: guestAvatar,
+        avatarHash: hashAvatarDataUrl(guestAvatar),
+      },
     ]);
     expect(guestRoster).toEqual([
-      { id: host.selfId, name: 'Host', platform: 'web', avatar: hostAvatar },
+      {
+        id: host.selfId,
+        name: 'Host',
+        platform: 'web',
+        avatar: hostAvatar,
+        avatarHash: hashAvatarDataUrl(hostAvatar),
+      },
     ]);
 
     // Live avatar update via re-sending hello while connected updates roster on both sides.
@@ -512,10 +528,22 @@ describe('LocalDropSession', () => {
     await settle();
 
     expect(hostRoster).toEqual([
-      { id: guest.selfId, name: 'Guest', platform: 'android', avatar: guestAvatar2 },
+      {
+        id: guest.selfId,
+        name: 'Guest',
+        platform: 'android',
+        avatar: guestAvatar2,
+        avatarHash: hashAvatarDataUrl(guestAvatar2),
+      },
     ]);
     expect(guestRoster).toEqual([
-      { id: host.selfId, name: 'Host', platform: 'web', avatar: hostAvatar2 },
+      {
+        id: host.selfId,
+        name: 'Host',
+        platform: 'web',
+        avatar: hostAvatar2,
+        avatarHash: hashAvatarDataUrl(hostAvatar2),
+      },
     ]);
 
     host.close();
@@ -821,5 +849,85 @@ describe('LocalDropSession', () => {
 
     host.close();
     guest.close();
+  });
+
+  it('skips network avatar-get on PeerResourceStore cache hit in LocalDropSession and refreshes on avatar change', async () => {
+    const bigAvatar1 = `data:image/jpeg;base64,${'Y'.repeat(40_000)}`;
+    const bigAvatar2 = `data:image/jpeg;base64,${'Z'.repeat(40_000)}`;
+    const hash1 = hashAvatarDataUrl(bigAvatar1)!;
+    const hash2 = hashAvatarDataUrl(bigAvatar2)!;
+
+    const avatars = new Map<string, string>([[hash1, bigAvatar1]]);
+    const knownPeers = new Map<string, KnownPeerRecord>();
+    const storeHost: PeerResourceStore = {
+      hasAvatarHash: (h) => avatars.has(h),
+      loadAvatar: async (h) => avatars.get(h),
+      saveAvatar: (h, dataUrl) => {
+        avatars.set(h, dataUrl);
+      },
+      upsertPeer: (p) => {
+        knownPeers.set(p.peerSig, p);
+      },
+    };
+
+    let avatarGetCount = 0;
+    const origSend = FakeDataConnection.prototype.send;
+    FakeDataConnection.prototype.send = function (data: string | ArrayBuffer) {
+      if (typeof data === 'string' && data.includes('"avatar-get"')) {
+        avatarGetCount += 1;
+      }
+      return origSend.call(this, data);
+    };
+
+    try {
+      let hostRoster: GroupMember[] = [];
+      const host = new LocalDropSession({
+        Peer: FakePeer,
+        role: 'host',
+        code: 'res001',
+        peerSig: 'sig-host',
+        resourceStore: storeHost,
+        onRosterChange: (m) => {
+          hostRoster = m;
+        },
+      });
+      const guest = new LocalDropSession({
+        Peer: FakePeer,
+        role: 'guest',
+        code: 'res001',
+        peerSig: 'sig-guest',
+      });
+
+      host.start();
+      guest.start();
+      await settle();
+
+      guest.sendControl(
+        createHello('Guest', 'android', undefined, bigAvatar1, {
+          peerSig: 'sig-guest',
+          avatarCrop: { x: 0.05, y: -0.05, scale: 1.8 },
+        }),
+      );
+      await settle(40);
+
+      expect(avatarGetCount).toBe(0);
+      expect(hostRoster[0]?.avatar).toBe(bigAvatar1);
+      expect(hostRoster[0]?.avatarCrop).toEqual({ x: 0.05, y: -0.05, scale: 1.8 });
+      expect(knownPeers.get('sig-guest')?.avatarHash).toBe(hash1);
+
+      // Guest changes avatar to bigAvatar2 -> pulls over network and persists hash2.
+      guest.sendControl(createHello('Guest', 'android', undefined, bigAvatar2, { peerSig: 'sig-guest' }));
+      await settle(40);
+
+      expect(avatarGetCount).toBeGreaterThan(0);
+      expect(hostRoster[0]?.avatar).toBe(bigAvatar2);
+      expect(avatars.get(hash2)).toBe(bigAvatar2);
+      expect(knownPeers.get('sig-guest')?.avatarHash).toBe(hash2);
+
+      host.close();
+      guest.close();
+    } finally {
+      FakeDataConnection.prototype.send = origSend;
+    }
   });
 });

@@ -1,6 +1,6 @@
 import type { RadarStatus } from '@localdrop/core';
 import { memo, useEffect, useState } from 'react';
-import { resolveAvatarSrc } from '../lib/avatar-cache';
+import { avatarCropStyle, resolveAvatarSrc } from '../lib/avatar-cache';
 import type { NearbyPeer } from '../lib/use-nearby';
 import { DiceIcon, RadarIcon, RefreshIcon, UsersIcon } from './Icons';
 
@@ -197,6 +197,7 @@ export const NearbyPanel = memo(function NearbyPanel({
                       src={resolveAvatarSrc(peer.avatar)}
                       alt=""
                       className="radar-node-avatar-img"
+                      style={avatarCropStyle(peer.avatarCrop)}
                       onError={() =>
                         setBrokenAvatars((prev) => (prev[peer.id] ? prev : { ...prev, [peer.id]: true }))
                       }
@@ -233,6 +234,7 @@ export const NearbyPanel = memo(function NearbyPanel({
                       src={resolveAvatarSrc(selectedPeer.avatar)}
                       alt=""
                       className="peer-avatar-img"
+                      style={avatarCropStyle(selectedPeer.avatarCrop)}
                       onError={() =>
                         setBrokenAvatars((prev) =>
                           prev[selectedPeer.id] ? prev : { ...prev, [selectedPeer.id]: true },

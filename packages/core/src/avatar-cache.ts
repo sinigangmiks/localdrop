@@ -1,5 +1,23 @@
-import { parseAvatar } from './protocol';
+import { parseAvatar, type AvatarCrop } from './protocol';
 import type { PeerDataConnectionLike } from './session';
+
+export interface KnownPeerRecord {
+  peerSig: string;
+  name: string;
+  platform: string;
+  avatarHash?: string;
+  avatarCrop?: AvatarCrop;
+  updatedAt: number;
+  lastSeenAt: number;
+}
+
+export interface PeerResourceStore {
+  hasAvatarHash(hash: string): boolean;
+  loadAvatar(hash: string): Promise<string | undefined>;
+  saveAvatar(hash: string, dataUrl: string): Promise<void> | void;
+  upsertPeer(peer: KnownPeerRecord): void;
+  getPeer?(peerSig: string): KnownPeerRecord | undefined;
+}
 
 export const DEFAULT_AVATAR_CACHE_LIMIT = 16;
 export const AVATAR_STREAM_CHUNK_CHARS = 16_000;
