@@ -1,8 +1,8 @@
 import { sanitizeRoomInput } from '@localdrop/core';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
-import { radius, space } from '../theme';
-import { Button, Eyebrow, useTheme } from './ui';
+import { space } from '../theme';
+import { Button, Eyebrow, useCornerRadius, useScaledFont, useTheme } from './ui';
 
 interface JoinCodeModalProps {
   visible: boolean;
@@ -13,6 +13,9 @@ interface JoinCodeModalProps {
 
 export function JoinCodeModal({ visible, error, onClose, onJoin }: JoinCodeModalProps) {
   const { colors } = useTheme();
+  const cardRadius = useCornerRadius('card');
+  const controlRadius = useCornerRadius('control');
+  const titleSize = useScaledFont(18);
   const [code, setCode] = useState('');
 
   useEffect(() => {
@@ -30,11 +33,11 @@ export function JoinCodeModal({ visible, error, onClose, onJoin }: JoinCodeModal
         <View
           style={[
             styles.sheet,
-            { borderColor: colors.borderStrong, backgroundColor: colors.sheetBg },
+            { borderRadius: cardRadius, borderColor: colors.borderStrong, backgroundColor: colors.sheetBg },
           ]}
         >
           <Eyebrow>Join a drop</Eyebrow>
-          <Text style={[styles.title, { color: colors.text }]}>Enter the six-character code</Text>
+          <Text style={[styles.title, { fontSize: titleSize, color: colors.text }]}>Enter the six-character code</Text>
 
           <TextInput
             value={code}
@@ -51,6 +54,7 @@ export function JoinCodeModal({ visible, error, onClose, onJoin }: JoinCodeModal
             style={[
               styles.input,
               {
+                borderRadius: controlRadius,
                 borderColor: colors.borderStrong,
                 backgroundColor: colors.inputBg,
                 color: colors.text,
@@ -83,20 +87,20 @@ const styles = StyleSheet.create({
     padding: space.xl,
   },
   sheet: {
+    maxWidth: 480,
+    width: '100%',
+    alignSelf: 'center',
     padding: space.xl,
-    borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     gap: space.sm,
   },
   title: {
-    fontSize: 18,
     fontWeight: '700',
   },
   input: {
     marginTop: space.md,
     paddingVertical: space.md,
     paddingHorizontal: space.lg,
-    borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
     fontSize: 26,
     letterSpacing: 8,

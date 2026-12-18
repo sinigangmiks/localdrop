@@ -1,11 +1,12 @@
 import type { RadarPeer, RadarStatus } from '@localdrop/core';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRef, useState } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { radius, space } from '../theme';
+import { Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { space } from '../theme';
 import { ArrowDownLeftIcon, ArrowUpRightIcon, QrScanIcon } from './Icons';
 import { RadarCard } from './RadarCard';
-import { Button, Card, Eyebrow, useTheme } from './ui';
+import { Card, Eyebrow, useCornerRadius, useScaledFont, useTheme } from './ui';
 
 interface HomeScreenProps {
   error: string | null;
@@ -13,6 +14,7 @@ interface HomeScreenProps {
   radarStatus: RadarStatus;
   radarPeers: RadarPeer[];
   avatarUri?: string | null;
+  widgetEnabled?: boolean;
   onToggleRadar: () => void;
   onRefreshRadar: () => void;
   onRequestDrop: (peer: RadarPeer) => void;
@@ -33,6 +35,7 @@ export function HomeScreen({
   radarStatus,
   radarPeers,
   avatarUri,
+  widgetEnabled = true,
   onToggleRadar,
   onRefreshRadar,
   onRequestDrop,
@@ -40,7 +43,16 @@ export function HomeScreen({
   onScan,
   onJoinCode,
 }: HomeScreenProps) {
-  const { colors, reducedMotion } = useTheme();
+  const { colors, density, reducedMotion } = useTheme();
+  const compact = density === 'compact';
+  const { width } = useWindowDimensions();
+  const isNarrow = width <= 360;
+  const insets = useSafeAreaInsets();
+  const bottomPad = insets.bottom + (widgetEnabled ? 88 : 28);
+  const pillRadius = useCornerRadius('pill');
+  const cardRadius = useCornerRadius('card');
+  const actionFontSize = useScaledFont(14.5);
+  const stepFontSize = useScaledFont(13);
   const [showGuide, setShowGuide] = useState(true);
   const hostScale = useRef(new Animated.Value(1)).current;
   const scanScale = useRef(new Animated.Value(1)).current;
@@ -52,12 +64,20 @@ export function HomeScreen({
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      contentContainerStyle={[
+        styles.container,
+        compact && styles.containerCompact,
+        { paddingBottom: bottomPad },
+      ]}
+      showsVerticalScrollIndicator={false}
+    >
       {error ? (
         <View
           style={[
             styles.banner,
             {
+              borderRadius: Math.min(cardRadius, 18),
               borderColor: 'rgba(239, 68, 68, 0.45)',
               backgroundColor: 'rgba(220, 38, 38, 0.14)',
             },
@@ -73,7 +93,11 @@ export function HomeScreen({
             onPress={onHost}
             onPressIn={() => bounce(hostScale, 0.955)}
             onPressOut={() => bounce(hostScale, 1)}
-            style={[styles.pillAction, { shadowColor: colors.orange }]}
+            style={[
+              styles.pillAction,
+              { borderRadius: pillRadius, shadowColor: colors.orange },
+              isNarrow && styles.pillActionNarrow,
+            ]}
           >
             <LinearGradient
               colors={[colors.orange, colors.red]}
@@ -83,7 +107,12 @@ export function HomeScreen({
             />
             <View style={styles.pillInner}>
               <ArrowUpRightIcon color={colors.onAccent} size={16} />
-              <Text style={[styles.pillActionPrimaryText, { color: colors.onAccent }]} numberOfLines={1}>
+              <Text
+                style={[styles.pillActionPrimaryText, { fontSize: actionFontSize, color: colors.onAccent }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+              >
                 Create drop
               </Text>
             </View>
@@ -98,6 +127,7 @@ export function HomeScreen({
             style={[
               styles.pillSwap,
               {
+                borderRadius: pillRadius === 10 ? 10 : 24,
                 borderColor: colors.borderStrong,
                 backgroundColor: colors.panel,
               },
@@ -116,15 +146,24 @@ export function HomeScreen({
             style={[
               styles.pillAction,
               {
+                borderRadius: pillRadius,
                 borderColor: colors.borderStrong,
                 backgroundColor: colors.panel,
                 borderWidth: 1,
               },
+              isNarrow && styles.pillActionNarrow,
             ]}
           >
             <View style={styles.pillInner}>
               <ArrowDownLeftIcon color={colors.text} size={16} />
-              <Text style={[styles.pillActionText, { color: colors.text }]} numberOfLines={1}>Join drop</Text>
+              <Text
+                style={[styles.pillActionText, { fontSize: actionFontSize, color: colors.text }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+              >
+                Join drop
+              </Text>
             </View>
           </Pressable>
         </Animated.View>
@@ -154,7 +193,7 @@ export function HomeScreen({
                 <View style={[styles.stepBadge, { backgroundColor: colors.orange }]}>
                   <Text style={styles.stepNum}>{step.num}</Text>
                 </View>
-                <Text style={[styles.stepText, { color: colors.muted }]}>{step.text}</Text>
+                <Text style={[styles.stepText, { fontSize: stepFontSize, color: colors.muted }]}>{step.text}</Text>
               </View>
             ))}
           </View>
@@ -171,7 +210,9 @@ export function HomeScreen({
 const styles = StyleSheet.create({
   container: {
     gap: space.lg,
-    paddingBottom: space.xxl,
+  },
+  containerCompact: {
+    gap: space.md,
   },
   hero: {
     gap: space.sm,
@@ -188,7 +229,6 @@ const styles = StyleSheet.create({
   },
   banner: {
     padding: space.md,
-    borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
   },
   bannerText: {
@@ -205,7 +245,6 @@ const styles = StyleSheet.create({
   },
   pillAction: {
     minHeight: 48,
-    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: space.md,
@@ -215,6 +254,9 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
     elevation: 2,
+  },
+  pillActionNarrow: {
+    paddingHorizontal: 10,
   },
   pillInner: {
     flexDirection: 'row',

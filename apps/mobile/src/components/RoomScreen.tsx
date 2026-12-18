@@ -10,7 +10,9 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SessionChatMessage } from '../hooks/use-drop';
 import { platform, webAppUrl } from '../lib/env';
 import type { TransferView } from '../lib/types';
@@ -18,7 +20,7 @@ import { radius, space } from '../theme';
 import { CheckIcon, ClipboardIcon, CloseIcon, CopyIcon, SendIcon } from './Icons';
 import { QrMatrix } from './QrMatrix';
 import { TransferRow } from './TransferRow';
-import { Button, Card, Eyebrow, SafeAvatar, StatusDot, useTheme } from './ui';
+import { Button, Card, Eyebrow, SafeAvatar, StatusDot, useCornerRadius, useScaledFont, useTheme } from './ui';
 
 const REACTION_EMOJIS = ['👍', '❤️', '🔥', '🎉', '⚡'] as const;
 
@@ -31,6 +33,8 @@ interface RoomScreenProps {
   members: GroupMember[];
   deviceName?: string;
   avatarUri?: string | null;
+  widgetEnabled?: boolean;
+  keyboardOffset?: number;
   transfers: TransferView[];
   messages: SessionChatMessage[];
   reactions: Record<string, Record<string, number>>;
@@ -80,6 +84,8 @@ export function RoomScreen({
   members,
   deviceName,
   avatarUri,
+  widgetEnabled = true,
+  keyboardOffset = 140,
   transfers,
   messages,
   reactions,
@@ -102,6 +108,15 @@ export function RoomScreen({
 }: RoomScreenProps) {
   const { colors, density } = useTheme();
   const compact = density === 'compact';
+  const { width } = useWindowDimensions();
+  const isNarrow = width <= 360;
+  const insets = useSafeAreaInsets();
+  const bottomPad = insets.bottom + (widgetEnabled ? 88 : 28);
+  const controlRadius = useCornerRadius('control');
+  const pillRadius = useCornerRadius('pill');
+  const chatFontSize = useScaledFont(14.5);
+  const sectionTitleSize = useScaledFont(16);
+  const hintSize = useScaledFont(13.5);
   const [chatDraft, setChatDraft] = useState('');
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [openReactMsgId, setOpenReactMsgId] = useState<string | null>(null);
@@ -180,11 +195,15 @@ export function RoomScreen({
     <KeyboardAvoidingView
       style={styles.flex}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 140 : 0}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? keyboardOffset : 0}
     >
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={[styles.content, compact && styles.contentCompact]}
+        contentContainerStyle={[
+          styles.content,
+          compact && styles.contentCompact,
+          { paddingBottom: bottomPad },
+        ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
@@ -228,7 +247,18 @@ export function RoomScreen({
 
       <Card>
         <Eyebrow>{role === 'host' ? 'Your code' : 'Joined with'}</Eyebrow>
-        <Text style={[styles.code, { color: colors.orange }]}>{formatRoomCode(code)}</Text>
+        <Text
+          style={[
+            styles.code,
+            isNarrow && styles.codeNarrow,
+            { color: colors.orange },
+          ]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.78}
+        >
+          {formatRoomCode(code)}
+        </Text>
 
         {!connected ? (
           <QrMatrix value={webAppUrl ? roomJoinUrl(webAppUrl, code) : code} />
@@ -338,7 +368,12 @@ export function RoomScreen({
       </Card>
 
       {notice ? (
-        <View style={[styles.noticeBar, { borderColor: colors.orange, backgroundColor: colors.panel }]}>
+        <View
+          style={[
+            styles.noticeBar,
+            { borderRadius: controlRadius, borderColor: colors.orange, backgroundColor: colors.panel },
+          ]}
+        >
           <Text style={[styles.noticeText, { color: colors.text }]}>{notice}</Text>
           <Pressable onPress={onDismissNotice} hitSlop={8}>
             <Text style={[styles.noticeDismiss, { color: colors.orange }]}>Dismiss</Text>
@@ -348,14 +383,14 @@ export function RoomScreen({
 
       <Card style={styles.section}>
         <View style={styles.sectionHeadRow}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>Send files</Text>
+          <Text style={[styles.sectionTitle, { fontSize: sectionTitleSize, color: colors.text }]}>Send files</Text>
           {connected ? (
             <Pressable onPress={onRequestFiles} hitSlop={8}>
               <Text style={[styles.requestLink, { color: colors.orange }]}>Request files</Text>
             </Pressable>
           ) : null}
         </View>
-        <Text style={[styles.sectionHint, { color: colors.muted }]}>
+        <Text style={[styles.sectionHint, { fontSize: hintSize, color: colors.muted }]}>
           {connected
             ? 'Pick anything from this device — photos, video, documents.'
             : 'You can pick files as soon as the other device joins.'}
@@ -468,6 +503,7 @@ export function RoomScreen({
                     styles.chatBubble,
                     isGrouped && styles.chatBubbleGrouped,
                     {
+                      borderRadius: controlRadius,
                       alignSelf: isMe ? 'flex-end' : 'flex-start',
                       borderColor: isMe ? colors.orange : colors.border,
                       backgroundColor: isMe ? colors.panelStrong : colors.inputBg,
@@ -489,7 +525,7 @@ export function RoomScreen({
                     </View>
                   ) : null}
 
-                  <Text style={[styles.chatText, { color: colors.text }]}>{msg.text}</Text>
+                  <Text style={[styles.chatText, { fontSize: chatFontSize, color: colors.text }]}>{msg.text}</Text>
 
                   <View style={styles.chatFoot}>
                     <View style={styles.chatMetaActions}>
@@ -588,6 +624,7 @@ export function RoomScreen({
             style={[
               styles.pasteBtn,
               {
+                borderRadius: pillRadius,
                 borderColor: colors.borderStrong,
                 backgroundColor: colors.inputBg,
                 opacity: connected ? 1 : 0.45,
@@ -613,6 +650,8 @@ export function RoomScreen({
             style={[
               styles.chatInput,
               {
+                borderRadius: pillRadius,
+                fontSize: chatFontSize,
                 borderColor: colors.borderStrong,
                 backgroundColor: colors.inputBg,
                 color: colors.text,
@@ -625,6 +664,7 @@ export function RoomScreen({
             style={[
               styles.chatSendBtn,
               {
+                borderRadius: pillRadius,
                 backgroundColor: colors.orange,
                 opacity: !connected || !chatDraft.trim() ? 0.45 : 1,
               },
@@ -686,7 +726,6 @@ const styles = StyleSheet.create({
   },
   content: {
     gap: space.lg,
-    paddingBottom: space.xxl,
   },
   contentCompact: {
     gap: space.md,
@@ -788,6 +827,10 @@ const styles = StyleSheet.create({
     marginTop: space.xs,
     fontVariant: ['tabular-nums'],
   },
+  codeNarrow: {
+    fontSize: 32,
+    letterSpacing: 4,
+  },
   statusRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -800,13 +843,11 @@ const styles = StyleSheet.create({
   },
   actions: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.sm + 2,
+    gap: space.sm,
     marginTop: space.lg,
   },
   action: {
     flex: 1,
-    minWidth: 100,
   },
   error: {
     marginTop: space.md,

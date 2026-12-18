@@ -1,7 +1,7 @@
 import { formatBytes, type OfferMessage } from '@localdrop/core';
-import { Image, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { radius, space } from '../theme';
-import { Button, Eyebrow, useTheme } from './ui';
+import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { space } from '../theme';
+import { Button, Eyebrow, SafeAvatar, useCornerRadius, useScaledFont, useTheme } from './ui';
 
 const LARGE_TRANSFER_BYTES = 500 * 1024 * 1024;
 
@@ -13,6 +13,11 @@ interface OfferModalProps {
 
 export function OfferModal({ offer, onAccept, onDecline }: OfferModalProps) {
   const { colors } = useTheme();
+  const cardRadius = useCornerRadius('card');
+  const controlRadius = useCornerRadius('control');
+  const titleSize = useScaledFont(19);
+  const fileNameSize = useScaledFont(13.5);
+  const noteSize = useScaledFont(12.5);
 
   return (
     <Modal visible={offer !== null} transparent animationType="fade" onRequestClose={onDecline}>
@@ -20,16 +25,22 @@ export function OfferModal({ offer, onAccept, onDecline }: OfferModalProps) {
         <View
           style={[
             styles.sheet,
-            { borderColor: colors.borderStrong, backgroundColor: colors.sheetBg },
+            { borderRadius: cardRadius, borderColor: colors.borderStrong, backgroundColor: colors.sheetBg },
           ]}
         >
           <View style={styles.headRow}>
             {offer?.fromAvatar ? (
-              <Image source={{ uri: offer.fromAvatar }} style={styles.senderAvatar} />
+              <SafeAvatar
+                uri={offer.fromAvatar}
+                size={40}
+                backgroundColor={colors.orange}
+                fallbackText="P"
+                fallbackColor={colors.onAccent}
+              />
             ) : null}
             <View style={styles.headCopy}>
               <Eyebrow>Incoming</Eyebrow>
-              <Text style={[styles.title, { color: colors.text }]}>
+              <Text style={[styles.title, { fontSize: titleSize, color: colors.text }]}>
                 {offer
                   ? `${offer.files.length === 1 ? 'One file' : `${offer.files.length} files`} · ${formatBytes(offer.totalBytes)}`
                   : ''}
@@ -43,10 +54,10 @@ export function OfferModal({ offer, onAccept, onDecline }: OfferModalProps) {
                 key={file.id}
                 style={[
                   styles.fileRow,
-                  { backgroundColor: colors.inputBg, borderColor: colors.border },
+                  { borderRadius: controlRadius, backgroundColor: colors.inputBg, borderColor: colors.border },
                 ]}
               >
-                <Text style={[styles.fileName, { color: colors.text }]} numberOfLines={1}>
+                <Text style={[styles.fileName, { fontSize: fileNameSize, color: colors.text }]} numberOfLines={1}>
                   {file.name}
                 </Text>
                 <Text style={[styles.fileSize, { color: colors.muted }]}>
@@ -56,7 +67,7 @@ export function OfferModal({ offer, onAccept, onDecline }: OfferModalProps) {
             ))}
           </ScrollView>
 
-          <Text style={[styles.note, { color: colors.muted }]}>
+          <Text style={[styles.note, { fontSize: noteSize, color: colors.muted }]}>
             Accepted files are saved to this device's cache, then opened in the share sheet.
           </Text>
           {offer && offer.totalBytes > LARGE_TRANSFER_BYTES ? (
@@ -82,8 +93,10 @@ const styles = StyleSheet.create({
     padding: space.xl,
   },
   sheet: {
+    maxWidth: 520,
+    width: '100%',
+    alignSelf: 'center',
     padding: space.xl,
-    borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     gap: space.sm,
   },
@@ -95,13 +108,7 @@ const styles = StyleSheet.create({
   headCopy: {
     flex: 1,
   },
-  senderAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-  },
   title: {
-    fontSize: 19,
     fontWeight: '700',
   },
   list: {
@@ -117,7 +124,6 @@ const styles = StyleSheet.create({
     gap: space.md,
     paddingHorizontal: space.md,
     paddingVertical: space.sm + 2,
-    borderRadius: radius.sm,
     borderWidth: StyleSheet.hairlineWidth,
   },
   fileName: {

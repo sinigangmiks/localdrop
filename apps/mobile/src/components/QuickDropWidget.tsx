@@ -3,8 +3,9 @@ import * as Clipboard from 'expo-clipboard';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { radius, space } from '../theme';
-import { StatusDot, useTheme } from './ui';
+import { space } from '../theme';
+import { CheckIcon } from './Icons';
+import { StatusDot, useCornerRadius, useScaledFont, useTheme } from './ui';
 
 interface QuickDropWidgetProps {
   visible: boolean;
@@ -30,6 +31,10 @@ export function QuickDropWidget({
   onChooseFiles,
 }: QuickDropWidgetProps) {
   const { colors } = useTheme();
+  const cardRadius = useCornerRadius('card');
+  const pillRadius = useCornerRadius('pill');
+  const btnRadius = useCornerRadius('control');
+  const pillFont = useScaledFont(13);
   const insets = useSafeAreaInsets();
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -80,6 +85,7 @@ export function QuickDropWidget({
           style={[
             styles.card,
             {
+              borderRadius: Math.min(cardRadius, 24),
               backgroundColor: colors.sheetBg,
               borderColor: colors.borderStrong,
               borderTopColor: 'rgba(255, 255, 255, 0.28)',
@@ -116,7 +122,7 @@ export function QuickDropWidget({
                   setExpanded(false);
                   onCreateDrop();
                 }}
-                style={[styles.primaryBtn, { backgroundColor: colors.orange }]}
+                style={[styles.primaryBtn, { borderRadius: btnRadius, backgroundColor: colors.orange }]}
               >
                 <Text style={[styles.primaryText, { color: colors.onAccent }]}>Create drop</Text>
               </Pressable>
@@ -127,7 +133,7 @@ export function QuickDropWidget({
                 }}
                 style={[
                   styles.secondaryBtn,
-                  { backgroundColor: colors.panelStrong, borderColor: colors.borderStrong },
+                  { borderRadius: btnRadius, backgroundColor: colors.panelStrong, borderColor: colors.borderStrong },
                 ]}
               >
                 <Text style={[styles.secondaryText, { color: colors.text }]}>Scan QR</Text>
@@ -143,7 +149,7 @@ export function QuickDropWidget({
                 disabled={!connected}
                 style={[
                   styles.primaryBtn,
-                  { backgroundColor: colors.orange, opacity: connected ? 1 : 0.45 },
+                  { borderRadius: btnRadius, backgroundColor: colors.orange, opacity: connected ? 1 : 0.45 },
                 ]}
               >
                 <Text style={[styles.primaryText, { color: colors.onAccent }]}>Choose files</Text>
@@ -152,12 +158,15 @@ export function QuickDropWidget({
                 onPress={() => void handleCopyCode()}
                 style={[
                   styles.secondaryBtn,
-                  { backgroundColor: colors.panelStrong, borderColor: colors.borderStrong },
+                  { borderRadius: btnRadius, backgroundColor: colors.panelStrong, borderColor: colors.borderStrong },
                 ]}
               >
-                <Text style={[styles.secondaryText, { color: colors.text }]}>
-                  {copied ? '✓ Copied' : 'Copy code'}
-                </Text>
+                <View style={styles.copyRow}>
+                  {copied ? <CheckIcon color={colors.text} size={13} /> : null}
+                  <Text style={[styles.secondaryText, { color: colors.text }]}>
+                    {copied ? 'Copied' : 'Copy code'}
+                  </Text>
+                </View>
               </Pressable>
             </View>
           )}
@@ -170,6 +179,7 @@ export function QuickDropWidget({
           style={[
             styles.pill,
             {
+              borderRadius: pillRadius,
               backgroundColor: colors.sheetBg,
               borderColor: colors.borderStrong,
               borderTopColor: 'rgba(255, 255, 255, 0.28)',
@@ -178,7 +188,7 @@ export function QuickDropWidget({
           ]}
         >
           <StatusDot tone={tone} />
-          <Text style={[styles.pillText, { color: colors.text }]}>{pillLabel}</Text>
+          <Text style={[styles.pillText, { fontSize: pillFont, color: colors.text }]}>{pillLabel}</Text>
         </Pressable>
       )}
     </View>
@@ -199,7 +209,6 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: radius.pill,
     borderWidth: 1,
     shadowColor: '#000',
     shadowOpacity: 0.25,
@@ -208,14 +217,12 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   pillText: {
-    fontSize: 13,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
   card: {
     width: 244,
     padding: space.md,
-    borderRadius: radius.lg,
     borderWidth: 1,
     gap: space.sm + 2,
     shadowColor: '#000',
@@ -257,7 +264,6 @@ const styles = StyleSheet.create({
   primaryBtn: {
     flex: 1,
     minHeight: 44,
-    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: space.sm,
@@ -269,11 +275,15 @@ const styles = StyleSheet.create({
   secondaryBtn: {
     flex: 1,
     minHeight: 44,
-    borderRadius: radius.pill,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: space.sm,
+  },
+  copyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   secondaryText: {
     fontSize: 12.5,

@@ -25,7 +25,7 @@ import {
   type TextScale,
   type ThemePreference,
 } from '../theme';
-import { Button, Eyebrow, SafeAvatar, useTheme } from './ui';
+import { Button, Eyebrow, SafeAvatar, useCornerRadius, useScaledFont, useTheme } from './ui';
 import { DiceIcon, MoonIcon, SunIcon } from './Icons';
 
 interface SettingsModalProps {
@@ -134,6 +134,10 @@ export function SettingsModal({
   onClose,
 }: SettingsModalProps) {
   const { mode, accent, colors, toggle, setAccent } = useTheme();
+  const compact = density === 'compact';
+  const cardRadius = useCornerRadius('card');
+  const controlRadius = useCornerRadius('control');
+  const titleSize = useScaledFont(20);
   const [tab, setTab] = useState<'profile' | 'appearance' | 'discovery' | 'network'>('profile');
   const [serverDraft, setServerDraft] = useState(customServer);
   const serverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -168,20 +172,21 @@ export function SettingsModal({
         <View
           style={[
             styles.sheet,
-            { borderColor: colors.borderStrong, backgroundColor: colors.sheetBg },
+            compact && styles.sheetCompact,
+            { borderRadius: cardRadius, borderColor: colors.borderStrong, backgroundColor: colors.sheetBg },
           ]}
         >
           <View style={styles.headerRow}>
             <View>
               <Eyebrow>Settings</Eyebrow>
-              <Text style={[styles.title, { color: colors.text }]}>Preferences &amp; updates</Text>
+              <Text style={[styles.title, { fontSize: titleSize, color: colors.text }]}>Preferences &amp; updates</Text>
             </View>
             <Pressable onPress={handleClose} hitSlop={8}>
               <Text style={[styles.doneText, { color: colors.orange }]}>Done</Text>
             </Pressable>
           </View>
 
-          <View style={[styles.tabBar, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
+          <View style={[styles.tabBar, { borderRadius: controlRadius, backgroundColor: colors.inputBg, borderColor: colors.border }]}>
             {(['profile', 'appearance', 'discovery', 'network'] as const).map((item) => {
               const active = tab === item;
               return (
@@ -208,7 +213,7 @@ export function SettingsModal({
           </View>
 
           <ScrollView
-            contentContainerStyle={styles.stack}
+            contentContainerStyle={[styles.stack, compact && styles.stackCompact]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
@@ -799,11 +804,17 @@ const styles = StyleSheet.create({
     padding: space.lg,
   },
   sheet: {
+    maxWidth: 580,
+    width: '100%',
+    alignSelf: 'center',
     maxHeight: '88%',
     padding: space.xl,
-    borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     gap: space.md,
+  },
+  sheetCompact: {
+    padding: space.lg,
+    gap: space.sm + 2,
   },
   headerRow: {
     flexDirection: 'row',
@@ -823,6 +834,9 @@ const styles = StyleSheet.create({
   stack: {
     gap: space.lg,
     paddingBottom: space.sm,
+  },
+  stackCompact: {
+    gap: space.md,
   },
   sectionBlock: {
     gap: 8,

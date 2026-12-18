@@ -502,7 +502,7 @@ export default function App() {
         </div>
       </div>
 
-      <div className="content-sheet">
+      <div className={`content-sheet${prefs.widgetEnabled ? ' has-quick-widget' : ''}`}>
         <div className="app-container">
           {drop.phase === 'home' && (
             <div className="pill-action-bar">

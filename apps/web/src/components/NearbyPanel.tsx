@@ -27,8 +27,8 @@ function peerPosition(id: string, index: number, total: number): { x: number; y:
   const angle = baseAngle + jitter - Math.PI / 2;
   const radiusPct = 28 + (Math.abs(hash >> 4) % 13);
   return {
-    x: 50 + Math.cos(angle) * radiusPct,
-    y: 50 + Math.sin(angle) * radiusPct,
+    x: Math.min(80, Math.max(20, 50 + Math.cos(angle) * radiusPct)),
+    y: Math.min(76, Math.max(24, 50 + Math.sin(angle) * radiusPct)),
   };
 }
 

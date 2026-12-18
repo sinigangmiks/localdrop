@@ -10,7 +10,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useShareIntent } from 'expo-share-intent';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, Linking, Modal, Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
+import { Alert, Animated, Linking, Modal, Pressable, StyleSheet, Text, View, useColorScheme, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { HomeScreen } from './components/HomeScreen';
 import { GearIcon, MoonIcon, SunIcon } from './components/Icons';
@@ -173,6 +173,10 @@ export function DropRoot() {
 
   const [scanning, setScanning] = useState(false);
   const [joining, setJoining] = useState(false);
+  const [heroHeight, setHeroHeight] = useState(140);
+  const [bodyOffsetInSheet, setBodyOffsetInSheet] = useState(14);
+  const { width: winWidth } = useWindowDimensions();
+  const isNarrow = winWidth <= 360;
   const autoSentOfferRef = useRef<string | null>(null);
 
   const handleDeepLink = useCallback(
@@ -511,6 +515,7 @@ export function DropRoot() {
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.heroStage}
+          onLayout={(e) => setHeroHeight(e.nativeEvent.layout.height)}
         >
           <View style={styles.header}>
             <View style={styles.brandRow}>
@@ -531,9 +536,11 @@ export function DropRoot() {
 
             <View style={styles.headerActions}>
               {drop.phase === 'room' ? (
-                <View style={styles.pill}>
+                <View style={[styles.pill, isNarrow && styles.pillNarrow]}>
                   <StatusDot tone={tone} />
-                  <Text style={styles.pillText}>{connected ? 'Connected' : 'Waiting'}</Text>
+                  <Text style={styles.pillText} numberOfLines={1}>
+                    {isNarrow ? (connected ? 'Live' : 'Wait') : connected ? 'Connected' : 'Waiting'}
+                  </Text>
                 </View>
               ) : null}
 
@@ -646,7 +653,10 @@ export function DropRoot() {
             </View>
           ) : null}
 
-          <View style={styles.body}>
+          <View
+            style={styles.body}
+            onLayout={(e) => setBodyOffsetInSheet(e.nativeEvent.layout.y)}
+          >
             {drop.phase === 'home' ? (
               <HomeScreen
                 error={drop.error}
@@ -654,6 +664,7 @@ export function DropRoot() {
                 radarStatus={radar.status}
                 radarPeers={radar.peers}
                 avatarUri={avatarUri}
+                widgetEnabled={widgetEnabled}
                 onToggleRadar={() => radar.setVisible((v) => !v)}
                 onRefreshRadar={radar.refresh}
                 onRequestDrop={handleRequestDrop}
@@ -671,6 +682,8 @@ export function DropRoot() {
                 members={drop.members}
                 deviceName={deviceName}
                 avatarUri={avatarUri}
+                widgetEnabled={widgetEnabled}
+                keyboardOffset={heroHeight + bodyOffsetInSheet}
                 transfers={drop.transfers}
                 messages={drop.messages}
                 reactions={drop.reactions}
@@ -922,6 +935,9 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.24)',
     backgroundColor: 'rgba(255, 255, 255, 0.16)',
   },
+  pillNarrow: {
+    paddingHorizontal: space.sm,
+  },
   pillText: {
     color: '#ffffff',
     fontSize: 11.5,
@@ -979,6 +995,8 @@ const styles = StyleSheet.create({
     height: 16,
     marginTop: 4,
     width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
   },
   deckLayerBack: {
     position: 'absolute',
@@ -1008,6 +1026,9 @@ const styles = StyleSheet.create({
   },
   sheetBody: {
     flex: 1,
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
     borderTopLeftRadius: 26,
     borderTopRightRadius: 26,
     paddingTop: space.md + 2,

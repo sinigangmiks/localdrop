@@ -94,11 +94,13 @@ export function TempChat({
       </div>
 
       {messages.length === 0 ? (
-        <p className="empty-state">
-          {connected
-            ? `Send a link, note, or snippet straight to ${peerName ?? 'your other device'}. Nothing is saved after you leave.`
-            : 'Connect with a device to send temporary text snippets.'}
-        </p>
+        <div className="chat-empty-state">
+          <p className="empty-state">
+            {connected
+              ? `Send a link, note, or snippet straight to ${peerName ?? 'your other device'}. Nothing is saved after you leave.`
+              : 'Connect with a device to send temporary text snippets.'}
+          </p>
+        </div>
       ) : (
         <ul className="chat-list" ref={listRef}>
           {messages.map((msg, index) => {
@@ -253,7 +255,7 @@ export function TempChat({
             onTyping?.(val.trim().length > 0);
           }}
           onBlur={() => onTyping?.(false)}
-          placeholder={connected ? 'Paste a link or type a quick note…' : 'Waiting for connection…'}
+          placeholder={connected ? 'Quick link or note…' : 'Waiting for peer…'}
           disabled={!connected}
           maxLength={4000}
           aria-label="Temporary chat message"

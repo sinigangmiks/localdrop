@@ -3,7 +3,7 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { TransferStatus, TransferView } from '../lib/types';
 import { radius, space } from '../theme';
-import { useTheme } from './ui';
+import { useCornerRadius, useScaledFont, useTheme } from './ui';
 
 const LARGE_TRANSFER_BYTES = 500 * 1024 * 1024;
 const REACTION_EMOJIS = ['👍', '❤️', '🔥', '🎉', '⚡'] as const;
@@ -42,7 +42,12 @@ export const TransferRow = memo(function TransferRow({
   onShare,
   onReact,
 }: TransferRowProps) {
-  const { colors, reducedMotion } = useTheme();
+  const { colors, density, reducedMotion } = useTheme();
+  const compact = density === 'compact';
+  const rowRadius = useCornerRadius('card');
+  const btnRadius = useCornerRadius('control');
+  const nameSize = useScaledFont(14);
+  const metaSize = useScaledFont(12);
   const rawPercent = transfer.totalBytes > 0 ? (transfer.bytes / transfer.totalBytes) * 100 : 0;
   const percent = Math.min(100, Math.max(0, rawPercent));
   const title =
@@ -91,7 +96,13 @@ export const TransferRow = memo(function TransferRow({
   }, [reducedMotion, shimmer, transfer.status]);
 
   return (
-    <View style={[styles.row, { borderColor: colors.border, backgroundColor: colors.panel }]}>
+    <View
+      style={[
+        styles.row,
+        compact && styles.rowCompact,
+        { borderRadius: Math.min(rowRadius, 18), borderColor: colors.border, backgroundColor: colors.panel },
+      ]}
+    >
       <View
         style={[
           styles.badge,
@@ -115,7 +126,7 @@ export const TransferRow = memo(function TransferRow({
 
       <View style={styles.body}>
         <View style={styles.top}>
-          <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
+          <Text style={[styles.name, { fontSize: nameSize, color: colors.text }]} numberOfLines={1}>
             {title}
           </Text>
           <Text style={[styles.size, { color: colors.muted }]}>
@@ -142,7 +153,7 @@ export const TransferRow = memo(function TransferRow({
         </View>
 
         <View style={styles.metaRow}>
-          <Text style={[styles.meta, { color: colors.muted }]} numberOfLines={2}>
+          <Text style={[styles.meta, { fontSize: metaSize, color: colors.muted }]} numberOfLines={2}>
             {STATUS_TEXT[transfer.status]}
             {transfer.status === 'active'
               ? ` · ${formatBytes(transfer.bytes)} / ${formatBytes(transfer.totalBytes)} (${formatPercent(percent)})${
@@ -163,7 +174,7 @@ export const TransferRow = memo(function TransferRow({
                   <Pressable
                     onPress={() => onShare(transfer.id)}
                     hitSlop={8}
-                    style={[styles.shareBtn, { borderColor: colors.borderStrong }]}
+                    style={[styles.shareBtn, { borderRadius: btnRadius, borderColor: colors.borderStrong }]}
                   >
                     <Text style={[styles.actionText, { color: colors.text }]}>Share</Text>
                   </Pressable>
@@ -172,7 +183,7 @@ export const TransferRow = memo(function TransferRow({
                   <Pressable
                     onPress={() => onSave(transfer.id)}
                     hitSlop={8}
-                    style={[styles.saveBtn, { backgroundColor: colors.orange }]}
+                    style={[styles.saveBtn, { borderRadius: btnRadius, backgroundColor: colors.orange }]}
                   >
                     <Text style={[styles.saveBtnText, { color: colors.onAccent }]}>Save to device</Text>
                   </Pressable>
@@ -217,8 +228,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: space.md,
     padding: space.md,
-    borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
+  },
+  rowCompact: {
+    gap: space.sm + 2,
+    padding: space.sm + 2,
   },
   badge: {
     width: 36,
@@ -283,7 +297,6 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: radius.sm,
     borderWidth: StyleSheet.hairlineWidth,
     justifyContent: 'center',
   },
@@ -291,7 +304,6 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: radius.sm,
     justifyContent: 'center',
   },
   saveBtnText: {

@@ -118,6 +118,7 @@ export const darkColors = {
   live: '#22c55e',
   amber: '#f59e0b',
   onAccent: '#ffffff',
+  tintShadow: '#ff6b1a',
   overlay: 'rgba(10, 5, 4, 0.72)',
   heroGradient: ['#7f1009', '#c82313', '#ff6b1a'] as readonly [string, string, string],
 };
@@ -142,6 +143,7 @@ export const lightColors = {
   live: '#16a34a',
   amber: '#d97706',
   onAccent: '#ffffff',
+  tintShadow: '#ea580c',
   overlay: 'rgba(34, 19, 16, 0.4)',
   heroGradient: ['#7f1009', '#c82313', '#ff6b1a'] as readonly [string, string, string],
 };
@@ -161,7 +163,7 @@ const THEME_SURFACES: Record<
   },
   glass: {
     dark: { bg: '#060d18', panel: 'rgba(255, 255, 255, 0.08)', panelStrong: 'rgba(255, 255, 255, 0.15)', inputBg: 'rgba(15, 23, 42, 0.62)', sheetBg: '#0f1b2e', muted: '#b4c6e0' },
-    light: { bg: '#eaf3ff', panel: 'rgba(255, 255, 255, 0.80)', panelStrong: 'rgba(255, 255, 255, 0.94)', inputBg: 'rgba(255, 255, 255, 0.90)', sheetBg: '#f4f8ff', muted: '#3b4e68' },
+    light: { bg: '#eaf3ff', panel: 'rgba(255, 255, 255, 0.90)', panelStrong: 'rgba(255, 255, 255, 0.97)', inputBg: 'rgba(255, 255, 255, 0.94)', sheetBg: '#f4f8ff', muted: '#3b4e68' },
   },
   obsidian: {
     dark: { bg: '#09090b', panel: '#141417', panelStrong: '#202026', inputBg: '#0e0e11', sheetBg: '#16161a', muted: '#a1a1aa' },
@@ -223,7 +225,7 @@ export function buildColors(mode: ThemeMode, accent: AccentPreset, highContrast 
     : accent === 'glass'
       ? mode === 'dark'
         ? 'rgba(255, 255, 255, 0.22)'
-        : 'rgba(15, 23, 42, 0.12)'
+        : 'rgba(15, 23, 42, 0.14)'
       : base.border;
 
   const borderStrong = highContrast
@@ -233,8 +235,15 @@ export function buildColors(mode: ThemeMode, accent: AccentPreset, highContrast 
     : accent === 'glass'
       ? mode === 'dark'
         ? 'rgba(255, 255, 255, 0.34)'
-        : 'rgba(15, 23, 42, 0.22)'
+        : 'rgba(15, 23, 42, 0.24)'
       : base.borderStrong;
+
+  const tintShadow =
+    accent === 'obsidian'
+      ? mode === 'dark'
+        ? '#000000'
+        : '#18181b'
+      : primary;
 
   return {
     ...base,
@@ -254,6 +263,7 @@ export function buildColors(mode: ThemeMode, accent: AccentPreset, highContrast 
     orange: primary,
     red: palette.secondary,
     onAccent,
+    tintShadow,
     heroGradient: palette.heroGradient,
   };
 }

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { radius, space } from '../theme';
 import { RefreshIcon, UsersIcon } from './Icons';
-import { Button, Card, Eyebrow, SafeAvatar, useTheme } from './ui';
+import { Button, Card, Eyebrow, SafeAvatar, useCornerRadius, useScaledFont, useTheme } from './ui';
 
 interface RadarCardProps {
   visible: boolean;
@@ -26,6 +26,9 @@ export function RadarCard({
   onRequestDrop,
 }: RadarCardProps) {
   const { colors, reducedMotion } = useTheme();
+  const controlRadius = useCornerRadius('control');
+  const titleSize = useScaledFont(16.5);
+  const subSize = useScaledFont(12.5);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const ringScale = useRef(new Animated.Value(0.25)).current;
   const ringOpacity = useRef(new Animated.Value(0.75)).current;
@@ -104,7 +107,7 @@ export function RadarCard({
       <View style={styles.head}>
         <View>
           <Eyebrow>Nearby radar</Eyebrow>
-          <Text style={[styles.title, { color: colors.text }]}>
+          <Text style={[styles.title, { fontSize: titleSize, color: colors.text }]}>
             {visible
               ? peers.length > 0
                 ? groupCount > 0
@@ -322,7 +325,16 @@ export function RadarCard({
       </LinearGradient>
 
       {selected ? (
-        <View style={[styles.inspector, { borderColor: colors.borderStrong, backgroundColor: colors.inputBg }]}>
+        <View
+          style={[
+            styles.inspector,
+            {
+              borderRadius: controlRadius,
+              borderColor: colors.borderStrong,
+              backgroundColor: colors.inputBg,
+            },
+          ]}
+        >
           <View style={styles.inspectorRow}>
             {selected.avatar ? (
               <SafeAvatar
@@ -364,7 +376,7 @@ export function RadarCard({
           />
         </View>
       ) : (
-        <Text style={[styles.empty, { color: colors.muted }]}>
+        <Text style={[styles.empty, { fontSize: subSize, color: colors.muted }]}>
           {visible
             ? 'Scanning for nearby devices and active groups. Open LocalDrop on another phone or browser to link.'
             : 'Turn on visibility to appear on nearby radars and discover groups.'}
@@ -529,7 +541,6 @@ const styles = StyleSheet.create({
   },
   inspector: {
     padding: space.md,
-    borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
     gap: space.md,
   },
