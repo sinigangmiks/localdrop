@@ -663,6 +663,14 @@ export class LocalDropSession {
       );
       return;
     }
+    if (type === 'network' || type === 'server-error' || type === 'socket-error') {
+      this.emitError(
+        'peer-error',
+        'Could not reach the signaling server. Check your internet/Wi-Fi connection or custom LAN server settings.',
+        error,
+      );
+      return;
+    }
     this.emitError('peer-error', 'The signaling server reported an error.', error);
   }
 

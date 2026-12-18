@@ -392,6 +392,27 @@ export function CustomizeModal({
 
               <div className="pref-toggle-row">
                 <div>
+                  <div className="pref-toggle-title">Auto-accept from paired device</div>
+                  <div className="pref-toggle-hint">
+                    Automatically accept incoming file transfers while connected in a room.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={prefs.autoAccept}
+                  aria-label="Auto-accept from paired device"
+                  className={`switch ${prefs.autoAccept ? 'is-on' : ''}`}
+                  onClick={() => onUpdate({ autoAccept: !prefs.autoAccept })}
+                >
+                  <span className="switch-track">
+                    <span className="switch-thumb" />
+                  </span>
+                </button>
+              </div>
+
+              <div className="pref-toggle-row">
+                <div>
                   <div className="pref-toggle-title">Auto-copy room code</div>
                   <div className="pref-toggle-hint">
                     Automatically copy the 6-character code when creating a drop.

@@ -9,7 +9,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useShareIntent } from 'expo-share-intent';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Animated, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { HomeScreen } from './components/HomeScreen';
 import { GearIcon, MoonIcon, SunIcon } from './components/Icons';
@@ -74,7 +74,7 @@ export function DropRoot() {
   const activeColors = useMemo(() => buildColors(mode, accent), [mode, accent]);
   const toggleTheme = useCallback(() => setMode((m) => (m === 'dark' ? 'light' : 'dark')), []);
 
-  const drop = useDrop(deviceName, customServer);
+  const drop = useDrop(deviceName, customServer, autoAccept);
   const radar = useMobileRadar(deviceName, customServer);
   const updates = useAppUpdates(autoUpdate);
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntent();
@@ -219,13 +219,13 @@ export function DropRoot() {
   const lastMsgCountRef = useRef(0);
   const lastDoneCountRef = useRef(0);
 
-  const pushOverNotif = useCallback((next: Omit<MobileOverAppNotification, 'id'>) => {
+  const pushOverNotif = useCallback((next: Omit<MobileOverAppNotification, 'id'>, durationMs = 4200) => {
     if (overNotifTimerRef.current) clearTimeout(overNotifTimerRef.current);
     setOverNotif({ ...next, id: String(Date.now()) });
     overNotifTimerRef.current = setTimeout(() => {
       setOverNotif(null);
       overNotifTimerRef.current = null;
-    }, 4200);
+    }, durationMs);
   }, []);
 
   useEffect(() => {
@@ -301,6 +301,21 @@ export function DropRoot() {
   }, [drop.transfers, pushOverNotif]);
 
   useEffect(() => {
+    if (drop.idleWarning) {
+      pushOverNotif(
+        {
+          title: 'Room closing soon',
+          body: 'No activity for 4 minutes. Room will close in 60s.',
+          tone: 'warn',
+          actionLabel: 'Keep open',
+          onAction: drop.keepAlive,
+        },
+        15000,
+      );
+    }
+  }, [drop.idleWarning, drop.keepAlive, pushOverNotif]);
+
+  useEffect(() => {
     if (updates.state === 'ready') {
       pushOverNotif({
         title: 'Update ready',
@@ -311,6 +326,22 @@ export function DropRoot() {
       });
     }
   }, [pushOverNotif, updates.applyUpdate, updates.state]);
+
+  const handleLeave = useCallback(() => {
+    const hasInFlight = drop.transfers.some((t) => t.status === 'active' || t.status === 'offered');
+    if (!hasInFlight) {
+      drop.leave();
+      return;
+    }
+    Alert.alert(
+      'Transfer in progress',
+      'Leaving now will cancel active or pending transfers. Leave anyway?',
+      [
+        { text: 'Stay', style: 'cancel' },
+        { text: 'Leave', style: 'destructive', onPress: drop.leave },
+      ],
+    );
+  }, [drop.leave, drop.transfers]);
 
   const connected = drop.status === 'connected';
   const tone = connected
@@ -514,7 +545,8 @@ export function DropRoot() {
                 onSaveTransfer={drop.saveReceived}
                 onShareTransfer={drop.shareReceived}
                 onShareCode={drop.shareCode}
-                onLeave={drop.leave}
+                onReconnect={drop.reconnect}
+                onLeave={handleLeave}
               />
             )}
           </View>

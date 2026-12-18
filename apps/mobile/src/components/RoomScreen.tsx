@@ -39,6 +39,7 @@ interface RoomScreenProps {
   onSaveTransfer: (id: string) => void;
   onShareTransfer: (id: string) => void;
   onShareCode: () => Promise<void> | void;
+  onReconnect: () => void;
   onLeave: () => void;
 }
 
@@ -81,6 +82,7 @@ export function RoomScreen({
   onSaveTransfer,
   onShareTransfer,
   onShareCode,
+  onReconnect,
   onLeave,
 }: RoomScreenProps) {
   const { colors } = useTheme();
@@ -218,6 +220,9 @@ export function RoomScreen({
         </View>
 
         <View style={styles.actions}>
+          {status === 'closed' || status === 'error' ? (
+            <Button label="Reconnect" variant="primary" onPress={onReconnect} style={styles.action} />
+          ) : null}
           <Button label="Share code" onPress={() => void onShareCode()} style={styles.action} />
           <Button label="Leave" variant="ghost" onPress={onLeave} style={styles.action} />
         </View>

@@ -7,12 +7,20 @@ interface TempChatProps {
   peerName: string | null;
   connected: boolean;
   onSend: (text: string) => void;
+  pastedText?: { text: string; seq: number } | null;
 }
 
-export function TempChat({ messages, peerName, connected, onSend }: TempChatProps) {
+export function TempChat({ messages, peerName, connected, onSend, pastedText }: TempChatProps) {
   const [draft, setDraft] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!pastedText?.text || !connected) return;
+    setDraft((prev) => (prev ? `${prev} ${pastedText.text}` : pastedText.text).slice(0, 4000));
+    inputRef.current?.focus();
+  }, [connected, pastedText]);
 
   useEffect(() => {
     if (listRef.current) {
@@ -80,6 +88,7 @@ export function TempChat({ messages, peerName, connected, onSend }: TempChatProp
 
       <form className="chat-form" onSubmit={submit}>
         <input
+          ref={inputRef}
           type="text"
           value={draft}
           onChange={(event) => setDraft(event.target.value)}

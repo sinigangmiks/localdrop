@@ -2,6 +2,20 @@ import { formatBytes, formatPercent } from '@localdrop/core';
 import { useEffect, useRef, useState } from 'react';
 import type { TransferStatus, TransferView } from '../lib/types';
 
+const LARGE_TRANSFER_BYTES = 500 * 1024 * 1024;
+
+function formatEta(remainingBytes: number, speedBps: number): string {
+  if (remainingBytes <= 0 || speedBps <= 0) return '';
+  const secs = Math.ceil(remainingBytes / speedBps);
+  if (secs < 60) return `~${secs}s left`;
+  const mins = Math.floor(secs / 60);
+  const remSecs = secs % 60;
+  if (mins < 60) return remSecs > 0 ? `~${mins}m ${remSecs}s left` : `~${mins}m left`;
+  const hrs = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  return remMins > 0 ? `~${hrs}h ${remMins}m left` : `~${hrs}h left`;
+}
+
 const STATUS_TEXT: Record<TransferStatus, string> = {
   offered: 'Waiting for the other device to accept',
   active: 'Transferring',
@@ -71,6 +85,9 @@ export function TransferList({ transfers, onCancel, onSave, onShare, canSave }: 
           transfer.status === 'active' && elapsedSec > 0 && transfer.bytes > 0
             ? transfer.bytes / elapsedSec
             : 0;
+        const remainingBytes = Math.max(0, transfer.totalBytes - transfer.bytes);
+        const etaText = speedBps > 0 ? formatEta(remainingBytes, speedBps) : '';
+        const isLarge = transfer.totalBytes > LARGE_TRANSFER_BYTES && active;
 
         return (
           <li key={transfer.id} className={`transfer transfer-${transfer.status} fade-in`}>
@@ -105,7 +122,7 @@ export function TransferList({ transfers, onCancel, onSave, onShare, canSave }: 
                   {transfer.status === 'active' &&
                     ` · ${formatBytes(transfer.bytes)} / ${formatBytes(transfer.totalBytes)} (${formatPercent(percent)})${
                       speedBps > 0 ? ` · ${formatBytes(speedBps)}/s` : ''
-                    }`}
+                    }${etaText ? ` · ${etaText}` : ''}`}
                   {transfer.error ? ` · ${transfer.error}` : ''}
                 </span>
                 {active && (
@@ -139,6 +156,12 @@ export function TransferList({ transfers, onCancel, onSave, onShare, canSave }: 
                     </span>
                   )}
               </div>
+
+              {isLarge && (
+                <p className="sheet-note" style={{ marginTop: 6, fontSize: 12 }}>
+                  Large transfer (&gt;500 MB) — keep this tab open and your device awake until finished.
+                </p>
+              )}
             </div>
           </li>
         );

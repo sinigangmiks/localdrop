@@ -78,15 +78,25 @@ export interface LocalDropController {
   dismissError: () => void;
   notice: string | null;
   dismissNotice: () => void;
+  idleWarning: boolean;
+  keepAlive: () => void;
+  reconnect: () => void;
 }
 
-export function useLocalDrop(displayName?: string, customServer?: string): LocalDropController {
+const IDLE_WARNING_MS = 4 * 60 * 1000;
+
+export function useLocalDrop(
+  displayName?: string,
+  customServer?: string,
+  autoAccept = false,
+): LocalDropController {
   const [phase, setPhase] = useState<Phase>('home');
   const [role, setRole] = useState<'host' | 'guest'>('host');
   const [code, setCode] = useState('');
   const [status, setStatus] = useState<SessionStatus>('idle');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [idleWarning, setIdleWarning] = useState(false);
   const [peerName, setPeerName] = useState<string | null>(null);
   const [peerCount, setPeerCount] = useState(0);
   const [members, setMembers] = useState<GroupMember[]>([]);
@@ -97,13 +107,21 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
 
   const displayNameRef = useRef(displayName);
   displayNameRef.current = displayName;
+  const autoAcceptRef = useRef(autoAccept);
+  autoAcceptRef.current = autoAccept;
   const idleTimerRef = useRef<number | null>(null);
+  const idleWarnTimerRef = useRef<number | null>(null);
 
   const clearIdleTimer = useCallback(() => {
+    if (idleWarnTimerRef.current) {
+      window.clearTimeout(idleWarnTimerRef.current);
+      idleWarnTimerRef.current = null;
+    }
     if (idleTimerRef.current) {
       window.clearTimeout(idleTimerRef.current);
       idleTimerRef.current = null;
     }
+    setIdleWarning(false);
   }, []);
 
   const sessionRef = useRef<LocalDropSession | null>(null);
@@ -162,12 +180,72 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
   const touchActivity = useCallback(() => {
     clearIdleTimer();
     if (!sessionRef.current) return;
+    idleWarnTimerRef.current = window.setTimeout(() => {
+      if (!sessionRef.current) return;
+      setIdleWarning(true);
+    }, IDLE_WARNING_MS);
     idleTimerRef.current = window.setTimeout(() => {
       if (!sessionRef.current) return;
       leave();
       setNotice('Room closed after 5 minutes of inactivity.');
     }, IDLE_TIMEOUT_MS);
   }, [clearIdleTimer, leave]);
+
+  const startReceivingOffer = useCallback(
+    (offer: OfferMessage, session: LocalDropSession) => {
+      if (receiverRef.current) {
+        receiverRef.current.receiver.dispose(new Error('superseded'));
+        receiverRef.current = null;
+      }
+
+      const receiver = new TransferReceiver({
+        createSink: (meta) =>
+          createDownloadSink(meta, (saved) => {
+            const list = savedBlobsRef.current[offer.transferId] ?? [];
+            list.push(saved);
+            savedBlobsRef.current[offer.transferId] = list;
+          }),
+        onProgress: (progress) => {
+          patchTransfer(offer.transferId, { bytes: progress.totalBytesReceived, status: 'active' });
+        },
+        onDone: () => {
+          receiverRef.current = null;
+          patchTransfer(offer.transferId, { bytes: offer.totalBytes, status: 'done' });
+        },
+        onIncomplete: (file, received) => {
+          setError(`"${file.name}" arrived incomplete (${received} of ${file.size} bytes).`);
+        },
+        onError: (cause) => {
+          if (receiverRef.current?.transferId === offer.transferId) {
+            receiverRef.current = null;
+          }
+          const msg = cause instanceof Error ? cause.message : 'Receiving failed.';
+          setError(msg);
+          patchTransfer(offer.transferId, { status: 'failed', error: msg });
+        },
+      });
+
+      receiver.setFiles(offer.files, offer.chunkSize);
+      receiverRef.current = { transferId: offer.transferId, receiver };
+      touchActivity();
+
+      addTransfer({
+        id: offer.transferId,
+        direction: 'receive',
+        files: offer.files.map((file) => ({ name: file.name, size: file.size })),
+        totalBytes: offer.totalBytes,
+        bytes: 0,
+        status: 'active',
+      });
+
+      session.sendControl({
+        t: 'accept',
+        transferId: offer.transferId,
+        targetPeerId: offer.fromPeerId,
+      });
+    },
+    [addTransfer, patchTransfer, touchActivity],
+  );
 
   const handleBinary = useCallback((payload: ArrayBuffer) => {
     receiverRef.current?.receiver.handleFrame(payload);
@@ -279,9 +357,15 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
               targetPeerId: incomingRef.current.fromPeerId,
               reason: 'superseded',
             });
+            incomingRef.current = null;
+            setIncomingOffer(null);
           }
-          incomingRef.current = message;
-          setIncomingOffer(message);
+          if (autoAcceptRef.current && sessionRef.current) {
+            startReceivingOffer(message, sessionRef.current);
+          } else {
+            incomingRef.current = message;
+            setIncomingOffer(message);
+          }
           break;
 
         case 'accept':
@@ -353,7 +437,7 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
           break;
       }
     },
-    [drainSendQueue, enqueueSender, patchTransfer, touchActivity],
+    [drainSendQueue, enqueueSender, patchTransfer, startReceivingOffer, touchActivity],
   );
 
   const connect = useCallback(
@@ -522,58 +606,8 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
     if (!offer || !session) return;
     incomingRef.current = null;
     setIncomingOffer(null);
-
-    if (receiverRef.current) {
-      receiverRef.current.receiver.dispose(new Error('superseded'));
-      receiverRef.current = null;
-    }
-
-    const receiver = new TransferReceiver({
-      createSink: (meta) =>
-        createDownloadSink(meta, (saved) => {
-          const list = savedBlobsRef.current[offer.transferId] ?? [];
-          list.push(saved);
-          savedBlobsRef.current[offer.transferId] = list;
-        }),
-      onProgress: (progress) => {
-        patchTransfer(offer.transferId, { bytes: progress.totalBytesReceived, status: 'active' });
-      },
-      onDone: () => {
-        receiverRef.current = null;
-        patchTransfer(offer.transferId, { bytes: offer.totalBytes, status: 'done' });
-      },
-      onIncomplete: (file, received) => {
-        setError(`"${file.name}" arrived incomplete (${received} of ${file.size} bytes).`);
-      },
-      onError: (cause) => {
-        if (receiverRef.current?.transferId === offer.transferId) {
-          receiverRef.current = null;
-        }
-        const msg = cause instanceof Error ? cause.message : 'Receiving failed.';
-        setError(msg);
-        patchTransfer(offer.transferId, { status: 'failed', error: msg });
-      },
-    });
-
-    receiver.setFiles(offer.files, offer.chunkSize);
-    receiverRef.current = { transferId: offer.transferId, receiver };
-    touchActivity();
-
-    addTransfer({
-      id: offer.transferId,
-      direction: 'receive',
-      files: offer.files.map((file) => ({ name: file.name, size: file.size })),
-      totalBytes: offer.totalBytes,
-      bytes: 0,
-      status: 'active',
-    });
-
-    session.sendControl({
-      t: 'accept',
-      transferId: offer.transferId,
-      targetPeerId: offer.fromPeerId,
-    });
-  }, [addTransfer, patchTransfer, touchActivity]);
+    startReceivingOffer(offer, session);
+  }, [startReceivingOffer]);
 
   const declineOffer = useCallback(() => {
     const offer = incomingRef.current;
@@ -650,6 +684,11 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
     setNotice(null);
   }, []);
 
+  const reconnect = useCallback(() => {
+    if (!code) return;
+    connect(role, code);
+  }, [code, connect, role]);
+
   // Deep link: /?room=abc123 joins immediately, so a shared link is one tap.
   useEffect(() => {
     if (autoJoinedRef.current) return;
@@ -709,5 +748,8 @@ export function useLocalDrop(displayName?: string, customServer?: string): Local
     dismissError,
     notice,
     dismissNotice,
+    idleWarning,
+    keepAlive: touchActivity,
+    reconnect,
   };
 }

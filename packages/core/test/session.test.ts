@@ -440,4 +440,27 @@ describe('LocalDropSession', () => {
 
     expect(received).toEqual([1, 2]);
   });
+
+  it('provides actionable guidance for network, server-error, and socket-error peer errors', async () => {
+    const messages: string[] = [];
+    const session = new LocalDropSession({
+      Peer: FakePeer,
+      role: 'host',
+      code: 'net001',
+      onError: (err) => messages.push(err.message),
+    });
+    session.start();
+    await settle();
+
+    const peer = FakePeer.registry.get('ld-net001');
+    peer?.emit('error', { type: 'network' });
+    peer?.emit('error', { type: 'server-error' });
+    peer?.emit('error', { type: 'socket-error' });
+
+    expect(messages).toHaveLength(3);
+    for (const msg of messages) {
+      expect(msg).toMatch(/internet\/Wi-Fi|LAN server/i);
+    }
+    session.close();
+  });
 });

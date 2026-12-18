@@ -35,6 +35,9 @@ import {
 import { PeerImpl } from '../lib/peer';
 import type { TransferView } from '../lib/types';
 
+const IDLE_WARNING_MS = 4 * 60 * 1000;
+const LARGE_TRANSFER_BYTES = 500 * 1024 * 1024;
+
 interface OutgoingOffer {
   transferId: string;
   files: OutgoingFile[];
@@ -66,6 +69,7 @@ interface UseDropResult {
   peerCount: number;
   members: GroupMember[];
   pendingGroupCount: number;
+  idleWarning: boolean;
   respondGroupRequest: (allow: boolean) => void;
   incomingOffer: OfferMessage | null;
   transfers: TransferView[];
@@ -74,7 +78,9 @@ interface UseDropResult {
   startHosting: () => void;
   startHostingWithCode: (code: string) => void;
   join: (code: string) => void;
+  reconnect: () => void;
   leave: () => void;
+  keepAlive: () => void;
   chooseAndSend: (targetPeerId?: string) => void;
   sendSharedFiles: (
     items: readonly { uri: string; name: string; size?: number | null; mime?: string | null }[],
@@ -93,7 +99,7 @@ interface UseDropResult {
   dismissNotice: () => void;
 }
 
-export function useDrop(displayName?: string, customServer?: string): UseDropResult {
+export function useDrop(displayName?: string, customServer?: string, autoAccept = false): UseDropResult {
   const [phase, setPhase] = useState<'home' | 'room'>('home');
   const [role, setRole] = useState<'host' | 'guest'>('host');
   const [code, setCode] = useState('');
@@ -104,6 +110,7 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
   const [peerCount, setPeerCount] = useState(0);
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [pendingGroupCount, setPendingGroupCount] = useState(0);
+  const [idleWarning, setIdleWarning] = useState(false);
   const [incomingOffer, setIncomingOffer] = useState<OfferMessage | null>(null);
   const [transfers, setTransfers] = useState<TransferView[]>([]);
   const [messages, setMessages] = useState<SessionChatMessage[]>([]);
@@ -120,10 +127,14 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
   const receivedRecordsRef = useRef<Record<string, ReceivedFileRecord[]>>({});
   const displayNameRef = useRef(displayName);
   displayNameRef.current = displayName;
+  const autoAcceptRef = useRef(autoAccept);
+  autoAcceptRef.current = autoAccept;
   const membersRef = useRef<GroupMember[]>([]);
   membersRef.current = members;
   const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const idleWarnTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const touchActivityRef = useRef<() => void>(() => undefined);
+  const acceptOfferForRef = useRef<(offer: OfferMessage) => void>(() => undefined);
 
   const clearSendKeysForTransfer = useCallback((transferId: string) => {
     const prefix = `${transferId}:`;
@@ -143,10 +154,15 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
   }, []);
 
   const clearIdleTimer = useCallback(() => {
+    if (idleWarnTimerRef.current) {
+      clearTimeout(idleWarnTimerRef.current);
+      idleWarnTimerRef.current = null;
+    }
     if (idleTimerRef.current) {
       clearTimeout(idleTimerRef.current);
       idleTimerRef.current = null;
     }
+    setIdleWarning(false);
   }, []);
 
   const cleanupSessionResources = useCallback(() => {
@@ -295,6 +311,10 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
         case 'offer':
           if (message.fromPeerId && message.fromPeerId === sessionRef.current?.selfId) break;
           touchActivityRef.current();
+          if (autoAcceptRef.current && sessionRef.current?.connected) {
+            acceptOfferForRef.current(message);
+            break;
+          }
           if (incomingRef.current && sessionRef.current) {
             sessionRef.current.sendControl({
               t: 'reject',
@@ -471,6 +491,10 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
   const touchActivity = useCallback(() => {
     clearIdleTimer();
     if (!sessionRef.current) return;
+    idleWarnTimerRef.current = setTimeout(() => {
+      if (!sessionRef.current) return;
+      setIdleWarning(true);
+    }, IDLE_WARNING_MS);
     idleTimerRef.current = setTimeout(() => {
       if (!sessionRef.current) return;
       leave();
@@ -478,6 +502,11 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
     }, IDLE_TIMEOUT_MS);
   }, [clearIdleTimer, leave]);
   touchActivityRef.current = touchActivity;
+
+  const reconnect = useCallback(() => {
+    if (phase !== 'room' || !code) return;
+    connect(role, code);
+  }, [code, connect, phase, role]);
 
   const startHosting = useCallback(() => {
     connect('host', generateRoomCode());
@@ -522,6 +551,9 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
 
       outgoingOffersRef.current.set(transferId, { transferId, files, totalBytes, targetPeerId });
       touchActivity();
+      if (totalBytes > LARGE_TRANSFER_BYTES) {
+        setNotice('Large transfer (>500 MB) — keep both devices awake and on the same network.');
+      }
       addTransfer({
         id: transferId,
         direction: 'send',
@@ -596,12 +628,9 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
     touchActivity();
   }, [touchActivity]);
 
-  const acceptOffer = useCallback(() => {
-    const offer = incomingRef.current;
+  const acceptOfferFor = useCallback((offer: OfferMessage) => {
     const session = sessionRef.current;
-    if (!offer || !session) return;
-    incomingRef.current = null;
-    setIncomingOffer(null);
+    if (!session) return;
 
     const prevReceiver = receiverRef.current;
     receiverRef.current = null;
@@ -610,6 +639,10 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
       cleanupReceiveRecords(prevReceiver.transferId);
     }
     receivedRecordsRef.current[offer.transferId] = [];
+
+    if (offer.totalBytes > LARGE_TRANSFER_BYTES) {
+      setNotice('Large transfer (>500 MB) — keep both devices awake and on the same network.');
+    }
 
     const receiver = new TransferReceiver({
       createSink: (meta) =>
@@ -657,6 +690,15 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
       targetPeerId: offer.fromPeerId,
     });
   }, [addTransfer, cleanupReceiveRecords, patchTransfer]);
+  acceptOfferForRef.current = acceptOfferFor;
+
+  const acceptOffer = useCallback(() => {
+    const offer = incomingRef.current;
+    if (!offer || !sessionRef.current) return;
+    incomingRef.current = null;
+    setIncomingOffer(null);
+    acceptOfferFor(offer);
+  }, [acceptOfferFor]);
 
   const declineOffer = useCallback(() => {
     const offer = incomingRef.current;
@@ -774,6 +816,7 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
       peerCount,
       members,
       pendingGroupCount,
+      idleWarning,
       respondGroupRequest,
       incomingOffer,
       transfers,
@@ -782,7 +825,9 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
       startHosting,
       startHostingWithCode,
       join,
+      reconnect,
       leave,
+      keepAlive: touchActivity,
       chooseAndSend,
       sendSharedFiles,
       sendChat,
@@ -806,6 +851,7 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
       dismissError,
       dismissNotice,
       error,
+      idleWarning,
       incomingOffer,
       join,
       leave,
@@ -817,6 +863,7 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
       pendingGroupCount,
       phase,
       receivedFiles,
+      reconnect,
       reportError,
       requestFiles,
       respondGroupRequest,
@@ -829,6 +876,7 @@ export function useDrop(displayName?: string, customServer?: string): UseDropRes
       startHosting,
       startHostingWithCode,
       status,
+      touchActivity,
       transfers,
     ],
   );

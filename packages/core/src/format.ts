@@ -24,6 +24,18 @@ export function formatDuration(seconds: number): string {
   return `${hours}h ${minutes % 60}m`;
 }
 
+export function formatEta(remainingBytes: number, bytesPerSecond: number): string {
+  if (
+    !Number.isFinite(remainingBytes) ||
+    !Number.isFinite(bytesPerSecond) ||
+    remainingBytes <= 0 ||
+    bytesPerSecond <= 0
+  ) {
+    return '—';
+  }
+  return formatDuration(remainingBytes / bytesPerSecond);
+}
+
 export function formatPercent(value: number): string {
   if (!Number.isFinite(value)) return '0%';
   return `${Math.min(100, Math.max(0, Math.round(value)))}%`;

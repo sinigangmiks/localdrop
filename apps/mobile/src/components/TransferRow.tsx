@@ -5,6 +5,16 @@ import type { TransferStatus, TransferView } from '../lib/types';
 import { radius, space } from '../theme';
 import { useTheme } from './ui';
 
+const LARGE_TRANSFER_BYTES = 500 * 1024 * 1024;
+
+function formatEta(remainingBytes: number, speedBps: number): string {
+  if (speedBps <= 0 || remainingBytes <= 0) return '';
+  const secs = Math.ceil(remainingBytes / speedBps);
+  if (secs < 60) return `${secs}s left`;
+  if (secs < 3600) return `${Math.floor(secs / 60)}m ${secs % 60}s left`;
+  return `${Math.floor(secs / 3600)}h ${Math.floor((secs % 3600) / 60)}m left`;
+}
+
 const STATUS_TEXT: Record<TransferStatus, string> = {
   offered: 'Waiting for the other device',
   active: 'Transferring',
@@ -50,6 +60,9 @@ export const TransferRow = memo(function TransferRow({ transfer, onCancel, onSav
     transfer.status === 'active' && elapsedSec > 0 && transfer.bytes > 0
       ? transfer.bytes / elapsedSec
       : 0;
+  const remainingBytes = Math.max(0, transfer.totalBytes - transfer.bytes);
+  const eta = transfer.status === 'active' ? formatEta(remainingBytes, speedBps) : '';
+  const isLarge = transfer.totalBytes > LARGE_TRANSFER_BYTES;
 
   const shimmer = useRef(new Animated.Value(1)).current;
   useEffect(() => {
@@ -123,9 +136,10 @@ export const TransferRow = memo(function TransferRow({ transfer, onCancel, onSav
             {STATUS_TEXT[transfer.status]}
             {transfer.status === 'active'
               ? ` · ${formatBytes(transfer.bytes)} / ${formatBytes(transfer.totalBytes)} (${formatPercent(percent)})${
-                  speedBps > 0 ? ` · ${formatBytes(speedBps)}/s` : ''
+                  speedBps > 0 ? ` · ${formatBytes(speedBps)}/s${eta ? ` · ${eta}` : ''}` : ''
                 }`
               : ''}
+            {isLarge && active ? ' · Large (>500 MB): keep app open' : ''}
             {transfer.error ? ` · ${transfer.error}` : ''}
           </Text>
           <View style={styles.rowActions}>

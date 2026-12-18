@@ -57,13 +57,40 @@ export default function App() {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [notifPerm, setNotifPerm] = useState(notificationPermission);
   const [overNotif, setOverNotif] = useState<OverAppNotification | null>(null);
+  const [isOffline, setIsOffline] = useState(() =>
+    typeof navigator !== 'undefined' && navigator.onLine === false,
+  );
   const overNotifTimerRef = useRef<number | null>(null);
   const lastMsgCountRef = useRef(0);
   const lastDoneCountRef = useRef(0);
   const lastNoticeRef = useRef<string | null>(null);
   const nearby = useNearby(prefs.customServer);
-  const drop = useLocalDrop(nearby.deviceName, prefs.customServer);
+  const drop = useLocalDrop(nearby.deviceName, prefs.customServer, prefs.autoAccept);
   const connected = drop.status === 'connected';
+  const hasPendingTransfer = drop.transfers.some(
+    (t) => t.status === 'active' || t.status === 'offered',
+  );
+
+  useEffect(() => {
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (drop.phase !== 'room' || !hasPendingTransfer) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [drop.phase, hasPendingTransfer]);
 
   useEffect(() => {
     return () => {
@@ -347,6 +374,13 @@ export default function App() {
           )}
 
           <main>
+            {isOffline && (
+              <div className="banner fade-in" role="status" style={{ marginBottom: 16 }}>
+                <span>
+                  You appear to be offline — signaling and remote transfers need a network connection (or a local LAN server).
+                </span>
+              </div>
+            )}
             {drop.phase === 'home' ? (
               <Home
                 error={drop.error}
@@ -386,6 +420,9 @@ export default function App() {
                 onShare={drop.shareTransfer}
                 canSave={drop.hasSavedFiles}
                 onLeave={drop.leave}
+                idleWarning={drop.idleWarning}
+                onKeepAlive={drop.keepAlive}
+                onReconnect={drop.reconnect}
               />
             )}
           </main>

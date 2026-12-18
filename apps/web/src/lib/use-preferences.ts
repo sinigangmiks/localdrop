@@ -28,6 +28,7 @@ export interface UserPreferences {
   accent: AccentPreset;
   icon: IconStyle;
   autoCopyCode: boolean;
+  autoAccept: boolean;
   autoUpdate: boolean;
   guideDismissed: boolean;
   customServer: string;
@@ -49,6 +50,7 @@ function loadPreferences(): UserPreferences {
     accent: 'ember',
     icon: 'arrows',
     autoCopyCode: false,
+    autoAccept: false,
     autoUpdate: true,
     guideDismissed: false,
     customServer: '',
@@ -79,6 +81,7 @@ function loadPreferences(): UserPreferences {
           ? parsed.icon
           : fallback.icon,
       autoCopyCode: Boolean(parsed.autoCopyCode),
+      autoAccept: Boolean(parsed.autoAccept),
       autoUpdate: parsed.autoUpdate !== undefined ? Boolean(parsed.autoUpdate) : true,
       guideDismissed: Boolean(parsed.guideDismissed),
       customServer: typeof parsed.customServer === 'string' ? parsed.customServer.slice(0, 120) : '',
@@ -129,6 +132,7 @@ export function usePreferences() {
       accent: 'ember',
       icon: 'arrows',
       autoCopyCode: false,
+      autoAccept: false,
       autoUpdate: true,
       guideDismissed: false,
       customServer: '',

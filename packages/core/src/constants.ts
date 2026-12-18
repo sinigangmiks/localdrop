@@ -28,8 +28,14 @@ export const DEFAULT_ICE_SERVERS = [
 
 export const KEEPALIVE_INTERVAL_MS = 15_000;
 
+/** Warn 1 minute before closing an idle room. */
+export const IDLE_WARNING_MS = 4 * 60 * 1000;
+
 /** Automatically close idle rooms after 5 minutes without chats or file transfers. */
 export const IDLE_TIMEOUT_MS = 5 * 60 * 1000;
+
+/** Threshold (500 MiB) above which UIs can show a large-transfer advisory. */
+export const LARGE_TRANSFER_BYTES = 500 * 1024 * 1024;
 
 /** PeerJS public broker. Self-host and override for offline/LAN-only use. */
 export const PEERJS_CLOUD = {

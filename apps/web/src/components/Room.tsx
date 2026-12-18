@@ -27,6 +27,9 @@ interface RoomProps {
   onShare: (id: string) => void;
   canSave: (id: string) => boolean;
   onLeave: () => void;
+  idleWarning: boolean;
+  onKeepAlive: () => void;
+  onReconnect: () => void;
 }
 
 export function Room({
@@ -48,9 +51,56 @@ export function Room({
   onShare,
   canSave,
   onLeave,
+  idleWarning,
+  onKeepAlive,
+  onReconnect,
 }: RoomProps) {
   const [windowDragging, setWindowDragging] = useState(false);
   const [targetPeerId, setTargetPeerId] = useState<string>('all');
+  const [pastedText, setPastedText] = useState<{ text: string; seq: number } | null>(null);
+  const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
+
+  const hasPendingTransfer = transfers.some((t) => t.status === 'active' || t.status === 'offered');
+
+  useEffect(() => {
+    if (!hasPendingTransfer && confirmLeaveOpen) {
+      setConfirmLeaveOpen(false);
+    }
+  }, [confirmLeaveOpen, hasPendingTransfer]);
+
+  useEffect(() => {
+    if (!confirmLeaveOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setConfirmLeaveOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [confirmLeaveOpen]);
+
+  useEffect(() => {
+    if (!connected) return;
+    const onPaste = (event: ClipboardEvent) => {
+      const files = Array.from(event.clipboardData?.files ?? []);
+      if (files.length > 0) {
+        event.preventDefault();
+        onSendFiles(files, targetPeerId === 'all' ? undefined : targetPeerId);
+        return;
+      }
+      const active = document.activeElement;
+      const isEditing =
+        active instanceof HTMLInputElement ||
+        active instanceof HTMLTextAreaElement ||
+        (active instanceof HTMLElement && active.isContentEditable);
+      if (isEditing) return;
+      const text = event.clipboardData?.getData('text')?.trim();
+      if (text) {
+        event.preventDefault();
+        setPastedText({ text, seq: Date.now() });
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [connected, onSendFiles, targetPeerId]);
 
   useEffect(() => {
     if (targetPeerId !== 'all' && !members.some((m) => m.id === targetPeerId)) {
@@ -120,14 +170,30 @@ export function Room({
     <div className="room fade-in">
       <StepIndicator status={status} transfers={transfers} />
 
+      {idleWarning && (
+        <div className="banner fade-in" role="alert">
+          <span>This room will close in under 1 minute due to inactivity.</span>
+          <button type="button" className="btn primary btn-sm" onClick={onKeepAlive}>
+            Keep open
+          </button>
+        </div>
+      )}
+
       {!connected && (
         <div className="info-banner fade-in">
-          <span className="dot dot-wait" aria-hidden />
-          <span>
-            {role === 'host'
-              ? 'Share the 6-character code or QR below with your other device. The connection opens automatically.'
-              : 'Connecting to the host device. Keep this tab open until pairing completes.'}
+          <span className={`dot ${status === 'closed' || status === 'error' ? 'dot-bad' : 'dot-wait'}`} aria-hidden />
+          <span style={{ flex: 1 }}>
+            {status === 'closed' || status === 'error'
+              ? 'Connection lost. Reconnect to resume pairing in this room.'
+              : role === 'host'
+                ? 'Share the 6-character code or QR below with your other device. The connection opens automatically.'
+                : 'Connecting to the host device. Keep this tab open until pairing completes.'}
           </span>
+          {(status === 'closed' || status === 'error') && (
+            <button type="button" className="btn primary btn-sm" onClick={onReconnect}>
+              Reconnect
+            </button>
+          )}
         </div>
       )}
 
@@ -199,13 +265,56 @@ export function Room({
         peerName={peerName}
         connected={connected}
         onSend={onSendChat}
+        pastedText={pastedText}
       />
 
       <div className="room-footer">
-        <button type="button" className="btn ghost" onClick={onLeave}>
+        <button
+          type="button"
+          className="btn ghost"
+          onClick={() => {
+            if (hasPendingTransfer) setConfirmLeaveOpen(true);
+            else onLeave();
+          }}
+        >
           Leave this drop
         </button>
       </div>
+
+      {confirmLeaveOpen && (
+        <div
+          className="overlay fade-in"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="leave-confirm-title"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setConfirmLeaveOpen(false);
+          }}
+        >
+          <div className="sheet">
+            <span className="eyebrow">Transfer in progress</span>
+            <h2 id="leave-confirm-title">Leave this room?</h2>
+            <p className="sheet-note" style={{ marginTop: 10 }}>
+              You have an active or pending file transfer. Leaving now will cancel it.
+            </p>
+            <div className="sheet-actions">
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => {
+                  setConfirmLeaveOpen(false);
+                  onLeave();
+                }}
+              >
+                Leave room
+              </button>
+              <button type="button" className="btn ghost" onClick={() => setConfirmLeaveOpen(false)}>
+                Stay
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {windowDragging && (
         <div className="drag-overlay fade-in" aria-hidden>

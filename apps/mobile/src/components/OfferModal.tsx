@@ -3,6 +3,8 @@ import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { radius, space } from '../theme';
 import { Button, Eyebrow, useTheme } from './ui';
 
+const LARGE_TRANSFER_BYTES = 500 * 1024 * 1024;
+
 interface OfferModalProps {
   offer: OfferMessage | null;
   onAccept: () => void;
@@ -50,6 +52,11 @@ export function OfferModal({ offer, onAccept, onDecline }: OfferModalProps) {
           <Text style={[styles.note, { color: colors.muted }]}>
             Accepted files are saved to this device's cache, then opened in the share sheet.
           </Text>
+          {offer && offer.totalBytes > LARGE_TRANSFER_BYTES ? (
+            <Text style={[styles.largeWarn, { color: colors.amber }]}>
+              Large transfer (&gt;500 MB) — keep both devices awake and on the same network.
+            </Text>
+          ) : null}
 
           <View style={styles.actions}>
             <Button label="Accept" variant="primary" onPress={onAccept} style={styles.action} />
@@ -104,6 +111,11 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 18,
     marginTop: space.md,
+  },
+  largeWarn: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    fontWeight: '600',
   },
   actions: {
     flexDirection: 'row',
